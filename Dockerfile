@@ -20,7 +20,7 @@ WORKDIR /app/rag
 COPY rag/requirements.txt rag/requirements-dev.txt ./
 RUN pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu \
     && pip install -r requirements.txt \
-    && pip install pytest==9.1.1 httpx==0.28.1
+    && pip install pytest==9.1.1 pytest-cov==7.1.0 httpx==0.28.1
 
 # Bake the embedding model into the image (no download at runtime)
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-base-en-v1.5')"

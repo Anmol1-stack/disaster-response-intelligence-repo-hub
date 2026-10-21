@@ -137,3 +137,23 @@ OLLAMA_MAX_TOKENS = int(os.environ.get("OLLAMA_MAX_TOKENS", "160"))
 
 # Context window requested from Ollama (KV cache memory grows with it)
 OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "4096"))
+
+
+# ------------------------------------------------------------
+# Sourcegraph (code navigation + query formulation)
+# ------------------------------------------------------------
+# The public instance indexes github.com/ushahidi/platform and answers the
+# search API without an account. Point SOURCEGRAPH_URL at a self-hosted
+# instance (deploy/sourcegraph.md) or set SOURCEGRAPH_TOKEN for higher
+# rate limits. SOURCEGRAPH_REV pins searches to the indexed commit so the
+# results line up with the vector database.
+
+SOURCEGRAPH_URL = os.environ.get("SOURCEGRAPH_URL", "https://sourcegraph.com").rstrip("/")
+
+SOURCEGRAPH_TOKEN = os.environ.get("SOURCEGRAPH_TOKEN", "").strip()
+
+SOURCEGRAPH_REPO = os.environ.get("SOURCEGRAPH_REPO", "github.com/ushahidi/platform")
+
+SOURCEGRAPH_REV = os.environ.get("SOURCEGRAPH_REV", USHAHIDI_COMMIT)
+
+SOURCEGRAPH_TIMEOUT = int(os.environ.get("SOURCEGRAPH_TIMEOUT", "20"))

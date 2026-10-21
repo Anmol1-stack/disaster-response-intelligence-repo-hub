@@ -1,0 +1,15 @@
+event: filters
+data: [{"value":"type:path","label":"Paths","count":3,"exhaustive":false,"kind":"type"},{"value":"lang:php","label":"PHP","count":3,"exhaustive":false,"kind":"lang"},{"value":"repo:^github\\.com/ushahidi/platform$@78f81b4","label":"github.com/ushahidi/platform","count":3,"exhaustive":false,"kind":"repo"},{"value":"repo:has.topic(hacktoberfest)","label":"hacktoberfest","count":3,"exhaustive":false,"kind":"repo topic"}]
+
+event: matches
+data: [{"type":"path","path":"src/Ushahidi/DataSource/Twilio/Twilio.php","pathMatches":[{"start":{"offset":13,"line":0,"column":13},"end":{"offset":30,"line":0,"column":30}}],"repositoryID":40112720,"repository":"github.com/ushahidi/platform","externalServiceType":"github","repoStars":731,"repoLastFetched":"2026-10-21T22:34:29.510772Z","branches":["78f81b4"],"commit":"78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382","language":"PHP"},{"type":"path","path":"src/Ushahidi/DataSource/Twilio/TwilioController.php","pathMatches":[{"start":{"offset":13,"line":0,"column":13},"end":{"offset":30,"line":0,"column":30}}],"repositoryID":40112720,"repository":"github.com/ushahidi/platform","externalServiceType":"github","repoStars":731,"repoLastFetched":"2026-10-21T22:34:29.510772Z","branches":["78f81b4"],"commit":"78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382","language":"PHP"},{"type":"path","path":"tests/Unit/DataSource/TwilioDataSourceTest.php","pathMatches":[{"start":{"offset":11,"line":0,"column":11},"end":{"offset":28,"line":0,"column":28}}],"repositoryID":40112720,"repository":"github.com/ushahidi/platform","externalServiceType":"github","repoStars":731,"repoLastFetched":"2026-10-21T22:34:29.510772Z","branches":["78f81b4"],"commit":"78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382","language":"PHP"}]
+
+event: filters
+data: [{"value":"type:path","label":"Paths","count":3,"exhaustive":true,"kind":"type"},{"value":"lang:php","label":"PHP","count":3,"exhaustive":true,"kind":"lang"},{"value":"repo:^github\\.com/ushahidi/platform$@78f81b4","label":"github.com/ushahidi/platform","count":3,"exhaustive":true,"kind":"repo"},{"value":"repo:has.topic(hacktoberfest)","label":"hacktoberfest","count":3,"exhaustive":true,"kind":"repo topic"}]
+
+event: progress
+data: {"done":true,"repositoriesCount":1,"matchCount":3,"durationMs":1882,"skipped":[],"trace":"https://console.cloud.google.com/traces/list?tid=05483edec17b1df005145b2c194f9c0f\u0026authuser=0\u0026project=src-c4cd661e8a76d6b51c26"}
+
+event: done
+data: {}
+

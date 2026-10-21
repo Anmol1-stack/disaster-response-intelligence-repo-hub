@@ -4,14 +4,16 @@
 # CPU-only torch is much smaller; install it first with:
 #   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
 
-# Vector database + embeddings
+# Vector database + embeddings (FAISS: exact-search alternative store used by the RAG architecture analysis)
 chromadb==1.5.9
+faiss-cpu==1.15.1
 sentence-transformers==6.1.0
 torch==2.14.1
 
-# PHP parsing
+# Code parsing (PHP for Ushahidi, Python for this project's own code)
 tree-sitter==0.26.0
 tree-sitter-php==0.24.1
+tree-sitter-python==0.25.0
 
 # Web server
 fastapi==0.142.2
