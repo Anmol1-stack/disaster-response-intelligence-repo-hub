@@ -1,9 +1,44 @@
 // Disaster Response Intelligence Repo Hub — frontend
-// Talks to:  POST /api/ask   GET /api/search   GET /api/stats
+// Talks to:  POST /api/ask   GET /api/search   GET /api/sourcegraph
+//            POST /api/explain   POST /api/refactor   GET /api/stats
 
 const USHAHIDI_REPO = 'https://github.com/ushahidi/platform';
 const THEME_KEY = 'drih-theme';
+const SOURCEGRAPH_KEY = 'drih-sourcegraph';      // 'off' = do not call sourcegraph.com
+const ALL_REPOS = 'all';
+const DEFAULT_RERANK_TOP_K = 25;                 // config.RERANK_TOP_K, overridden by /api/stats
+const HISTORY_TURNS = 6;                         // turns sent with a follow-up (generator.HISTORY_TURNS)
+const HISTORY_TURN_CHARS = 2000;                 // per-turn limit accepted by /api/ask
+const ANSWER_CONTEXT_K = 3;                      // sources the LLM sees (rag_api.ANSWER_CONTEXT_K)
+
+// Hybrid score weights (retrieval.WEIGHTS); /api/stats carries the live values
+const DEFAULT_WEIGHTS = { exact_identifier: 0.10, identifier: 0.03, code: 0.01, structural: 0.01, implementation: 0.02 };
+
+// "Why this result" bar scales: the amount that fills a term's bar. Each
+// term is drawn on its own scale (retrieval.score_candidate): similarity is
+// 0..1, up to 3 names (file, class, method) can be spelled out, the word
+// terms count matching question words (full bar at 5), implementation is
+// 0 or 1. So a +0.01 bonus stays visible next to a 0.7 similarity, and a
+// hybrid score above 1.0 needs no special case.
+const WHY_SCALE = { similarity: 1, names: 3, words: 5, implementation: 1 };
+
+// highlight.js language per file extension (anything else is PHP)
+const LANGUAGES = { py: 'python', md: 'markdown', js: 'javascript', json: 'json', php: 'php', yml: 'yaml', yaml: 'yaml', sh: 'bash' };
+
 let appStats = null;
+
+// The current chat as [{role, content}], newest last. Kept in memory (the
+// History tab's localStorage list is a log, not the conversation) and sent
+// with every question so the model can resolve "it" / "that".
+let chatTurns = [];
+
+// Every rendered chunk (evidence, search hit, Sourcegraph match) by key, so
+// buttons carry a data-key instead of JSON in an onclick attribute.
+const chunkRegistry = new Map();
+let chunkCounter = 0;
+
+// explain / refactor replies per chunk + model, so re-opening is free
+const toolCache = new Map();
 
 // ------------------------------------------------------------
 // Helpers
@@ -27,6 +62,7 @@ function renderMarkdown(text) {
 function highlightCode(root) {
     if (!window.hljs) return;
     root.querySelectorAll('pre code').forEach(el => {
+        if (el.dataset.highlighted) return;
         try { hljs.highlightElement(el); } catch (e) { /* leave plain text */ }
     });
 }
@@ -40,11 +76,84 @@ function fmtNum(n) {
     return Number(n || 0).toLocaleString();
 }
 
-function githubUrl(file, start, end) {
-    const ref = (appStats && appStats.ushahidi_commit) || 'develop';
-    let url = `${USHAHIDI_REPO}/blob/${ref}/${file}`;
-    if (start) url += `#L${start}` + (end && end !== start ? `-L${end}` : '');
+// Only http(s) links may be inserted into href attributes
+function safeUrl(url) {
+    const text = String(url || '');
+    return /^https?:\/\//i.test(text) ? escapeHtml(text) : '';
+}
+
+// A positive whole number from server data, or null. Line numbers and
+// ranks go into markup, so they are re-made as numbers, never echoed.
+function positiveInt(value) {
+    if (value == null || value === '') return null;
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+// "L12–40" for a chunk's lines ('' when the start is unknown)
+function lineLabel(start, end) {
+    const first = positiveInt(start);
+    const last = positiveInt(end);
+    if (!first) return '';
+    return `L${first}` + (last && last > first ? `–${last}` : '');
+}
+
+// The reranker window (config.RERANK_TOP_K via /api/stats)
+function rerankTopK() {
+    return positiveInt(appStats && appStats.rerank_top_k) || DEFAULT_RERANK_TOP_K;
+}
+
+function defaultRepo() {
+    return (appStats && appStats.default_repo) || 'ushahidi';
+}
+
+function indexedRepos() {
+    return (appStats && appStats.repos) || {};
+}
+
+function repoInfo(repo) {
+    const name = repo || defaultRepo();
+    return { name, ...(indexedRepos()[name] || {}) };
+}
+
+// Link to the exact lines on GitHub at the commit the chunk was indexed from.
+// Callers pass the result through safeUrl(): the base comes from /api/stats.
+function githubUrl(file, start, end, repo) {
+    const info = repoInfo(repo);
+    const base = String(info.url || USHAHIDI_REPO).replace(/\.git$/, '').replace(/\/+$/, '');
+    const commit = String(info.commit || (base === USHAHIDI_REPO && appStats ? appStats.ushahidi_commit : '') || '');
+    const ref = /^[0-9a-f]{7,40}$/i.test(commit) ? commit : (base === USHAHIDI_REPO ? 'develop' : 'main');
+    const path = String(file || '').split('/').map(encodeURIComponent).join('/');
+    let url = `${base}/blob/${ref}/${path}`;
+    // GitHub renders Markdown, where #L anchors do nothing; ?plain=1 shows the lines
+    if (/\.md$/i.test(path)) url += '?plain=1';
+    const first = positiveInt(start);
+    const last = positiveInt(end);
+    if (first) url += `#L${first}` + (last && last > first ? `-L${last}` : '');
     return url;
+}
+
+// highlight.js language from the file extension (doc chunks are Markdown)
+function languageFor(file, type) {
+    if (String(type || '').toLowerCase() === 'doc') return 'markdown';
+    const ext = String(file || '').split('.').pop().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(LANGUAGES, ext) ? LANGUAGES[ext] : 'php';
+}
+
+function fileIcon(file, type) {
+    const language = languageFor(file, type);
+    return { markdown: 'ph-file-text', python: 'ph-file-py', javascript: 'ph-file-js', php: 'ph-file-php' }[language] || 'ph-file-code';
+}
+
+// The configured repository behind a Sourcegraph repository name
+// ("github.com/ushahidi/platform" -> "ushahidi"), or '' when none matches
+function repoForRepository(repository) {
+    const path = String(repository || '').replace(/^github\.com\//i, '').toLowerCase();
+    if (!path) return '';
+    for (const [name, info] of Object.entries(indexedRepos())) {
+        if (String(info.url || '').toLowerCase().includes(path)) return name;
+    }
+    return '';
 }
 
 let toastTimer = null;
@@ -55,6 +164,29 @@ function showToast(message, icon = 'ph-check-circle') {
     toast.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+async function copyText(text, button, label) {
+    try {
+        await navigator.clipboard.writeText(text);
+        if (button) {
+            button.innerHTML = '<i class="ph ph-check"></i> Copied';
+            setTimeout(() => { button.innerHTML = label; }, 1500);
+        }
+        showToast('Copied to the clipboard');
+    } catch (e) {
+        showToast('Could not access the clipboard', 'ph-warning');
+    }
+}
+
+// Read the JSON body of a fetch and turn HTTP errors into a thrown Error
+// carrying the server's message ({error} from the API, {detail} from pydantic)
+async function readJson(response) {
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(data.error || (data.detail && JSON.stringify(data.detail)) || `Server returned HTTP ${response.status}`);
+    }
+    return data;
 }
 
 // ------------------------------------------------------------
@@ -94,23 +226,47 @@ function switchTab(tabId) {
 }
 
 // ------------------------------------------------------------
-// System status (sidebar + hero numbers)
+// System status (sidebar + hero numbers + repo / model pickers)
 // ------------------------------------------------------------
 // Right after a (re)start the server is still loading the embedding model,
 // so keep retrying for a while before declaring the index unavailable.
 async function loadStats(attempt = 1) {
     try {
         const response = await fetch('/api/stats');
-        if (!response.ok) throw new Error((await response.json()).error || 'stats unavailable');
-        appStats = await response.json();
+        appStats = await readJson(response);
         const byType = appStats.by_type || {};
+        const repos = indexedRepos();
+        const repoNames = Object.keys(repos);
+        const repoSummary = repoNames.map(name => `${name} ${fmtNum(repos[name].chunks)}`).join(' · ');
+
         $('statChunks').textContent = fmtNum(appStats.chunks) + ' chunks';
-        $('statModel').textContent = (appStats.llm_model || '').split('/').pop() || '–';
+        $('statModel').textContent = (appStats.default_model || appStats.llm_model || '').split('/').pop() || '–';
+        $('statStore').textContent = appStats.vector_store || 'chroma';
         $('statCommit').textContent = (appStats.ushahidi_commit || '').slice(0, 8);
+        $('statRepos').textContent = repoSummary || '–';
+        $('statRepos').title = repoNames.map(name => `${name}: ${fmtNum(repos[name].chunks)} chunks @ ${String(repos[name].commit || '').slice(0, 8)}`).join('\n');
         $('heroChunks').textContent = fmtNum(appStats.chunks);
         $('heroMethods').textContent = fmtNum((byType.method || 0) + (byType.function || 0));
         $('heroDocs').textContent = fmtNum(byType.doc || 0);
         $('heroFiles').textContent = fmtNum(appStats.files);
+        $('heroRepoCount').textContent = repoNames.length === 1 ? '1 repository' : `${repoNames.length} repositories`;
+        $('heroRepos').innerHTML = repoNames.map(name => {
+            const info = repos[name];
+            const url = safeUrl(info.url);
+            const label = `<strong>${escapeHtml(name)}</strong> ${fmtNum(info.chunks)} chunks · ${escapeHtml((info.languages || []).join(' + ') || 'code')} @ ${escapeHtml(String(info.commit || '').slice(0, 8) || '?')}`;
+            return url ? `<a href="${url}" target="_blank" rel="noopener" class="repo-chip">${label}</a>` : `<span class="repo-chip">${label}</span>`;
+        }).join('');
+
+        const sgHost = $('sourcegraphHost');
+        if (sgHost && appStats.sourcegraph) {
+            sgHost.textContent = String(appStats.sourcegraph.url || '').replace(/^https?:\/\//, '') || 'sourcegraph.com';
+            sgHost.title = `${appStats.sourcegraph.repo || ''} @ ${String(appStats.sourcegraph.rev || '').slice(0, 12)}`;
+        }
+
+        fillRepoSelects(repoNames);
+        fillModelSelect(appStats.models || [], appStats.default_model);
+        PROGRESS_STEPS[1][1] = `Reranking the top ${rerankTopK()} with the LLM`;
+
         if (appStats.llm_configured) {
             setStatus('ok', 'Live · LLM + search');
         } else {
@@ -125,6 +281,39 @@ async function loadStats(attempt = 1) {
             $('statChunks').textContent = '–';
         }
     }
+}
+
+// Both repo pickers: every indexed repository (default first) + "all"
+function fillRepoSelects(repoNames) {
+    const names = [defaultRepo(), ...repoNames.filter(name => name !== defaultRepo())];
+    for (const id of ['askRepo', 'codeSearchRepo']) {
+        const select = $(id);
+        if (!select) continue;
+        const previous = select.value;
+        select.innerHTML = names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')
+            + `<option value="${ALL_REPOS}">all repositories</option>`;
+        select.value = names.includes(previous) || previous === ALL_REPOS ? previous : defaultRepo();
+    }
+}
+
+function fillModelSelect(models, defaultModel) {
+    const select = $('askModel');
+    if (!select) return;
+    const previous = select.value;
+    const shortName = (id) => id.startsWith('ollama:') ? `${id.slice(7)} (local)` : id.split('/').pop();
+    select.innerHTML = `<option value="">default · ${escapeHtml(shortName(defaultModel || 'model'))}</option>`
+        + models.map(id => `<option value="${escapeHtml(id)}" title="${escapeHtml(id)}">${escapeHtml(shortName(id))}</option>`).join('');
+    select.value = models.includes(previous) ? previous : '';
+}
+
+function selectedRepo(selectId) {
+    const select = $(selectId);
+    return select && select.value ? select.value : '';
+}
+
+function currentModel() {
+    const select = $('askModel');
+    return select && select.value ? select.value : '';
 }
 
 function setStatus(level, text) {
@@ -147,17 +336,21 @@ function askSuggestion(text) {
 }
 
 function newChat() {
+    chatTurns = [];
+    releaseChunks($('chatMessages'));
     $('chatMessages').innerHTML = '';
     $('chatMessages').classList.add('hidden');
     $('home').classList.remove('chat-mode');
     $('chatHeader').classList.remove('minimized');
     $('suggestionsBox').classList.remove('hidden');
+    $('searchInput').placeholder = PLACEHOLDERS[0];
+    $('inputHintText').textContent = 'Answers cite real files and line numbers';
     $('searchInput').focus();
 }
 
 const PROGRESS_STEPS = [
     [0, 'Searching the index', 'ph-magnifying-glass'],
-    [1200, 'Reranking the top 10 with the LLM', 'ph-sort-ascending'],
+    [1200, `Reranking the top ${DEFAULT_RERANK_TOP_K} with the LLM`, 'ph-sort-ascending'],
     [4500, 'Writing the answer and drawing the diagram', 'ph-brain'],
 ];
 
@@ -165,7 +358,7 @@ function pipelineHtml() {
     return `<div class="pipeline" role="status">${PROGRESS_STEPS.map(([, label, icon], i) => `
         <div class="step ${i === 0 ? 'active' : ''}" data-step="${i}">
             <span class="step-icon"><i class="ph ${icon}"></i></span>
-            <span class="typing-status">${label}</span>
+            <span class="typing-status">${escapeHtml(label)}</span>
             ${i === 0 ? '<span class="typing-indicator"><span></span><span></span><span></span></span>' : ''}
         </div>`).join('')}</div>`;
 }
@@ -178,6 +371,16 @@ function setPipelineStep(aiMsg, index) {
     const dots = aiMsg.querySelector('.typing-indicator');
     const active = aiMsg.querySelector('.step.active');
     if (dots && active && !active.contains(dots)) active.appendChild(dots);
+}
+
+// The turns sent with a question: the last HISTORY_TURNS, each cut to the API limit
+function historyForRequest() {
+    return chatTurns.slice(-HISTORY_TURNS).map(turn => ({ role: turn.role, content: turn.content.slice(0, HISTORY_TURN_CHARS) }));
+}
+
+function rememberTurn(role, content) {
+    const text = String(content || '').trim();
+    if (text) chatTurns.push({ role, content: text });
 }
 
 async function askQuestion() {
@@ -216,17 +419,22 @@ async function askQuestion() {
 
     const content = aiMsg.querySelector('.msg-content');
     const started = performance.now();
+    const history = historyForRequest();
+    const body = { question };
+    if (history.length) body.history = history;
+    const repo = selectedRepo('askRepo');
+    if (repo) body.repo = repo;
+    const model = currentModel();
+    if (model) body.model = model;
+
     let data;
     try {
         const response = await fetch('/api/ask', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question }),
+            body: JSON.stringify(body),
         });
-        data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            throw new Error(data.error || (data.detail && JSON.stringify(data.detail)) || `Server returned HTTP ${response.status}`);
-        }
+        data = await readJson(response);
     } catch (error) {
         timers.forEach(clearTimeout);
         // Show the real problem - never a fake answer
@@ -238,45 +446,90 @@ async function askQuestion() {
     timers.forEach(clearTimeout);
 
     data.clientMs = Math.round(performance.now() - started);
+    data.question = question;
     renderRichAnswer(aiMsgId, data);
     $('statLatency').textContent = fmtMs((data.timings && data.timings.total_ms) || data.clientMs);
 
-    addToHistory(question, (data.answer && data.answer.simple) || data.warning || 'Search results returned.');
+    const summary = (data.answer && data.answer.simple) || data.warning || 'Search results returned.';
+    rememberTurn('user', question);
+    rememberTurn('assistant', summary);
+    input.placeholder = 'Ask a follow-up… ("where is it validated?" works: the last turns are sent along)';
+    $('inputHintText').textContent = `Follow-ups carry the last ${Math.min(chatTurns.length, HISTORY_TURNS)} turn${chatTurns.length === 1 ? '' : 's'} of this chat`;
+
+    addToHistory(question, summary);
     chatMessages.scrollTop = aiMsg.offsetTop - 12;
 }
 
-function renderErrorCard(message) {
+function renderErrorCard(message, title = 'Something went wrong') {
     return `
         <div class="info-card error-card">
-            <div class="card-header error-header"><i class="ph ph-warning"></i> Something went wrong</div>
+            <div class="card-header error-header"><i class="ph ph-warning"></i> ${escapeHtml(title)}</div>
             <div class="card-body">${escapeHtml(message)}</div>
         </div>`;
 }
 
-// data = { answer: {simple, technical, diagram_type, diagram_code, fallback_diagram_code} | null,
-//          sources: [{file, start_line, end_line, class, method, type, score, content}],
-//          llm_used, warning, timings }
+// The grounding badge: what answer.citations (generator.check_citations) says
+// about the SOURCE numbers the model cited vs. the sources it actually saw
+function citationBadgeHtml(citations) {
+    if (!citations) return '';
+    const cited = citations.cited || [];
+    const invalid = citations.invalid || [];
+    const files = (citations.cited_files || []).join('\n');
+    let level, icon, label, title;
+    if (invalid.length) {
+        level = 'bad'; icon = 'ph-seal-warning'; label = `invalid citation${invalid.length > 1 ? 's' : ''}: SOURCE ${invalid.join(', ')}`;
+        title = `The answer cites SOURCE ${invalid.join(', ')}, but only ${ANSWER_CONTEXT_K} sources were given to the model. Treat those claims as unverified.`;
+    } else if (!cited.length) {
+        level = 'warn'; icon = 'ph-question'; label = 'no citations';
+        title = 'The answer cites none of the retrieved sources, so nothing in it is traceable to the code shown below.';
+    } else if (citations.grounded && (citations.uncited_sources || []).length === 0) {
+        level = 'ok'; icon = 'ph-seal-check'; label = `grounded · all ${cited.length} sources cited`;
+        title = `Every source given to the model is cited:\n${files}`;
+    } else {
+        level = 'ok'; icon = 'ph-seal-check'; label = `grounded · SOURCE ${cited.join(', ')}`;
+        title = `Valid citations to:\n${files}\nNot cited: SOURCE ${(citations.uncited_sources || []).join(', ')}`;
+    }
+    return `<span class="meta-chip grounding ${level}" title="${escapeHtml(title)}"><i class="ph ${icon}"></i> ${escapeHtml(label)}</span>`;
+}
+
+// data = { answer: {simple, technical, diagram_type, diagram_code, fallback_diagram_code, citations} | null,
+//          sources: [{id, repo, file, start_line, end_line, class, method, type, score, content, why}],
+//          llm_used, llm_provider, llm_model, prompt_version, retrieval_query, warning, timings }
 function renderRichAnswer(aiMsgId, data) {
     const container = document.querySelector(`#${aiMsgId} .msg-content`);
     const answer = data.answer || {};
     const sources = data.sources || [];
     const t = data.timings || {};
+    const topK = rerankTopK();
 
     let html = `<div class="answer-meta">`;
     html += `<span class="meta-chip strong"><i class="ph ph-timer"></i> ${fmtMs(t.total_ms ?? data.clientMs)}</span>`;
     if (t.retrieval_ms != null) html += `<span class="meta-chip" title="vector + hybrid search"><i class="ph ph-magnifying-glass"></i> search ${fmtMs(t.retrieval_ms)}</span>`;
     if (data.llm_used) {
-        html += `<span class="meta-chip" title="LLM reranking of the top 10"><i class="ph ph-sort-ascending"></i> rerank ${fmtMs(t.rerank_ms)}</span>`;
+        html += `<span class="meta-chip" title="LLM reranking of the top ${topK} hybrid candidates"><i class="ph ph-sort-ascending"></i> rerank ${fmtMs(t.rerank_ms)}</span>`;
         html += `<span class="meta-chip" title="LLM answer generation"><i class="ph ph-brain"></i> answer ${fmtMs(t.generation_ms)}</span>`;
     }
     html += `<span class="meta-chip"><i class="ph ph-files"></i> ${sources.length} sources</span>`;
+    if (data.llm_model) {
+        html += `<span class="meta-chip" title="Model that wrote this answer (${escapeHtml(data.llm_model)})"><i class="ph ph-robot"></i> ${escapeHtml(String(data.llm_model).split('/').pop())}</span>`;
+    }
+    if (data.prompt_version) {
+        html += `<span class="meta-chip" title="Prompt template version (answer@v2 = conversation history included)"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>`;
+    }
     if (data.llm_provider && String(data.llm_provider).startsWith('ollama')) {
         html += `<span class="meta-chip strong" title="Every Groq key was rate-limited, so the local model wrote this answer"><i class="ph ph-cpu"></i> local ${escapeHtml(String(data.llm_provider).split(':').slice(1).join(':'))}</span>`;
     } else if (data.llm_provider && String(data.llm_provider).startsWith('groq#')) {
         html += `<span class="meta-chip" title="Which Groq key answered"><i class="ph ph-key"></i> key ${escapeHtml(String(data.llm_provider).slice(5))}</span>`;
     }
+    if (answer.citations) html += citationBadgeHtml(answer.citations);
     if (answer.simple) html += `<button class="icon-btn" onclick="copyAnswer(this)" title="Copy the answer as text"><i class="ph ph-copy"></i> Copy</button>`;
-    html += `</div><div class="answer-stack">`;
+    html += `</div>`;
+
+    if (data.retrieval_query && data.question && data.retrieval_query.trim() !== data.question.trim()) {
+        html += `<div class="retrieval-note" title="Short follow-ups embed badly alone, so the previous user turn was appended for retrieval only; the model still answered your exact question"><i class="ph ph-arrows-merge"></i> Retrieved with: <em>${escapeHtml(data.retrieval_query)}</em></div>`;
+    }
+
+    html += `<div class="answer-stack">`;
 
     if (data.warning) {
         html += `
@@ -290,7 +543,7 @@ function renderRichAnswer(aiMsgId, data) {
         html += `
             <div class="info-card simple-card">
                 <div class="card-header blue-header"><i class="ph ph-info"></i> AI Summary</div>
-                <div class="card-body markdown-body" data-copy>${renderMarkdown(answer.simple)}</div>
+                <div class="card-body markdown-body" data-copy data-cite-links>${renderMarkdown(answer.simple)}</div>
             </div>`;
     }
 
@@ -298,7 +551,7 @@ function renderRichAnswer(aiMsgId, data) {
         html += `
             <div class="info-card technical-card">
                 <div class="card-header violet-header"><i class="ph ph-code"></i> Technical Details</div>
-                <div class="card-body markdown-body" data-copy>${renderMarkdown(answer.technical)}</div>
+                <div class="card-body markdown-body" data-copy data-cite-links>${renderMarkdown(answer.technical)}</div>
             </div>`;
     }
 
@@ -320,16 +573,18 @@ function renderRichAnswer(aiMsgId, data) {
                 <div class="card-header green-header" onclick="toggleSources(this)">
                     <i class="ph ph-file-code"></i> Repository Evidence
                     <span class="pill">${sources.length} retrieved chunks</span>
+                    <span class="pill" title="SOURCE 1-${Math.min(ANSWER_CONTEXT_K, sources.length)} were given to the model; the rest are shown for context">top ${Math.min(ANSWER_CONTEXT_K, sources.length)} sent to the LLM</span>
                     <i class="ph ph-caret-down caret"></i>
                 </div>
                 <div class="sources-list ${answer.simple ? 'hidden' : ''}">
-                    ${sources.map((s, i) => sourceItemHtml(s, i + 1)).join('')}
+                    ${sources.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: true, llmContext: i < ANSWER_CONTEXT_K })).join('')}
                 </div>
             </div>`;
     }
 
     html += `</div>`;
     container.innerHTML = html;
+    linkCitations(container);
     highlightCode(container);
 
     if (hasDiagram) {
@@ -338,9 +593,96 @@ function renderRichAnswer(aiMsgId, data) {
     }
 }
 
-// One retrieved chunk / search hit, shared by evidence lists and Code Search
-function sourceItemHtml(s, rank, withExplain = false) {
-    const lines = s.start_line ? `L${s.start_line}${s.end_line && s.end_line !== s.start_line ? '–' + s.end_line : ''}` : '';
+// Turn "(SOURCE 2)" / "SOURCE 2" in the rendered answer into links that
+// open evidence card 2. Works on text nodes of the sanitized DOM, so no
+// markup the model wrote can be affected.
+const CITATION_PATTERN = /\(?\bSOURCE\s+(\d{1,2})\b\)?/g;
+
+function linkCitations(container) {
+    container.querySelectorAll('[data-cite-links]').forEach(body => {
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) {
+            if (CITATION_PATTERN.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
+            CITATION_PATTERN.lastIndex = 0;
+        }
+        nodes.forEach(node => {
+            if (node.parentElement && node.parentElement.closest('a, code, pre')) return;
+            const fragment = document.createDocumentFragment();
+            let last = 0;
+            const text = node.nodeValue;
+            for (const match of text.matchAll(CITATION_PATTERN)) {
+                fragment.appendChild(document.createTextNode(text.slice(last, match.index)));
+                const link = document.createElement('a');
+                link.href = '#';
+                link.className = 'cite';
+                link.dataset.cite = match[1];
+                link.title = `Open evidence card ${match[1]}`;
+                link.textContent = match[0];
+                fragment.appendChild(link);
+                last = match.index + match[0].length;
+            }
+            fragment.appendChild(document.createTextNode(text.slice(last)));
+            node.parentNode.replaceChild(fragment, node);
+        });
+    });
+}
+
+function jumpToSource(link) {
+    const message = link.closest('.msg-content');
+    const item = message && message.querySelector(`.source-item[data-rank="${link.dataset.cite}"]`);
+    if (!item) {
+        showToast(`SOURCE ${link.dataset.cite} is not among the shown evidence`, 'ph-warning');
+        return;
+    }
+    const list = item.closest('.sources-list');
+    if (list && list.classList.contains('hidden')) toggleSources(list.previousElementSibling);
+    item.open = true;
+    item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    item.classList.remove('flash');
+    requestAnimationFrame(() => item.classList.add('flash'));
+}
+
+// ------------------------------------------------------------
+// Evidence items (shared by the answer's evidence list, Code Search and
+// the Sourcegraph panel). The chunk is kept in chunkRegistry; buttons
+// reference it by data-key and one delegated click handler serves them.
+// ------------------------------------------------------------
+function registerChunk(s) {
+    const key = String(++chunkCounter);
+    chunkRegistry.set(key, s);
+    return key;
+}
+
+// Forget the chunks of items about to be replaced, so the registry only
+// holds what is on the page (it would otherwise grow with every search)
+function releaseChunks(root) {
+    if (!root) return;
+    root.querySelectorAll('.source-item[data-key]').forEach(el => chunkRegistry.delete(el.dataset.key));
+}
+
+// Identity of a chunk for the explain / refactor cache
+function chunkIdentity(s) {
+    if (s.id != null && !s.url) return `id:${s.id}`;
+    return `${s.repo || repoForRepository(s.repository) || '?'}:${s.file}:${s.start_line}-${s.end_line}`;
+}
+
+function typeBadge(type) {
+    const text = String(type || '').toLowerCase();
+    if (!text) return '';
+    const [kind, detail] = text.split(':');
+    const label = detail ? `${kind} · ${detail}` : kind;
+    return `<span class="source-type ${escapeHtml(kind)}" title="${escapeHtml(detail ? `Sourcegraph ${kind} match (${detail})` : `${kind} chunk`)}">${escapeHtml(label)}</span>`;
+}
+
+// options: actions (Explain / Suggest refactor), why ("why this result"),
+// llmContext (this chunk was in the LLM's prompt), external (Sourcegraph hit)
+function sourceItemHtml(s, rank, options = {}) {
+    const opts = { actions: true, why: true, llmContext: false, ...(typeof options === 'boolean' ? { actions: options } : options) };
+    const external = Boolean(s.url);
+    const key = registerChunk(s);
+    const lines = lineLabel(s.start_line, s.end_line);
+    const matches = positiveInt(s.matches);
     const context = [s.class, s.method].filter(Boolean).join('::');
     const pct = Math.max(4, Math.min(100, Math.round((s.score || 0) * 100)));
     const file = String(s.file || '');
@@ -348,38 +690,285 @@ function sourceItemHtml(s, rank, withExplain = false) {
     const dir = slash >= 0 ? file.slice(0, slash + 1) : '';
     const name = slash >= 0 ? file.slice(slash + 1) : file;
     const type = String(s.type || '').toLowerCase();
-    const language = type === 'doc' ? 'markdown' : 'php';
-    const explain = withExplain
-        ? `<div class="source-actions"><button onclick="explainResult(${JSON.stringify(file)}, ${JSON.stringify(context)})"><i class="ph ph-sparkle"></i> Explain with AI</button></div>`
-        : '';
+    const language = external && type === 'content' ? 'plaintext' : languageFor(file, type);
+    const repo = external ? repoForRepository(s.repository) : (s.repo || defaultRepo());
+    const multiRepo = Object.keys(indexedRepos()).length > 1;
+
+    let repoBadge = '';
+    if (external && s.repository) {
+        repoBadge = `<span class="source-repo external" title="Sourcegraph repository">${escapeHtml(String(s.repository).replace(/^github\.com\//, ''))}</span>`;
+    } else if (!external && multiRepo) {
+        repoBadge = `<span class="source-repo" title="Indexed repository">${escapeHtml(repo)}</span>`;
+    }
+
+    // Both hrefs go through safeUrl(): a repository URL from /api/stats or a
+    // Sourcegraph deep link must be http(s), never javascript: or data:
+    const href = external ? safeUrl(s.url) : safeUrl(githubUrl(file, s.start_line, s.end_line, repo));
+    let link = '';
+    if (href && external) {
+        link = `<a class="source-link" href="${href}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open this match on Sourcegraph"><i class="ph ph-arrow-square-out"></i> Sourcegraph</a>`;
+    } else if (href) {
+        link = `<a class="source-link" href="${href}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open these lines on GitHub at the indexed commit"><i class="ph ph-github-logo"></i> GitHub</a>`;
+    }
+
+    // Sourcegraph "path" matches have no code to explain
+    const canExplain = opts.actions && file && s.start_line && type !== 'path';
+    const buttons = [];
+    if (canExplain) {
+        buttons.push(`<button type="button" data-action="explain" title="Ask the LLM what this code does (prompt explain@v1)"><i class="ph ph-sparkle"></i> Explain</button>`);
+        buttons.push(`<button type="button" data-action="refactor" title="Ask the LLM for one small refactor as a unified diff (prompt refactor@v1)"><i class="ph ph-git-diff"></i> Suggest refactor</button>`);
+    }
+    if (opts.why && s.why) {
+        buttons.push(`<button type="button" class="why-btn" data-action="why" title="How the hybrid score and the ranks came about"><i class="ph ph-chart-bar-horizontal"></i> Why this result</button>`);
+    }
+    const actions = buttons.length ? `<div class="source-actions">${buttons.join('')}</div>` : '';
+
     return `
-        <details class="source-item">
+        <details class="source-item ${external ? 'external' : ''}" data-key="${key}" data-rank="${rank}">
             <summary>
                 <div class="source-top">
-                    <span class="source-rank">${rank}</span>
-                    <span class="source-file"><i class="ph ${type === 'doc' ? 'ph-file-text' : 'ph-file-php'}"></i><span class="dir">${escapeHtml(dir)}</span><span class="name">${escapeHtml(name)}</span></span>
+                    <span class="source-rank" title="${opts.llmContext ? `SOURCE ${rank}: given to the LLM` : `rank ${rank}`}">${rank}</span>
+                    ${opts.llmContext ? `<span class="source-llm" title="This chunk was in the LLM's prompt as SOURCE ${rank}">LLM</span>` : ''}
+                    <span class="source-file"><i class="ph ${fileIcon(file, type)}"></i><span class="dir">${escapeHtml(dir).replace(/\//g, '/<wbr>')}</span><span class="name">${escapeHtml(name)}</span></span>
                     ${lines ? `<span class="source-lines">${lines}</span>` : ''}
-                    <a class="source-link" href="${githubUrl(file, s.start_line, s.end_line)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="ph ph-github-logo"></i> GitHub</a>
+                    ${repoBadge}
+                    ${link}
                 </div>
                 <div class="source-bottom">
                     ${context ? `<span class="source-context">${escapeHtml(context)}</span>` : ''}
-                    ${type ? `<span class="source-type ${escapeHtml(type)}">${escapeHtml(type)}</span>` : ''}
-                    ${s.score != null ? `<span class="score"><span class="score-bar"><span style="width:${pct}%"></span></span>${Number(s.score).toFixed(2)}</span>` : ''}
+                    ${typeBadge(type)}
+                    ${external && matches ? `<span class="source-matches">${matches} matching line${matches === 1 ? '' : 's'}</span>` : ''}
+                    ${s.score != null ? `<span class="score" title="hybrid score (semantic similarity + identifier / code / structural bonuses)"><span class="score-bar"><span style="width:${pct}%"></span></span>${Number(s.score).toFixed(2)}</span>` : ''}
                 </div>
             </summary>
             <pre class="source-code"><code class="language-${language}">${escapeHtml(s.content)}</code></pre>
-            ${explain}
+            ${actions}
+            <div class="why-slot"></div>
+            <div class="tool-slot"></div>
         </details>`;
+}
+
+// One delegated handler for every data-action button and citation link
+document.addEventListener('click', (event) => {
+    const cite = event.target.closest('a.cite');
+    if (cite) {
+        event.preventDefault();
+        jumpToSource(cite);
+        return;
+    }
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    event.preventDefault();
+    const item = button.closest('.source-item');
+    const chunk = item && chunkRegistry.get(item.dataset.key);
+    switch (button.dataset.action) {
+        case 'explain':
+        case 'refactor':
+            if (chunk) runTool(button.dataset.action, item, chunk, button);
+            break;
+        case 'why':
+            if (chunk) toggleWhy(item, chunk, button);
+            break;
+        case 'copy-diff':
+            copyText(button.closest('.tool-result').querySelector('pre code').innerText, button, '<i class="ph ph-copy"></i> Copy diff');
+            break;
+        case 'copy-explanation':
+            copyText(button.closest('.tool-result').querySelector('.markdown-body').innerText, button, '<i class="ph ph-copy"></i> Copy');
+            break;
+        case 'close-tool':
+            button.closest('.tool-result').remove();
+            break;
+        default:
+            break;
+    }
+});
+
+// ------------------------------------------------------------
+// Explainability: "why this result"
+// ------------------------------------------------------------
+// why = {similarity, distance, exact_identifier_score, identifier_matches,
+//        code_matches, structural_matches, implementation_score,
+//        semantic_rank, hybrid_rank, final_rank, reranked_by_llm}
+// score = similarity + 0.10*exact + 0.03*|identifiers| + 0.01*|code|
+//         + 0.01*|structural| + 0.02*implementation  (retrieval.WEIGHTS)
+// Each bar shows its term on that term's own scale (WHY_SCALE); the number
+// beside it is what the term added to the hybrid score.
+function whyPanelHtml(s) {
+    const why = s.why || {};
+    const w = { ...DEFAULT_WEIGHTS, ...((appStats && appStats.weights) || {}) };
+    const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+    const words = (list) => (Array.isArray(list) ? list.map(String) : []);
+    const identifiers = words(why.identifier_matches);
+    const codeWords = words(why.code_matches);
+    const structural = words(why.structural_matches);
+    const similarity = num(why.similarity);
+    const exact = num(why.exact_identifier_score);
+    const implementation = num(why.implementation_score);
+    const wordsTerm = (label, list, weight, where, tone) => ({
+        label, tone, amount: list.length, scale: WHY_SCALE.words, value: num(weight) * list.length,
+        note: list.join(', '),
+        detail: list.length
+            ? `${list.length} × ${num(weight)}: question words found in ${where} (bar full at ${WHY_SCALE.words} words)`
+            : `no question word appears in ${where}`,
+    });
+    const terms = [
+        {
+            label: 'Semantic similarity', tone: 'teal', base: true, amount: similarity, scale: WHY_SCALE.similarity, value: similarity,
+            note: `1 − cosine distance ${num(why.distance).toFixed(3)}`,
+            detail: 'Cosine similarity of the question and chunk embeddings: the base of the hybrid score (bar: 0 to 1)',
+        },
+        {
+            label: 'Exact identifier', tone: 'amber', amount: exact, scale: WHY_SCALE.names, value: num(w.exact_identifier) * exact,
+            note: exact ? `${exact} of ${WHY_SCALE.names} names spelled out` : '',
+            detail: exact
+                ? `${exact} × ${num(w.exact_identifier)}: every word of the file, class or method name appears in the question (bar: 0 to ${WHY_SCALE.names} names)`
+                : 'no file, class or method name is fully spelled out in the question',
+        },
+        wordsTerm('Identifier words', identifiers, w.identifier, 'the file / class / method / namespace names', 'violet'),
+        wordsTerm('Code words', codeWords, w.code, 'the code body', 'blue'),
+        wordsTerm('Structural', structural, w.structural, 'calls, parameter types and assignments', 'pink'),
+        {
+            label: 'Implementation', tone: 'green', amount: implementation, scale: WHY_SCALE.implementation, value: num(w.implementation) * implementation,
+            note: implementation ? 'concrete method / function' : '',
+            detail: implementation
+                ? `${num(w.implementation)}: a concrete (non-abstract) method or function`
+                : 'not a concrete method or function (interface, abstract method, file or doc chunk)',
+        },
+    ];
+    const bonus = terms.slice(1).reduce((sum, term) => sum + term.value, 0);
+    const score = Number.isFinite(Number(s.score)) && s.score != null ? Number(s.score) : similarity + bonus;
+    const bars = terms.map(term => {
+        const fill = Math.max(0, Math.min(100, (term.amount / term.scale) * 100));
+        const sign = !term.base && term.value > 0 ? '+' : '';
+        return `
+            <div class="why-row ${term.value > 0 ? '' : 'zero'}" title="${escapeHtml(term.detail)}">
+                <span class="why-label">${escapeHtml(term.label)}</span>
+                <span class="why-bar"><span class="why-fill ${term.tone}" style="width:${fill.toFixed(1)}%"></span></span>
+                <span class="why-value">${sign}${term.value.toFixed(3)}</span>
+                ${term.value > 0 && term.note ? `<span class="why-note">${escapeHtml(term.note)}</span>` : ''}
+            </div>`;
+    }).join('');
+
+    const semanticRank = positiveInt(why.semantic_rank);
+    const hybridRank = positiveInt(why.hybrid_rank);
+    const finalRank = positiveInt(why.final_rank);
+    const ranks = [
+        ['semantic', semanticRank, 'rank by vector similarity alone'],
+        ['hybrid', hybridRank, 'rank after the identifier / code / structural bonuses'],
+        ['final', finalRank, 'rank shown to you (after the LLM reranker when it ran)'],
+    ].map(([name, rank, title], i) => `<span class="rank-step">${i ? '<i class="ph ph-arrow-right"></i>' : ''}<span class="rank-chip" title="${escapeHtml(title)}">${name} <strong>${rank ? '#' + rank : '–'}</strong></span></span>`).join('');
+
+    let moved = '';
+    if (why.reranked_by_llm) {
+        const delta = hybridRank && finalRank ? hybridRank - finalRank : 0;
+        const text = delta > 0 ? `moved up ${delta} by the LLM reranker` : delta < 0 ? `moved down ${-delta} by the LLM reranker` : 'position confirmed by the LLM reranker';
+        moved = `<span class="rank-chip llm ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}" title="The top ${rerankTopK()} hybrid candidates were reordered by the LLM"><i class="ph ${delta > 0 ? 'ph-trend-up' : delta < 0 ? 'ph-trend-down' : 'ph-equals'}"></i> ${text}</span>`;
+    } else if (finalRank) {
+        moved = `<span class="rank-chip" title="Either no LLM was used (Code Search never uses one) or this chunk was outside the reranked window">not reranked by the LLM</span>`;
+    }
+
+    return `
+        <div class="why-panel">
+            <div class="why-head"><i class="ph ph-chart-bar-horizontal"></i> Why this result
+                <span class="why-total" title="similarity ${similarity.toFixed(3)} + bonuses ${bonus.toFixed(3)}">hybrid score <strong>${score.toFixed(3)}</strong></span></div>
+            <div class="why-bars">${bars}</div>
+            <p class="why-legend">Bars: each term on its own scale (similarity 0–1, names 0–${WHY_SCALE.names}, words 0–${WHY_SCALE.words}, implementation 0–1). Numbers: what the term adds to the hybrid score.</p>
+            <div class="why-ranks">${ranks}${moved}</div>
+        </div>`;
+}
+
+function toggleWhy(item, chunk, button) {
+    const slot = item.querySelector('.why-slot');
+    if (slot.innerHTML.trim()) {
+        slot.innerHTML = '';
+        button.classList.remove('active');
+        return;
+    }
+    slot.innerHTML = whyPanelHtml(chunk);
+    button.classList.add('active');
+}
+
+// ------------------------------------------------------------
+// Explain / Suggest refactor (POST /api/explain, POST /api/refactor)
+// ------------------------------------------------------------
+function chunkRequestBody(s, model) {
+    const body = {};
+    if (s.id != null && !s.url) {
+        body.chunk_id = String(s.id);
+    } else {
+        body.file = s.file;
+        body.start_line = Number(s.start_line) || 1;
+        body.end_line = Number(s.end_line) || body.start_line;
+        const repo = s.url ? repoForRepository(s.repository) : s.repo;
+        if (repo) body.repo = repo;
+    }
+    if (model) body.model = model;
+    return body;
+}
+
+function setBusy(button, busy) {
+    button.disabled = busy;
+    button.classList.toggle('busy', busy);
+}
+
+async function runTool(kind, item, chunk, button) {
+    const slot = item.querySelector('.tool-slot');
+    const model = currentModel();
+    const cacheKey = `${kind}|${chunkIdentity(chunk)}|${model}`;
+    if (toolCache.has(cacheKey)) {
+        renderToolResult(slot, kind, toolCache.get(cacheKey), true);
+        return;
+    }
+    setBusy(button, true);
+    slot.innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> ${kind === 'explain' ? 'Asking the LLM to explain this code…' : 'Asking the LLM for a refactor diff…'}</div>`;
+    try {
+        const response = await fetch(`/api/${kind}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(chunkRequestBody(chunk, model)),
+        });
+        const data = await readJson(response);
+        toolCache.set(cacheKey, data);
+        renderToolResult(slot, kind, data, false);
+    } catch (error) {
+        slot.innerHTML = `<div class="tool-result error">${renderErrorCard(error.message || 'Could not reach the server.', kind === 'explain' ? 'Explain failed' : 'Refactor failed')}</div>`;
+    } finally {
+        setBusy(button, false);
+    }
+}
+
+function renderToolResult(slot, kind, data, cached) {
+    const meta = `
+        <div class="tool-meta">
+            <span class="tool-title"><i class="ph ${kind === 'explain' ? 'ph-sparkle' : 'ph-git-diff'}"></i> ${kind === 'explain' ? 'Explanation' : 'Refactor proposal'}</span>
+            ${data.llm_model ? `<span class="meta-chip" title="${escapeHtml(data.llm_model)}"><i class="ph ph-robot"></i> ${escapeHtml(String(data.llm_model).split('/').pop())}</span>` : ''}
+            ${data.prompt_version ? `<span class="meta-chip" title="Prompt template version"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>` : ''}
+            ${data.timings && data.timings.generation_ms != null ? `<span class="meta-chip"><i class="ph ph-timer"></i> ${fmtMs(data.timings.generation_ms)}</span>` : ''}
+            ${cached ? '<span class="meta-chip" title="Shown from this page’s cache, no new LLM call">cached</span>' : ''}
+            <span class="spacer"></span>
+            ${kind === 'explain'
+                ? '<button type="button" class="icon-btn" data-action="copy-explanation"><i class="ph ph-copy"></i> Copy</button>'
+                : '<button type="button" class="icon-btn" data-action="copy-diff"><i class="ph ph-copy"></i> Copy diff</button>'}
+            <button type="button" class="icon-btn" data-action="close-tool" title="Close"><i class="ph ph-x"></i></button>
+        </div>`;
+
+    let body;
+    if (kind === 'explain') {
+        body = `<div class="markdown-body tool-body">${renderMarkdown(data.explanation)}</div>`;
+    } else {
+        body = `
+            ${data.rationale ? `<div class="markdown-body tool-body">${renderMarkdown(data.rationale)}</div>` : ''}
+            <pre class="source-code diff-code"><code class="language-diff">${escapeHtml(data.diff)}</code></pre>
+            <p class="tool-note"><i class="ph ph-info"></i> A proposal, not an applied change: review it against the file before using it.</p>`;
+    }
+    slot.innerHTML = `<div class="tool-result ${kind}">${meta}${body}</div>`;
+    highlightCode(slot);
 }
 
 function copyAnswer(button) {
     const card = button.closest('.msg-content');
     const text = Array.from(card.querySelectorAll('[data-copy]')).map(el => el.innerText).join('\n\n');
-    navigator.clipboard.writeText(text).then(() => {
-        button.innerHTML = '<i class="ph ph-check"></i> Copied';
-        showToast('Answer copied to the clipboard');
-        setTimeout(() => { button.innerHTML = '<i class="ph ph-copy"></i> Copy'; }, 1500);
-    }).catch(() => showToast('Could not access the clipboard', 'ph-warning'));
+    copyText(text, button, '<i class="ph ph-copy"></i> Copy');
 }
 
 // ------------------------------------------------------------
@@ -450,39 +1039,138 @@ window.toggleSources = function (header) {
 };
 
 // ------------------------------------------------------------
-// Code Search (instant, no LLM)
+// Code Search: local index (instant, no LLM) + Sourcegraph, fired together
+// and rendered independently so the local results never wait for the network
 // ------------------------------------------------------------
-async function runCodeSearch() {
+function sourcegraphEnabled() {
+    const toggle = $('sourcegraphToggle');
+    return toggle ? toggle.checked : true;
+}
+
+// The panel's "off" state (switch off, remembered in this browser)
+function showSourcegraphOff() {
+    $('sourcegraphMeta').innerHTML = '';
+    $('sourcegraphQuery').innerHTML = '';
+    releaseChunks($('sourcegraphResults'));
+    $('sourcegraphResults').innerHTML = `<div class="empty-state"><i class="ph ph-wifi-slash"></i>Sourcegraph is off: only the local index is searched. Flip the switch to query sourcegraph.com again.</div>`;
+}
+
+function restoreSourcegraphToggle() {
+    const toggle = $('sourcegraphToggle');
+    if (!toggle) return;
+    try { toggle.checked = localStorage.getItem(SOURCEGRAPH_KEY) !== 'off'; } catch (e) { /* storage unavailable */ }
+    toggle.addEventListener('change', () => {
+        try { localStorage.setItem(SOURCEGRAPH_KEY, toggle.checked ? 'on' : 'off'); } catch (e) { /* ignore */ }
+        $('sourcegraphPanel').classList.toggle('disabled', !toggle.checked);
+        if (!toggle.checked) {
+            showSourcegraphOff();
+        } else if ($('codeSearchInput').value.trim()) {
+            runSourcegraphSearch($('codeSearchInput').value.trim(), $('codeSearchK').value);
+        }
+    });
+    $('sourcegraphPanel').classList.toggle('disabled', !toggle.checked);
+    if (!toggle.checked) showSourcegraphOff();
+}
+
+function runCodeSearch() {
     const query = $('codeSearchInput').value.trim();
     const k = $('codeSearchK').value;
+    if (!query) return;
+    runLocalSearch(query, k, selectedRepo('codeSearchRepo'));
+    if (sourcegraphEnabled()) {
+        runSourcegraphSearch(query, k);
+    } else {
+        showSourcegraphOff();
+    }
+}
+
+// Each search bumps its counter; a reply that arrives after a newer search
+// started is dropped, so a slow answer never overwrites a newer one
+let localSearchSeq = 0;
+let sourcegraphSeq = 0;
+
+async function runLocalSearch(query, k, repo) {
     const meta = $('codeSearchMeta');
     const list = $('codeSearchResults');
-    if (!query) return;
-
-    meta.innerHTML = `<span class="typing-indicator"><span></span><span></span><span></span></span> Searching…`;
+    const seq = ++localSearchSeq;
+    meta.innerHTML = `<span class="typing-indicator"><span></span><span></span><span></span></span> Searching the local index…`;
     const started = performance.now();
     try {
-        const response = await fetch(`/api/search?q=${encodeURIComponent(query)}&k=${encodeURIComponent(k)}`);
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `Server returned HTTP ${response.status}`);
-
+        // why=true: every hit carries its score breakdown and ranks (no LLM involved)
+        const params = new URLSearchParams({ q: query, k, why: 'true' });
+        if (repo) params.set('repo', repo);
+        const data = await readJson(await fetch(`/api/search?${params}`));
+        if (seq !== localSearchSeq) return;
+        const results = data.results || [];
         const ms = Math.round(performance.now() - started);
-        meta.innerHTML = `<span class="meta-chip strong"><i class="ph ph-lightning"></i> ${data.results.length} results in ${fmtMs(ms)}</span>
-                          <span class="meta-chip"><i class="ph ph-magnifying-glass"></i> retrieval ${fmtMs(data.timings && data.timings.retrieval_ms)}</span>
-                          <span>for “${escapeHtml(query)}”</span>`;
-        list.innerHTML = data.results.length
-            ? data.results.map((s, i) => sourceItemHtml(s, i + 1, true)).join('')
+        meta.innerHTML = `<span class="meta-chip strong"><i class="ph ph-lightning"></i> ${results.length} results in ${fmtMs(ms)}</span>
+                          <span class="meta-chip" title="embedding + vector query + hybrid scoring"><i class="ph ph-magnifying-glass"></i> retrieval ${fmtMs(data.timings && data.timings.retrieval_ms)}</span>
+                          <span class="meta-chip" title="repository filter"><i class="ph ph-books"></i> ${escapeHtml(data.repo || repo || ALL_REPOS)}</span>`;
+        releaseChunks(list);
+        list.innerHTML = results.length
+            ? results.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: true })).join('')
             : `<div class="empty-state"><i class="ph ph-binoculars"></i>Nothing matched. Try describing what the code does.</div>`;
         highlightCode(list);
     } catch (error) {
+        if (seq !== localSearchSeq) return;
         meta.innerHTML = '';
+        releaseChunks(list);
         list.innerHTML = renderErrorCard(error.message);
     }
 }
 
-function explainResult(file, context) {
-    switchTab('home');
-    askSuggestion(context ? `Explain ${context} in ${file}` : `Explain the file ${file}`);
+// Sourcegraph response = { question, formulation: {intent, identifiers, keywords, phrases, file, queries},
+//   attempts: [{query, match_count}], query, results: [{file, repository, start_line, end_line, class,
+//   method, type, content, url, matches?}], match_count, duration_ms, limit_hit, skipped, url, warning }
+async function runSourcegraphSearch(query, k) {
+    const meta = $('sourcegraphMeta');
+    const box = $('sourcegraphQuery');
+    const list = $('sourcegraphResults');
+    const seq = ++sourcegraphSeq;
+    meta.innerHTML = `<span class="typing-indicator"><span></span><span></span><span></span></span> Asking Sourcegraph… (the public instance can take a while when throttled)`;
+    box.innerHTML = '';
+    const started = performance.now();
+    try {
+        const params = new URLSearchParams({ q: query, k });
+        const data = await readJson(await fetch(`/api/sourcegraph?${params}`));
+        // dropped when a newer search started or the switch was turned off meanwhile
+        if (seq !== sourcegraphSeq || !sourcegraphEnabled()) return;
+        const ms = Math.round(performance.now() - started);
+        const results = data.results || [];
+        const formulation = data.formulation || {};
+        const attempts = data.attempts || [];
+        const openUrl = safeUrl(data.url);
+
+        meta.innerHTML = `<span class="meta-chip strong"><i class="ph ph-graph"></i> ${results.length} shown · ${fmtNum(data.match_count)} match${data.match_count === 1 ? '' : 'es'}</span>
+                          <span class="meta-chip" title="time reported by the Sourcegraph server for the winning query"><i class="ph ph-timer"></i> server ${fmtMs(data.duration_ms)}</span>
+                          <span class="meta-chip" title="round trip from this page"><i class="ph ph-globe"></i> total ${fmtMs(ms)}</span>
+                          ${data.limit_hit ? '<span class="meta-chip" title="Sourcegraph stopped early at the requested count">limit hit</span>' : ''}
+                          ${openUrl ? `<a class="meta-chip link" href="${openUrl}" target="_blank" rel="noopener" title="Run the same query on the Sourcegraph web UI"><i class="ph ph-arrow-square-out"></i> Open in Sourcegraph</a>` : ''}`;
+
+        box.innerHTML = `
+            <div class="sg-query-head"><span class="k">Formulated query</span>${formulation.intent ? `<span class="tag tag-violet" title="Detected intent: definition = type:symbol, usage = content search, path = type:path">${escapeHtml(formulation.intent)}</span>` : ''}</div>
+            <code class="sg-query-text">${escapeHtml(data.query || '')}</code>
+            ${attempts.length > 1 ? `<details class="sg-attempts"><summary>${attempts.length} queries tried (fallbacks until one matched)</summary><ol>${attempts.map(a => `<li class="${a.query === data.query ? 'used' : ''}"><code>${escapeHtml(a.query)}</code><span>${fmtNum(a.match_count)} match${a.match_count === 1 ? '' : 'es'}</span></li>`).join('')}</ol></details>` : ''}
+            ${(formulation.identifiers || []).length || (formulation.keywords || []).length ? `<div class="sg-terms">${(formulation.identifiers || []).map(t => `<span class="term id" title="identifier found in the question">${escapeHtml(t)}</span>`).join('')}${(formulation.keywords || []).map(t => `<span class="term" title="keyword">${escapeHtml(t)}</span>`).join('')}</div>` : ''}`;
+
+        let html = '';
+        if (data.warning) {
+            html += `<div class="info-card warning-card"><div class="card-header warning-header"><i class="ph ph-warning-circle"></i> Sourcegraph note</div><div class="card-body">${escapeHtml(data.warning)}</div></div>`;
+        }
+        if (results.length) {
+            html += results.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: false, external: true })).join('');
+        } else if (!data.warning) {
+            html += `<div class="empty-state"><i class="ph ph-graph"></i>No Sourcegraph match for these queries.</div>`;
+        }
+        releaseChunks(list);
+        list.innerHTML = html;
+        highlightCode(list);
+    } catch (error) {
+        if (seq !== sourcegraphSeq || !sourcegraphEnabled()) return;
+        meta.innerHTML = '';
+        releaseChunks(list);
+        list.innerHTML = `<div class="info-card warning-card"><div class="card-header warning-header"><i class="ph ph-wifi-slash"></i> Sourcegraph unavailable</div><div class="card-body">${escapeHtml(error.message)}<br><small>The local index results are unaffected. Flip the switch above to stop asking Sourcegraph.</small></div></div>`;
+    }
 }
 
 // ------------------------------------------------------------
@@ -556,7 +1244,7 @@ function clearHistory() {
 // Init
 // ------------------------------------------------------------
 const PLACEHOLDERS = [
-    'Ask anything about the Ushahidi codebase…',
+    'Ask anything about the indexed code…',
     'Where is an incoming SMS report parsed?',
     'How does the V5 posts API check permissions?',
     'What does the UpdateUsecase do?',
@@ -566,6 +1254,7 @@ const PLACEHOLDERS = [
 document.addEventListener('DOMContentLoaded', () => {
     applyTheme(currentTheme());
     loadStats();
+    restoreSourcegraphToggle();
 
     // Restore saved history (oldest first, so the newest ends up on top)
     loadSavedHistory().forEach(entry => renderHistoryItem(entry.question, entry.answer, entry.time));
@@ -574,11 +1263,12 @@ document.addEventListener('DOMContentLoaded', () => {
     $('searchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') askQuestion(); });
     $('codeSearchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') runCodeSearch(); });
 
-    // Rotate example questions in the empty, unfocused search box
+    // Rotate example questions in the empty, unfocused search box (not
+    // once a conversation is running: the placeholder then says "follow-up")
     let placeholderIndex = 0;
     setInterval(() => {
         const input = $('searchInput');
-        if (document.activeElement === input || input.value) return;
+        if (document.activeElement === input || input.value || chatTurns.length) return;
         placeholderIndex = (placeholderIndex + 1) % PLACEHOLDERS.length;
         input.placeholder = PLACEHOLDERS[placeholderIndex];
     }, 3500);

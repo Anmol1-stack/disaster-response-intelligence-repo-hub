@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Disaster Response Intelligence Repo Hub</title>
-    <meta name="description" content="AI onboarding assistant for the Ushahidi crisis-mapping codebase: ask in plain English, get the exact files, an explanation and a diagram.">
+    <meta name="description" content="AI onboarding assistant for the Ushahidi crisis-mapping codebase and other indexed repositories: ask in plain English, get the exact files, an explanation and a diagram.">
     <meta name="color-scheme" content="dark light">
     <script>
         // Apply the saved theme before the first paint so there is no flash
@@ -58,7 +58,9 @@
                 <div class="status-grid">
                     <div><span class="k">Index</span><span class="v" id="statChunks">–</span></div>
                     <div><span class="k">Model</span><span class="v" id="statModel">–</span></div>
-                    <div><span class="k">Ushahidi</span><span class="v mono" id="statCommit">–</span></div>
+                    <div><span class="k">Vector store</span><span class="v" id="statStore">–</span></div>
+                    <div><span class="k">Ushahidi commit</span><span class="v mono" id="statCommit">–</span></div>
+                    <div class="wide"><span class="k">Repositories</span><span class="v" id="statRepos" title="Indexed chunks per repository">–</span></div>
                     <div><span class="k">Last answer</span><span class="v" id="statLatency">–</span></div>
                 </div>
             </div>
@@ -75,9 +77,10 @@
             <section id="home" class="tab-content active home-layout">
 
                 <div id="chatHeader" class="chat-header">
-                    <span class="eyebrow"><i class="ph ph-first-aid"></i> Ushahidi · crisis codebase assistant</span>
+                    <span class="eyebrow"><i class="ph ph-first-aid"></i> <span>Crisis codebase assistant · <span id="heroRepoCount">multi-repo</span></span></span>
                     <h1>Understand <span class="grad">Ushahidi</span><br>in seconds, not days.</h1>
-                    <p>Ask about the Ushahidi codebase in plain English. Get the exact files and lines, a grounded explanation and an architecture diagram, <span class="highlight">with every claim backed by real code</span>.</p>
+                    <p>Ask about the indexed repositories in plain English. Get the exact files and lines, a grounded explanation and an architecture diagram, <span class="highlight">with every claim backed by real code</span>.</p>
+                    <p class="hero-repos" id="heroRepos" aria-label="Indexed repositories"></p>
                 </div>
 
                 <div class="chat-topbar">
@@ -91,7 +94,13 @@
                 <div class="search-container" id="mainSearchContainer">
                     <div class="search-box">
                         <i class="ph ph-sparkle search-icon"></i>
-                        <input type="text" id="searchInput" placeholder="Ask anything about the Ushahidi codebase…" autocomplete="off" maxlength="1000">
+                        <input type="text" id="searchInput" placeholder="Ask anything about the indexed code…" autocomplete="off" maxlength="1000">
+                        <select id="askRepo" class="repo-select" title="Repository to search (default: the course project's main code base; 'all' searches every indexed repository)" aria-label="Repository">
+                            <option value="">repo…</option>
+                        </select>
+                        <select id="askModel" class="model-select" title="LLM that reranks and writes the answer (blank = server default)" aria-label="Model">
+                            <option value="">default model</option>
+                        </select>
                         <button class="send-btn" onclick="askQuestion()" title="Ask (Enter)">
                             <i class="ph ph-arrow-up"></i>
                         </button>
@@ -100,13 +109,13 @@
                         <span><kbd>Enter</kbd> ask</span>
                         <span><kbd>/</kbd> focus</span>
                         <span><kbd>⌘K</kbd> focus</span>
-                        <span>Answers cite real files and line numbers</span>
+                        <span id="inputHintText">Answers cite real files and line numbers</span>
                     </div>
                 </div>
 
                 <div class="stat-strip" id="statStrip" aria-label="Index statistics">
                     <div class="stat"><span class="stat-value" id="heroChunks">–</span><span class="stat-label">chunks indexed</span></div>
-                    <div class="stat"><span class="stat-value" id="heroMethods">–</span><span class="stat-label">PHP methods</span></div>
+                    <div class="stat"><span class="stat-value" id="heroMethods">–</span><span class="stat-label">methods &amp; functions</span></div>
                     <div class="stat"><span class="stat-value" id="heroDocs">–</span><span class="stat-label">doc sections</span></div>
                     <div class="stat"><span class="stat-value" id="heroFiles">–</span><span class="stat-label">source files</span></div>
                 </div>
@@ -161,10 +170,13 @@
                         <h2>Code Search</h2>
                         <span class="pill pill-teal"><i class="ph ph-lightning"></i> instant · no LLM</span>
                     </div>
-                    <p class="subtitle">Semantic + identifier search over every indexed chunk of Ushahidi. Type what you mean, not the exact name; results arrive in well under a second.</p>
+                    <p class="subtitle">Two engines side by side: <strong>semantic + identifier search</strong> over the local vector index (type what you mean, not the exact name) and <strong>exact keyword / symbol search</strong> on Sourcegraph. Local results arrive in well under a second and never wait for Sourcegraph.</p>
                     <div class="search-box compact">
                         <i class="ph ph-magnifying-glass search-icon"></i>
                         <input type="text" id="codeSearchInput" placeholder="e.g. where is the map pin logic, twilio webhook, post permission check" autocomplete="off" maxlength="500">
+                        <select id="codeSearchRepo" class="repo-select" title="Repository to search in the local index" aria-label="Repository">
+                            <option value="">repo…</option>
+                        </select>
                         <select id="codeSearchK" title="Number of results">
                             <option value="5">5</option>
                             <option value="10" selected>10</option>
@@ -172,9 +184,36 @@
                         </select>
                         <button class="send-btn" onclick="runCodeSearch()" title="Search (Enter)"><i class="ph ph-arrow-right"></i></button>
                     </div>
-                    <div id="codeSearchMeta" class="search-meta"></div>
-                    <div id="codeSearchResults" class="results-list">
-                        <div class="empty-state"><i class="ph ph-binoculars"></i>Results show the file, line range, class and method, a relevance score, the code itself, and a link to the file on GitHub.</div>
+
+                    <div class="search-columns">
+                        <div class="search-column" id="localSearchColumn">
+                            <div class="column-head">
+                                <h3><i class="ph ph-database"></i> Local index</h3>
+                                <span class="tag tag-teal">semantic + identifiers</span>
+                            </div>
+                            <div id="codeSearchMeta" class="search-meta"></div>
+                            <div id="codeSearchResults" class="results-list">
+                                <div class="empty-state"><i class="ph ph-binoculars"></i>Results show the file, line range, class and method, a relevance score, the code itself, a link to the file on GitHub, and Explain / Refactor / Why actions.</div>
+                            </div>
+                        </div>
+
+                        <aside class="search-column sourcegraph-panel" id="sourcegraphPanel">
+                            <div class="column-head">
+                                <h3><i class="ph ph-graph"></i> Sourcegraph</h3>
+                                <span class="tag tag-violet">exact · keyword / symbol / path</span>
+                                <label class="switch" title="Turn the Sourcegraph request off when you are offline (remembered in this browser)">
+                                    <input type="checkbox" id="sourcegraphToggle" checked>
+                                    <span class="switch-track"></span>
+                                    <span class="switch-label">live</span>
+                                </label>
+                            </div>
+                            <p class="column-caption" id="sourcegraphCaption">Exact keyword / symbol search on <span id="sourcegraphHost">sourcegraph.com</span> (pinned to the indexed commit) vs. semantic search in the local index. The question is rewritten into Sourcegraph query syntax; fallbacks run until one query matches.</p>
+                            <div id="sourcegraphQuery" class="sg-query"></div>
+                            <div id="sourcegraphMeta" class="search-meta"></div>
+                            <div id="sourcegraphResults" class="results-list">
+                                <div class="empty-state"><i class="ph ph-graph"></i>Sourcegraph matches appear here with the formulated query, the intent it detected and deep links to sourcegraph.com.</div>
+                            </div>
+                        </aside>
                     </div>
                 </div>
             </section>
