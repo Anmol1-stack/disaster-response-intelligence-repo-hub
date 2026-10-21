@@ -1,0 +1,81 @@
+{
+  "when": "2026-10-21 23:24",
+  "date": "2026-10-21",
+  "slug": "rag-api-effective-repo-should-also",
+  "issue": "rag_api.effective_repo should also accept the repo name in upper case",
+  "repo": "self",
+  "repo_root": "/home/vboxuser/disaster-response-intelligence-repo-hub",
+  "head": "b876558",
+  "model": "qwen/qwen3.8-27b",
+  "dry_run": true,
+  "contexts": [
+    {
+      "file": "rag/rag_api.py",
+      "start_line": 229,
+      "end_line": 248,
+      "content": "def effective_repo(repo):\n    \"\"\"\n    Repository filter actually used for a request.\n\n    Measured 2026-10-21 (reports/rag-ablation-2026-10-21.md): searching every\n    indexed repository lowered Ushahidi accuracy (hybrid MRR@10 0.586 vs\n    0.614) because this project's own reports quote the benchmark questions.\n    So an omitted repo means config.DEFAULT_REPO, and the caller must say\n    \"all\" explicitly to search across repositories (None for the retriever).\n    \"\"\"\n\n    if repo is None or str(repo).strip() == \"\":\n\n        return getattr(config, \"DEFAULT_REPO\", \"ushahidi\")\n\n    if str(repo).strip().lower() == ALL_REPOS:\n\n        return None\n\n    return str(repo).strip()",
+      "origin": "definition",
+      "label": "definition of effective_repo",
+      "score": null,
+      "name": "effective_repo"
+    },
+    {
+      "file": "rag/rag_api.py",
+      "start_line": 458,
+      "end_line": 487,
+      "content": "def read_repo_span(file, start_line, end_line, repo=None):\n    \"\"\"\n    Fallback chunk built from a repository checkout when the index has no\n    chunk at (file, start_line): the selected lines of the file. `repo`\n    picks the checkout (config.REPOS; default config.DEFAULT_REPO). The path\n    must stay inside that checkout and inside its indexed directories.\n    \"\"\"\n\n    name = repo or getattr(config, \"DEFAULT_REPO\", \"ushahidi\")\n\n    repos = getattr(config, \"REPOS\", None) or {}\n\n    info = repos.get(name)\n\n    if info is None:\n\n        # Older config without REPOS: the Ushahidi checkout, no directory rules\n        if repos:\n\n            return None\n\n        info = {\"path\": config.REPO_PATH, \"include_dirs\": None}\n\n    root = Path(info.get(\"path\") or config.REPO_PATH).resolve()\n\n    path = (root / str(file)).resolve()\n\n    if root not in path.parents or not path.is_file():\n\n        return None",
+      "origin": "api",
+      "label": "read_repo_span",
+      "score": 0.9328,
+      "name": "read_repo_span",
+      "note": "indexed at lines 380-409, moved at HEAD"
+    },
+    {
+      "file": "rag/rag_api.py",
+      "start_line": 251,
+      "end_line": 258,
+      "content": "def retriever_search(query, **options):\n    \"\"\"\n    get_retriever().search with repo/model forwarded only when set and\n    only when the retriever accepts them, so the call also works against\n    a retriever that predates those keyword arguments (the FakeRetriever\n    in older tests, a not-yet-updated image).\n    \"\"\"\n",
+      "origin": "api",
+      "label": "retriever_search",
+      "score": 0.87,
+      "name": "retriever_search",
+      "note": "indexed at lines 225-232, moved at HEAD"
+    },
+    {
+      "file": "rag/rag_api.py",
+      "start_line": 380,
+      "end_line": 395,
+      "content": "def search_code(query, k=SEARCH_K, repo=None):\n    \"\"\"\n    Instant semantic + hybrid code search without the LLM (well under a\n    second). This is the \"where is X\" lookup from the project brief.\n    `repo` restricts the search to one indexed repository.\n    \"\"\"\n\n    k = max(1, min(int(k), SEARCH_MAX_K))\n\n    repo = effective_repo(repo)\n\n    retrieval = retriever_search(query, use_llm=False, repo=repo)\n\n    return {\n        \"query\": query,\n        \"repo\": repo or ALL_REPOS,",
+      "origin": "api",
+      "label": "search_code",
+      "score": 0.862,
+      "name": "search_code",
+      "note": "indexed at lines 334-349, moved at HEAD"
+    },
+    {
+      "file": "rag/rag_api.py",
+      "start_line": 169,
+      "end_line": 191,
+      "content": "def needs_conversation_context(question):\n    \"\"\"\n    True when the question cannot stand alone for retrieval: at most\n    FOLLOWUP_MAX_WORDS significant words, or a pronoun (it/this/that/\n    they/those/these) with nothing to anchor it. A code identifier\n    (CamelCase, snake_case, Class::method, $var, a file name) always\n    anchors the question: the exact-identifier scoring finds it without\n    help, and appending an older turn would only dilute the embedding.\n    \"\"\"\n\n    if _IDENTIFIER.search(question or \"\"):\n\n        return False\n\n    words = re.findall(r\"[A-Za-z_$][\\w$:>-]*\", question or \"\")\n\n    significant = [w for w in words if w.lower() not in _STOPWORDS]\n\n    if len(significant) <= FOLLOWUP_MAX_WORDS:\n\n        return True\n\n    return any(w.lower() in _PRONOUNS for w in words)",
+      "origin": "api",
+      "label": "needs_conversation_context",
+      "score": 0.8539,
+      "name": "needs_conversation_context",
+      "note": "indexed at lines 168-190, moved at HEAD"
+    },
+    {
+      "file": "rag/rag_api.py",
+      "start_line": 53,
+      "end_line": 66,
+      "content": "def to_source(result):\n\n    return {\n        \"id\": result.get(\"id\"),\n        \"repo\": result.get(\"repo\", getattr(config, \"DEFAULT_REPO\", \"ushahidi\")),\n        \"file\": result[\"source\"],\n        \"start_line\": result[\"start_line\"],\n        \"end_line\": result[\"end_line\"],\n        \"class\": result[\"class\"],\n        \"method\": result[\"method\"],\n        \"type\": result[\"type\"],\n        \"score\": round(result[\"score\"], 4),\n        \"content\": result[\"content\"],\n    }",
+      "origin": "api",
+      "label": "to_source",
+      "score": 0.846,
+      "name": "to_source",
+      "note": "indexed at lines 52-65, moved at HEAD"
+    }
+  ],
+  "retrieval": "definitions at HEAD (effective_repo) + GET http://localhost:8080/api/search (repo=self, k=5; chunks re-read at HEAD)",
+  "uncommitted": [],
+  "prompt": "You are an automated maintainer (in the style of Sweep.dev) for the repository \"self\". A developer filed the issue below; retrieval found the code shown after it. Write the fix.\n\nISSUE:\nrag_api.effective_repo should also accept the repo name in upper case\n\nRELEVANT CODE (retrieved for this issue; every path is relative to the repository root, line numbers are real):\n----- rag/rag_api.py (lines 229-248) definition of effective_repo -----\ndef effective_repo(repo):\n    \"\"\"\n    Repository filter actually used for a request.\n\n    Measured 2026-10-21 (reports/rag-ablation-2026-10-21.md): searching every\n    indexed repository lowered Ushahidi accuracy (hybrid MRR@10 0.586 vs\n    0.614) because this project's own reports quote the benchmark questions.\n    So an omitted repo means config.DEFAULT_REPO, and the caller must say\n    \"all\" explicitly to search across repositories (None for the retriever).\n    \"\"\"\n\n    if repo is None or str(repo).strip() == \"\":\n\n        return getattr(config, \"DEFAULT_REPO\", \"ushahidi\")\n\n    if str(repo).strip().lower() == ALL_REPOS:\n\n        return None\n\n    return str(repo).strip()\n\n----- rag/rag_api.py (lines 458-487) read_repo_span -----\ndef read_repo_span(file, start_line, end_line, repo=None):\n    \"\"\"\n    Fallback chunk built from a repository checkout when the index has no\n    chunk at (file, start_line): the selected lines of the file. `repo`\n    picks the checkout (config.REPOS; default config.DEFAULT_REPO). The path\n    must stay inside that checkout and inside its indexed directories.\n    \"\"\"\n\n    name = repo or getattr(config, \"DEFAULT_REPO\", \"ushahidi\")\n\n    repos = getattr(config, \"REPOS\", None) or {}\n\n    info = repos.get(name)\n\n    if info is None:\n\n        # Older config without REPOS: the Ushahidi checkout, no directory rules\n        if repos:\n\n            return None\n\n        info = {\"path\": config.REPO_PATH, \"include_dirs\": None}\n\n    root = Path(info.get(\"path\") or config.REPO_PATH).resolve()\n\n    path = (root / str(file)).resolve()\n\n    if root not in path.parents or not path.is_file():\n\n        return None\n\n----- rag/rag_api.py (lines 251-258) retriever_search -----\ndef retriever_search(query, **options):\n    \"\"\"\n    get_retriever().search with repo/model forwarded only when set and\n    only when the retriever accepts them, so the call also works against\n    a retriever that predates those keyword arguments (the FakeRetriever\n    in older tests, a not-yet-updated image).\n    \"\"\"\n\n\n----- rag/rag_api.py (lines 380-395) search_code -----\ndef search_code(query, k=SEARCH_K, repo=None):\n    \"\"\"\n    Instant semantic + hybrid code search without the LLM (well under a\n    second). This is the \"where is X\" lookup from the project brief.\n    `repo` restricts the search to one indexed repository.\n    \"\"\"\n\n    k = max(1, min(int(k), SEARCH_MAX_K))\n\n    repo = effective_repo(repo)\n\n    retrieval = retriever_search(query, use_llm=False, repo=repo)\n\n    return {\n        \"query\": query,\n        \"repo\": repo or ALL_REPOS,\n\n----- rag/rag_api.py (lines 169-191) needs_conversation_context -----\ndef needs_conversation_context(question):\n    \"\"\"\n    True when the question cannot stand alone for retrieval: at most\n    FOLLOWUP_MAX_WORDS significant words, or a pronoun (it/this/that/\n    they/those/these) with nothing to anchor it. A code identifier\n    (CamelCase, snake_case, Class::method, $var, a file name) always\n    anchors the question: the exact-identifier scoring finds it without\n    help, and appending an older turn would only dilute the embedding.\n    \"\"\"\n\n    if _IDENTIFIER.search(question or \"\"):\n\n        return False\n\n    words = re.findall(r\"[A-Za-z_$][\\w$:>-]*\", question or \"\")\n\n    significant = [w for w in words if w.lower() not in _STOPWORDS]\n\n    if len(significant) <= FOLLOWUP_MAX_WORDS:\n\n        return True\n\n    return any(w.lower() in _PRONOUNS for w in words)\n\n----- rag/rag_api.py (lines 53-66) to_source -----\ndef to_source(result):\n\n    return {\n        \"id\": result.get(\"id\"),\n        \"repo\": result.get(\"repo\", getattr(config, \"DEFAULT_REPO\", \"ushahidi\")),\n        \"file\": result[\"source\"],\n        \"start_line\": result[\"start_line\"],\n        \"end_line\": result[\"end_line\"],\n        \"class\": result[\"class\"],\n        \"method\": result[\"method\"],\n        \"type\": result[\"type\"],\n        \"score\": round(result[\"score\"], 4),\n        \"content\": result[\"content\"],\n    }\n\n\nRules:\n1. Fix the issue with the smallest change a reviewer would accept. Touch at most 2 files, and only files shown above (you may add a test to a shown test file).\n2. Output ONE unified diff and nothing else: no prose, no markdown fences, no JSON. Begin with \"--- a/<path>\" and \"+++ b/<path>\" for each file, then hunks whose \"@@ -start,count +start,count @@\" headers use the real line numbers shown above. Copy context lines exactly, indentation included, from the code above.\n3. Keep the file's existing style (blank lines between statements, docstrings) and do not rename public functions.\n4. If the issue cannot be fixed from the code shown, output exactly one line: NO-PATCH: <what is missing>.\n"
+}

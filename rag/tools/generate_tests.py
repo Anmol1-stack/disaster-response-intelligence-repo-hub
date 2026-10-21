@@ -12,6 +12,14 @@ Usage (from rag/):
     python tools/generate_tests.py retrieval.py chunking.py
     python tools/generate_tests.py --changed          # modules changed vs origin/main
     python tools/generate_tests.py --all              # every pure module
+    python tools/generate_tests.py --all --uncovered reports/coverage/without-generated.json
+
+--uncovered reads a coverage.py JSON report (scripts/coverage.sh writes
+one) and tells the LLM which functions and methods still have uncovered
+lines, so the new tests target the gaps instead of re-testing what the
+hand-written suite already covers (coverage-guided generation). When a
+module is longer than the prompt budget, the LLM reads the module head
+plus the source of those functions instead of only the first part.
 
 Needs GROQ_API_KEY. Without it the script explains and exits 0, so CI
 jobs that run it never fail just because the secret is absent.
@@ -20,6 +28,7 @@ jobs that run it never fail just because the secret is absent.
 import argparse
 import ast
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -31,6 +40,7 @@ RAG_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAG_DIR))
 
 import config  # noqa: E402
+import llm as llm_module  # noqa: E402
 from llm import LLMRequestError, get_llm, invoke_with_retry, strip_reasoning  # noqa: E402
 
 
@@ -69,6 +79,16 @@ FORBIDDEN_NAMES = {"get_retriever", "Retriever", "ingestion", "importlib", "subp
 # Keeps one prompt under Groq's free-tier 7,000 tokens-per-minute budget
 MAX_SOURCE_CHARS = 14000
 
+# pytest on one generated file normally takes ~1 s; a hang (an accidental
+# network call or an infinite loop in generated code) is cut here so the
+# CI job finishes instead of waiting for its own 6-hour limit (2026-10-21)
+PYTEST_TIMEOUT = 180
+
+# At most this many uncovered functions are named in the prompt (the
+# longest module has ~60 top-level functions; naming them all would just
+# repeat the source listing)
+MAX_UNCOVERED_FUNCTIONS = 12
+
 
 PROMPT = """You are writing pytest regression tests for a Python module in a RAG
 code-search project. The tests must pass against the module EXACTLY as it is
@@ -86,7 +106,7 @@ Rules:
   functions named test_*, no classes, no fixtures other than tmp_path and
   monkeypatch, no external packages besides pytest.
 - Output ONLY the Python file content. No markdown fences, no prose.
-
+{uncovered}
 MODULE {module}.py:
 ```python
 {source}
@@ -140,14 +160,52 @@ def changed_modules(base):
     return [m for m in PURE_MODULES if m in names]
 
 
-def run_pytest(path):
+def as_text(value):
+    """
+    str for captured subprocess output. TimeoutExpired keeps the partial
+    output as raw bytes even when the run used text=True (POSIX), and
+    str(bytes) would put "b'...'" into the log.
+    """
 
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", str(path), "-q", "-p", "no:cacheprovider", "-p", "no:warnings"],
-        capture_output=True, text=True, cwd=RAG_DIR, timeout=180,
-    )
+    if isinstance(value, bytes):
 
-    return result.returncode == 0, result.stdout + result.stderr
+        return value.decode("utf-8", errors="replace")
+
+    return value or ""
+
+
+def run_pytest(path, timeout=PYTEST_TIMEOUT):
+    """
+    (passed, output) for one test file. A run that exceeds `timeout`
+    seconds counts as failed with a message instead of raising
+    subprocess.TimeoutExpired out of the generation loop (which used to
+    abort the whole run and leave the half-checked file in place).
+    """
+
+    command = [sys.executable, "-m", "pytest", str(path), "-q", "-p", "no:cacheprovider", "-p", "no:warnings"]
+
+    try:
+
+        result = subprocess.run(command, capture_output=True, text=True, cwd=RAG_DIR, timeout=timeout)
+
+    except subprocess.TimeoutExpired as error:
+
+        partial = as_text(error.stdout) + as_text(error.stderr)
+
+        return False, f"pytest timed out after {timeout} s (generated tests must not hang)\n{partial}"
+
+    return result.returncode == 0, as_text(result.stdout) + as_text(result.stderr)
+
+
+def model_used():
+    """
+    The model id that wrote the last reply on this thread (Groq id or
+    "ollama:<name>"), or the configured default before any call. The
+    report used to print config.GROQ_MODEL even when the key chain had
+    fallen back to the local model.
+    """
+
+    return llm_module.last_model() or config.GROQ_MODEL
 
 
 def failing_tests(output):
@@ -237,21 +295,252 @@ def safety_problems(source):
     return sorted(set(found))
 
 
-def generate_for(llm, module, log):
+# ============================================================
+# Coverage-guided generation (--uncovered)
+# ============================================================
+
+def coverage_key(path):
+    """
+    A coverage.py file key as a path relative to rag/: "rag/retrieval.py",
+    "./retrieval.py", "retrieval.py" and an absolute path inside rag/ all
+    give "retrieval.py"; "tools/x.py" stays "tools/x.py". Reducing keys to
+    the bare file name instead would let rag/tools/llm.py overwrite
+    rag/llm.py.
+    """
+
+    text = str(path).replace("\\", "/")
+
+    if Path(text).is_absolute():
+
+        try:
+
+            return Path(text).resolve().relative_to(RAG_DIR.resolve()).as_posix()
+
+        except ValueError:
+
+            return text
+
+    text = re.sub(r"^(?:\./)+", "", text)
+
+    return text[4:] if text.startswith("rag/") else text
+
+
+def load_missing_lines(coverage_json):
+    """
+    {module path relative to rag/: sorted missing line numbers} from a
+    coverage.py JSON report (`coverage json` / pytest --cov-report=json),
+    keys normalised by coverage_key. Files without missing lines are
+    omitted. Raises OSError / ValueError for an unreadable report.
+    """
+
+    data = json.loads(Path(coverage_json).read_text(encoding="utf-8"))
+
+    missing = {}
+
+    for path, entry in (data.get("files") or {}).items():
+
+        lines = sorted(set(entry.get("missing_lines") or []))
+
+        if lines:
+
+            missing[coverage_key(path)] = lines
+
+    return missing
+
+
+def uncovered_functions(source, missing_lines):
+    """
+    Functions of `source` (top level, and methods as "Class.method") that
+    contain uncovered lines, as [{"name", "lineno", "start", "end",
+    "missing", "lines", "first_missing"}] sorted by the number of missing
+    lines (most first). `lines` is the function's line span (blank lines
+    and docstring included), `start` its first decorator line; nested
+    functions count towards the function around them.
+    """
+
+    tree = ast.parse(source)
+
+    missing = set(missing_lines)
+
+    found = []
+
+    def visit(node, prefix=""):
+
+        for child in node.body:
+
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+
+                span = range(child.lineno, child.end_lineno + 1)
+
+                hits = sorted(line for line in span if line in missing)
+
+                if hits:
+
+                    found.append({
+                        "name": prefix + child.name,
+                        "lineno": child.lineno,
+                        "start": min([child.lineno] + [d.lineno for d in child.decorator_list]),
+                        "end": child.end_lineno,
+                        "missing": len(hits),
+                        "lines": len(span),
+                        "first_missing": hits[0],
+                    })
+
+            elif isinstance(child, ast.ClassDef):
+
+                visit(child, prefix=child.name + ".")
+
+    visit(tree)
+
+    return sorted(found, key=lambda f: (-f["missing"], f["lineno"]))
+
+
+def module_excerpt(source, functions, limit=MAX_SOURCE_CHARS):
+    """
+    (text, shown) for a module longer than `limit` whose gaps are known:
+    the module head (imports and constants before the first def/class,
+    at most a quarter of the budget) plus the full source of as many of
+    `functions` as fit, taken in priority order and printed in file
+    order with "# ... lines a-b not shown ..." markers. Without it the
+    LLM read only the first `limit` characters and was asked to test
+    functions it had never seen. `shown` keeps the priority order.
+    """
+
+    lines = source.splitlines()
+
+    tree = ast.parse(source)
+
+    defs = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+
+    head_end = (min([defs[0].lineno] + [d.lineno for d in defs[0].decorator_list]) - 1) if defs else len(lines)
+
+    # Whole lines only: a head cut mid-statement would read as broken code
+    head, used = [], 0
+
+    for line in lines[:head_end]:
+
+        if used + len(line) + 1 > limit // 4:
+
+            break
+
+        head.append(line)
+
+        used += len(line) + 1
+
+    budget = limit - used
+
+    chosen = []
+
+    for f in functions:
+
+        size = sum(len(line) + 1 for line in lines[f["start"] - 1:f["end"]]) + 40
+
+        if size <= budget:
+
+            chosen.append(f)
+
+            budget -= size
+
+    parts, previous = ["\n".join(head)], len(head)
+
+    for f in sorted(chosen, key=lambda f: f["start"]):
+
+        if f["start"] > previous + 1:
+
+            parts.append(f"# ... lines {previous + 1}-{f['start'] - 1} not shown ...")
+
+        parts.append("\n".join(lines[f["start"] - 1:f["end"]]))
+
+        previous = f["end"]
+
+    if previous < len(lines):
+
+        parts.append(f"# ... lines {previous + 1}-{len(lines)} not shown ...")
+
+    return "\n".join(parts) + "\n", chosen
+
+
+def prompt_source(source, functions, limit=MAX_SOURCE_CHARS):
+    """
+    (text the LLM reads, the uncovered functions it can see). Short
+    modules are shown whole. A long module with known gaps is shown as
+    module_excerpt; otherwise as its first `limit` characters, and only
+    functions that end inside that part are named.
+    """
+
+    if len(source) <= limit:
+
+        return source, functions
+
+    if functions:
+
+        excerpt, shown = module_excerpt(source, functions, limit)
+
+        if shown:
+
+            return excerpt, shown
+
+    cut = source[:limit]
+
+    visible = cut.count("\n")
+
+    return cut, [f for f in functions if f["end"] <= visible]
+
+
+def uncovered_section(functions, limit=MAX_UNCOVERED_FUNCTIONS):
+    """The "UNCOVERED FUNCTIONS (prioritise these)" block of the prompt, or "" when nothing is uncovered."""
+
+    if not functions:
+
+        return ""
+
+    lines = [
+        "",
+        "UNCOVERED FUNCTIONS (prioritise these - the existing test suite never runs these lines;",
+        "write at least one test per function below before anything else):",
+    ]
+
+    for f in functions[:limit]:
+
+        lines.append(
+            f"- {f['name']} (line {f['lineno']}): {f['missing']} uncovered line(s) in its {f['lines']}-line span, "
+            f"first at line {f['first_missing']}"
+        )
+
+    if len(functions) > limit:
+
+        lines.append(f"- ... and {len(functions) - limit} more")
+
+    return "\n".join(lines) + "\n"
+
+
+def generate_for(llm, module, log, missing_lines=None):
 
     name = module[:-3]
 
-    source = (RAG_DIR / module).read_text(encoding="utf-8")
+    full = (RAG_DIR / module).read_text(encoding="utf-8")
 
-    if len(source) > MAX_SOURCE_CHARS:
+    uncovered = uncovered_functions(full, missing_lines) if missing_lines else []
 
-        # The LLM only sees the first part; tests on unseen functions
-        # simply fail at run time and are dropped like any other
-        log(f"- `{module}`: {len(source)} chars, only the first {MAX_SOURCE_CHARS} shown to the LLM")
+    # The prompt forbids the database-backed code (Retriever, get_retriever),
+    # so naming it as a target would only produce rejected tests
+    uncovered = [f for f in uncovered if f["name"].split(".")[0] not in FORBIDDEN_NAMES]
 
-        source = source[:MAX_SOURCE_CHARS]
+    source, uncovered = prompt_source(full, uncovered)
 
-    tests = ask(llm, PROMPT.format(module=name, source=source))
+    if len(full) > MAX_SOURCE_CHARS:
+
+        # Tests on functions the LLM did not see simply fail at run time
+        # and are dropped like any other
+        shown = "only the first part" if source == full[:MAX_SOURCE_CHARS] else "the module head and the uncovered functions that fit"
+
+        log(f"- `{module}`: {len(full)} chars, {shown} shown to the LLM ({len(source)} chars)")
+
+    if missing_lines is not None:
+
+        log(f"- `{module}`: {len(uncovered)} function(s) with uncovered lines named in the prompt")
+
+    tests = ask(llm, PROMPT.format(module=name, source=source, uncovered=uncovered_section(uncovered)))
 
     if tests is None:
 
@@ -271,7 +560,7 @@ def generate_for(llm, module, log):
 
     header = (
         f"# AUTO-GENERATED by tools/generate_tests.py from {module}\n"
-        f"# on {datetime.date.today()} with {config.GROQ_MODEL}. Regression safety net:\n"
+        f"# on {datetime.date.today()} with {model_used()}. Regression safety net:\n"
         f"# every test here passed against the code at generation time.\n"
         f"# Review before trusting; regenerate after intentional behaviour changes.\n\n"
     )
@@ -329,7 +618,7 @@ def generate_for(llm, module, log):
     return total, kept
 
 
-def main():
+def main(argv=None):
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
@@ -341,7 +630,22 @@ def main():
 
     parser.add_argument("--base", default="origin/main", help="git ref for --changed (default origin/main)")
 
-    args = parser.parse_args()
+    parser.add_argument(
+        "--uncovered", metavar="COVERAGE_JSON",
+        help="coverage.py JSON report; its uncovered functions are named in the prompt (coverage-guided generation)",
+    )
+
+    args = parser.parse_args(argv)
+
+    try:
+
+        missing = load_missing_lines(args.uncovered) if args.uncovered else None
+
+    except (OSError, ValueError) as error:
+
+        print(f"Cannot read the coverage report {args.uncovered}: {error}")
+
+        return 2
 
     if args.all:
 
@@ -377,9 +681,11 @@ def main():
     lines = [
         f"# Generated regression tests — {datetime.datetime.now():%Y-%m-%d %H:%M}",
         "",
-        f"Model `{config.GROQ_MODEL}`. Only tests that pass against the current code are kept.",
-        "",
     ]
+
+    if args.uncovered:
+
+        lines += [f"Coverage-guided: the functions with uncovered lines in `{args.uncovered}` were named in each module's prompt (counts below).", ""]
 
     def log(line):
 
@@ -391,11 +697,15 @@ def main():
 
     for module in modules:
 
-        t, k = generate_for(llm, module, log)
+        t, k = generate_for(llm, module, log, missing_lines=missing.get(module, []) if missing is not None else None)
 
         total += t
 
         kept += k
+
+    # The model is known only after the first reply (the key chain may
+    # have fallen back to the local model), so it is reported at the end
+    lines[2:2] = [f"Model `{model_used()}`. Only tests that pass against the current code are kept.", ""]
 
     lines += ["", f"**Total: kept {kept} of {total} generated tests.**", ""]
 
@@ -416,4 +726,4 @@ def main():
 
 if __name__ == "__main__":
 
-    main()
+    sys.exit(main())
