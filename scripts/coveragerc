@@ -1,0 +1,18 @@
+# coverage.py settings for scripts/coverage.sh (run from rag/ with --cov=.)
+#   relative_files: JSON keys become "retrieval.py", "tools/ai_fix.py", ...
+#                   so tools/generate_tests.py --uncovered can map them to
+#                   modules no matter where the checkout lives
+#   omit tests/*:   measuring the test files themselves would inflate the
+#                   totals (every test line runs by definition)
+[run]
+relative_files = True
+omit =
+    tests/*
+    */__pycache__/*
+
+[report]
+precision = 1
+skip_empty = True
+
+[json]
+pretty_print = False

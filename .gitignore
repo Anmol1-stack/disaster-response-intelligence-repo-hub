@@ -22,5 +22,5 @@ Thumbs.db
 
 # Phase 6 tooling output
 .ai-fix/
-reports/coverage/*.json
+reports/coverage/
 htmlcov/
