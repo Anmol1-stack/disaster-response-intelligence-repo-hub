@@ -3,7 +3,7 @@
 # (AWS EC2, any cloud VM, or a local VM). Works both as EC2 "user data"
 # and when run by hand over SSH.
 #
-#   curl -fsSL https://raw.githubusercontent.com/manyaagarwal23/disaster-response-intelligence-repo-hub/main/deploy/install_on_ubuntu.sh | sudo GROQ_API_KEY=gsk_... bash
+#   curl -fsSL https://raw.githubusercontent.com/Anmol1-stack/disaster-response-intelligence-repo-hub/main/deploy/install_on_ubuntu.sh | sudo GROQ_API_KEY=gsk_... bash
 #
 # Environment (all optional):
 #   GROQ_API_KEY   Groq key; without it the service runs in search-only mode
@@ -15,7 +15,7 @@
 #   PORT           public port (default: 8000)
 set -euo pipefail
 
-REPO_URL=${REPO_URL:-https://github.com/manyaagarwal23/disaster-response-intelligence-repo-hub.git}
+REPO_URL=${REPO_URL:-https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub.git}
 REPO_REF=${REPO_REF:-main}
 APP_DIR=${APP_DIR:-/opt/disaster-response-rag}
 PORT=${PORT:-8000}

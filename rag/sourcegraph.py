@@ -38,7 +38,7 @@ class SourcegraphError(RuntimeError):
     """The Sourcegraph instance could not be reached or refused the request."""
 
 
-USER_AGENT = "disaster-response-intelligence-repo-hub/1.0 (+https://github.com/manyaagarwal23/disaster-response-intelligence-repo-hub)"
+USER_AGENT = "disaster-response-intelligence-repo-hub/1.0 (+https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub)"
 
 # Cached search results (query -> (expires_at, result)) so the UI does not
 # hammer the public instance when a user re-runs the same question

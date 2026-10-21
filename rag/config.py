@@ -216,7 +216,9 @@ SELF_REPO_PATH = Path(
     os.environ.get("SELF_REPO_PATH", PROJECT_DIR)
 )
 
-SELF_REPO_URL = "https://github.com/manyaagarwal23/disaster-response-intelligence-repo-hub"
+# This project's own repository (Anmol's GitHub; the team repository under
+# manyaagarwal23 is read-only for this work since 2026-10-21)
+SELF_REPO_URL = os.environ.get("SELF_REPO_URL", "https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub")
 
 REPOS = {
     "ushahidi": {

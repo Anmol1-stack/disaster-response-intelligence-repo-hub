@@ -19,6 +19,11 @@ First start fetches Ushahidi at the pinned commit and builds the vector
 database: ~20–40 min on 4 vCPU. Every later start is instant because the
 data lives in the `rag-data` Docker volume.
 
+> **Private repository:** `Anmol1-stack/disaster-response-intelligence-repo-hub` is private, so the
+> `raw.githubusercontent.com` one-liner and the default `REPO_URL` only work with a token
+> (`REPO_URL=https://<user>:<token>@github.com/Anmol1-stack/disaster-response-intelligence-repo-hub.git`,
+> a fine-grained token with read access to this one repository) or after making the repository public.
+
 ## AWS EC2, step by step
 
 1. **Launch an instance:** Ubuntu 24.04 AMI, `t3.large` or larger, 20 GB
@@ -31,7 +36,7 @@ data lives in the `rag-data` Docker volume.
    ```bash
    #!/bin/bash
    export GROQ_API_KEY=gsk_...
-   curl -fsSL https://raw.githubusercontent.com/manyaagarwal23/disaster-response-intelligence-repo-hub/main/deploy/install_on_ubuntu.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/Anmol1-stack/disaster-response-intelligence-repo-hub/main/deploy/install_on_ubuntu.sh | bash
    ```
    Or run the same two lines over SSH after boot (`sudo -i` first).
 4. **Wait for the database:** `curl http://localhost:8000/healthz` returns
