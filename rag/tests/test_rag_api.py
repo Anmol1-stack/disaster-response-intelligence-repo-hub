@@ -397,3 +397,14 @@ def test_repo_span_reads_only_indexed_files_of_the_right_checkout(monkeypatch, t
     assert rag_api.read_repo_span("rag/chroma_db/x.py", 1, 1, repo="self") is None
     assert rag_api.read_repo_span("../ushahidi/src/A.php", 1, 1, repo="self") is None
     assert rag_api.read_repo_span("src/A.php", 1, 1, repo="unknown") is None
+
+
+
+def test_to_source_keeps_the_namespace_for_rerank_prompts():
+    # Tools that rebuild rerank prompts from /api/search results need it
+    with_ns = rag_api.to_source({**A, "namespace": "Ushahidi\\Core\\Usecase"})
+    assert with_ns["namespace"] == "Ushahidi\\Core\\Usecase"
+
+    legacy = rag_api.to_source({"source": "a.php", "start_line": 1, "end_line": 2, "class": "", "method": "",
+                                "type": "file", "score": 0.5, "content": "c"})
+    assert legacy["namespace"] == ""

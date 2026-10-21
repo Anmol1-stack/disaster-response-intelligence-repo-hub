@@ -58,6 +58,7 @@ def to_source(result):
         "file": result["source"],
         "start_line": result["start_line"],
         "end_line": result["end_line"],
+        "namespace": result.get("namespace", ""),
         "class": result["class"],
         "method": result["method"],
         "type": result["type"],
