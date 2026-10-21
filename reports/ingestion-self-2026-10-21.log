@@ -1,0 +1,59 @@
+Loading embedding model...
+[self] commit e0eaf32: 40 code files, 12 markdown files, 663 chunks
+[self] creating embeddings...
+[self] stored 663 chunks (replaced 0); collection now holds 6361
+
+--------------------------------------------------
+INGESTION COMPLETE
+--------------------------------------------------
+self       commit e0eaf32      code files    40  docs   12  chunks    663  (replaced 0)
+ChromaDB documents: 6361
+Database path: /data/chroma_db
+--------------------------------------------------
+
+real	3m4.387s
+user	0m0.026s
+sys	0m0.035s
+Loading embedding model...
+[self] commit a79c605: 40 code files, 12 markdown files, 663 chunks
+[self] creating embeddings...
+[self] stored 663 chunks (replaced 663); collection now holds 6361
+
+--------------------------------------------------
+INGESTION COMPLETE
+--------------------------------------------------
+self       commit a79c605      code files    40  docs   12  chunks    663  (replaced 663)
+ChromaDB documents: 6361
+Database path: /data/chroma_db
+--------------------------------------------------
+===== CHECK_DB =====
+Database path: /data/chroma_db
+Collection: ushahidi_code
+Settings: {'embedding_model': 'BAAI/bge-base-en-v1.5', 'ushahidi_commit': '78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382', 'hnsw:space': 'cosine'}
+Chunks stored: 6361
+Chunks by repo: {'ushahidi': 5698, 'self': 663}
+Commits by repo: {'ushahidi': '78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382', 'self': 'a79c605'}
+Chunks by type: {'file': 201, 'method': 4860, 'function': 484, 'doc': 816}
+
+Sample chunk ID: self:0
+Repo: self commit a79c605
+Source: rag/app.py
+Lines: 17 - 28
+
+Code:
+def warm_up():
+    """
+    Load the embedding model and open the vector DB in the background
+    right after start, so the first user does not wait ~15 s for it.
+    Silently skipped when the DB has not been built yet.
+    """
+    try:
+        from retrieval import get_retriever
+        get_retriever()
+        print("Retriever warmed up: first request will be fast.")
+    except Exception as error:
+        print(f"Warm-up skipped: {error}")
+
+real	3m39.944s
+user	0m0.036s
+sys	0m0.039s

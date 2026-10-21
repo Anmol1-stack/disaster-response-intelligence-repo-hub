@@ -1,0 +1,2180 @@
+{
+  "when": "2026-10-21 21:39",
+  "questions": 33,
+  "k": 10,
+  "collection": {
+    "chunks": 6361,
+    "repos": {
+      "ushahidi": {
+        "chunks": 5698,
+        "commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+        "url": "https://github.com/ushahidi/platform",
+        "languages": [
+          "php",
+          "markdown"
+        ],
+        "path": "/data/ushahidi"
+      },
+      "self": {
+        "chunks": 663,
+        "commit": "a79c605",
+        "url": "https://github.com/manyaagarwal23/disaster-response-intelligence-repo-hub",
+        "languages": [
+          "python",
+          "markdown"
+        ],
+        "path": "/app"
+      }
+    }
+  },
+  "embedding_model": "BAAI/bge-base-en-v1.5",
+  "configurations": [
+    {
+      "summary": {
+        "semantic": {
+          "queries": 33,
+          "mrr": 0.4254930254930254,
+          "hit@1": 27.272727272727273,
+          "hit@3": 51.515151515151516,
+          "hit@5": 60.60606060606061
+        },
+        "hybrid": {
+          "queries": 33,
+          "mrr": 0.5858465608465606,
+          "hit@1": 48.484848484848484,
+          "hit@3": 66.66666666666667,
+          "hit@5": 69.6969696969697
+        }
+      },
+      "latency": {
+        "mean_s": 0.05792285793940567,
+        "median_s": 0.055381232000399905,
+        "max_s": 0.09845197699996788,
+        "vector_query_mean_ms": 5.2727272727272725,
+        "vector_query_max_ms": 8
+      },
+      "ranks": {
+        "semantic": [
+          1,
+          1,
+          1,
+          null,
+          7,
+          3,
+          6,
+          4,
+          3,
+          2,
+          1,
+          4,
+          1,
+          1,
+          1,
+          7,
+          1,
+          9,
+          2,
+          6,
+          6,
+          3,
+          null,
+          3,
+          null,
+          9,
+          1,
+          null,
+          2,
+          null,
+          5,
+          2,
+          null
+        ],
+        "hybrid": [
+          1,
+          1,
+          1,
+          2,
+          1,
+          3,
+          1,
+          8,
+          1,
+          5,
+          1,
+          1,
+          1,
+          1,
+          1,
+          6,
+          1,
+          9,
+          1,
+          1,
+          7,
+          2,
+          null,
+          9,
+          null,
+          7,
+          3,
+          null,
+          3,
+          null,
+          1,
+          1,
+          3
+        ]
+      },
+      "rows": [
+        {
+          "question": "Where is the EntityExists contract defined?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What does EntityExists::exists() define?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "What exception is thrown when an entity cannot be found?",
+          "semantic": null,
+          "hybrid": 2,
+          "top": "reports/llm-layer-live-2026-10-21.md:22"
+        },
+        {
+          "question": "How does the system verify that an entity was actually loaded?",
+          "semantic": 7,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which repository method is used to load an entity before verification?",
+          "semantic": 3,
+          "hybrid": 3,
+          "top": "reports/eval/latest.md:12"
+        },
+        {
+          "question": "Where is the actual implementation of verifyEntityLoaded?",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which use cases call verifyEntityLoaded?",
+          "semantic": 4,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me how the EntityExists interface is structured.",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What happens if the exists() method returns false?",
+          "semantic": 2,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Modules/V3/Repository/RoleRepository.php:153"
+        },
+        {
+          "question": "What happens after an entity is loaded in UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123"
+        },
+        {
+          "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+          "semantic": 4,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me the code for the UpdateUsecase class.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "What dependencies are injected into the UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "How does the CreateSetPost usecase work?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:28"
+        },
+        {
+          "question": "Show me how a post is updated in the system.",
+          "semantic": 7,
+          "hybrid": 6,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:541"
+        },
+        {
+          "question": "What methods does the PostRepository provide?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:184"
+        },
+        {
+          "question": "How does the system handle fetching entities from the database?",
+          "semantic": 9,
+          "hybrid": 9,
+          "top": "config/database.php:1"
+        },
+        {
+          "question": "Which classes implement the EntityExists contract?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Explain what the ReadUsecase does.",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/ReadUsecase.php:48"
+        },
+        {
+          "question": "How does the system prevent an unauthorized user from creating a post?",
+          "semantic": 6,
+          "hybrid": 7,
+          "top": "reports/sourcegraph-vs-rag-2026-10-21.md:49"
+        },
+        {
+          "question": "Where is the user's role checked when creating a post?",
+          "semantic": 3,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:13"
+        },
+        {
+          "question": "Where is the permission to create a post checked?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173"
+        },
+        {
+          "question": "How does the system determine which roles can create posts?",
+          "semantic": 3,
+          "hybrid": 9,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:161"
+        },
+        {
+          "question": "How does the system check whether a user has Manage Posts permission?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Acl.php:36"
+        },
+        {
+          "question": "Show me the code that validates user permissions.",
+          "semantic": 9,
+          "hybrid": 7,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:48"
+        },
+        {
+          "question": "How does the API prevent unauthorized access to usecases?",
+          "semantic": 1,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103"
+        },
+        {
+          "question": "What happens when a user without permissions tries to update a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Explain how roles are assigned to users in the system.",
+          "semantic": 2,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/DTO/UserSearchFields.php:32"
+        },
+        {
+          "question": "How does the system validate input data before creating a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:424"
+        },
+        {
+          "question": "Where is an incoming SMS report parsed?",
+          "semantic": 5,
+          "hybrid": 1,
+          "top": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53"
+        },
+        {
+          "question": "Where is the map pin / post location logic?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V5/Models/PostValues/PostPoint.php:54"
+        },
+        {
+          "question": "Where are the V5 API routes for posts defined?",
+          "semantic": null,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V3/routes/posts.php:1"
+        }
+      ],
+      "name": "baseline (chroma, 30 cand., docs, instruction, all repos)",
+      "group": "baseline",
+      "store": "chroma",
+      "search": {
+        "candidates": 30
+      },
+      "elapsed_s": 1.9,
+      "faiss_build_ms": null
+    },
+    {
+      "summary": {
+        "semantic": {
+          "queries": 33,
+          "mrr": 0.417039442039442,
+          "hit@1": 27.272727272727273,
+          "hit@3": 48.484848484848484,
+          "hit@5": 60.60606060606061
+        },
+        "hybrid": {
+          "queries": 33,
+          "mrr": 0.5706950456950455,
+          "hit@1": 45.45454545454545,
+          "hit@3": 66.66666666666667,
+          "hit@5": 69.6969696969697
+        }
+      },
+      "latency": {
+        "mean_s": 0.053707254121201746,
+        "median_s": 0.05311882899968623,
+        "max_s": 0.07516047799981607,
+        "vector_query_mean_ms": 2.9696969696969697,
+        "vector_query_max_ms": 5
+      },
+      "ranks": {
+        "semantic": [
+          1,
+          1,
+          1,
+          null,
+          7,
+          3,
+          6,
+          4,
+          3,
+          2,
+          1,
+          4,
+          1,
+          1,
+          1,
+          8,
+          1,
+          10,
+          2,
+          6,
+          6,
+          3,
+          null,
+          3,
+          null,
+          9,
+          1,
+          null,
+          2,
+          null,
+          5,
+          4,
+          null
+        ],
+        "hybrid": [
+          1,
+          1,
+          1,
+          2,
+          1,
+          3,
+          1,
+          8,
+          1,
+          5,
+          1,
+          1,
+          1,
+          1,
+          1,
+          6,
+          1,
+          9,
+          1,
+          1,
+          7,
+          2,
+          null,
+          9,
+          null,
+          7,
+          3,
+          null,
+          3,
+          null,
+          1,
+          2,
+          3
+        ]
+      },
+      "rows": [
+        {
+          "question": "Where is the EntityExists contract defined?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What does EntityExists::exists() define?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "What exception is thrown when an entity cannot be found?",
+          "semantic": null,
+          "hybrid": 2,
+          "top": "reports/llm-layer-live-2026-10-21.md:22"
+        },
+        {
+          "question": "How does the system verify that an entity was actually loaded?",
+          "semantic": 7,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which repository method is used to load an entity before verification?",
+          "semantic": 3,
+          "hybrid": 3,
+          "top": "reports/eval/latest.md:12"
+        },
+        {
+          "question": "Where is the actual implementation of verifyEntityLoaded?",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which use cases call verifyEntityLoaded?",
+          "semantic": 4,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me how the EntityExists interface is structured.",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What happens if the exists() method returns false?",
+          "semantic": 2,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Modules/V3/Repository/RoleRepository.php:153"
+        },
+        {
+          "question": "What happens after an entity is loaded in UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123"
+        },
+        {
+          "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+          "semantic": 4,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me the code for the UpdateUsecase class.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "What dependencies are injected into the UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "How does the CreateSetPost usecase work?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:28"
+        },
+        {
+          "question": "Show me how a post is updated in the system.",
+          "semantic": 8,
+          "hybrid": 6,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:541"
+        },
+        {
+          "question": "What methods does the PostRepository provide?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:184"
+        },
+        {
+          "question": "How does the system handle fetching entities from the database?",
+          "semantic": 10,
+          "hybrid": 9,
+          "top": "config/database.php:1"
+        },
+        {
+          "question": "Which classes implement the EntityExists contract?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Explain what the ReadUsecase does.",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/ReadUsecase.php:48"
+        },
+        {
+          "question": "How does the system prevent an unauthorized user from creating a post?",
+          "semantic": 6,
+          "hybrid": 7,
+          "top": "reports/sourcegraph-vs-rag-2026-10-21.md:49"
+        },
+        {
+          "question": "Where is the user's role checked when creating a post?",
+          "semantic": 3,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:13"
+        },
+        {
+          "question": "Where is the permission to create a post checked?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173"
+        },
+        {
+          "question": "How does the system determine which roles can create posts?",
+          "semantic": 3,
+          "hybrid": 9,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:161"
+        },
+        {
+          "question": "How does the system check whether a user has Manage Posts permission?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Acl.php:36"
+        },
+        {
+          "question": "Show me the code that validates user permissions.",
+          "semantic": 9,
+          "hybrid": 7,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:48"
+        },
+        {
+          "question": "How does the API prevent unauthorized access to usecases?",
+          "semantic": 1,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103"
+        },
+        {
+          "question": "What happens when a user without permissions tries to update a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Explain how roles are assigned to users in the system.",
+          "semantic": 2,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/DTO/UserSearchFields.php:32"
+        },
+        {
+          "question": "How does the system validate input data before creating a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:424"
+        },
+        {
+          "question": "Where is an incoming SMS report parsed?",
+          "semantic": 5,
+          "hybrid": 1,
+          "top": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53"
+        },
+        {
+          "question": "Where is the map pin / post location logic?",
+          "semantic": 4,
+          "hybrid": 2,
+          "top": "reports/sourcegraph-vs-rag-2026-10-21.md:65"
+        },
+        {
+          "question": "Where are the V5 API routes for posts defined?",
+          "semantic": null,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V3/routes/posts.php:1"
+        }
+      ],
+      "name": "store=faiss",
+      "group": "store",
+      "store": "faiss",
+      "search": {
+        "candidates": 30
+      },
+      "elapsed_s": 2.4,
+      "faiss_build_ms": 583
+    },
+    {
+      "summary": {
+        "semantic": {
+          "queries": 33,
+          "mrr": 0.4254930254930254,
+          "hit@1": 27.272727272727273,
+          "hit@3": 51.515151515151516,
+          "hit@5": 60.60606060606061
+        },
+        "hybrid": {
+          "queries": 33,
+          "mrr": 0.5962962962962964,
+          "hit@1": 51.515151515151516,
+          "hit@3": 60.60606060606061,
+          "hit@5": 72.72727272727273
+        }
+      },
+      "latency": {
+        "mean_s": 0.058468252636389065,
+        "median_s": 0.05619373099943914,
+        "max_s": 0.09092792100000224,
+        "vector_query_mean_ms": 5.151515151515151,
+        "vector_query_max_ms": 11
+      },
+      "ranks": {
+        "semantic": [
+          1,
+          1,
+          1,
+          null,
+          7,
+          3,
+          6,
+          4,
+          3,
+          2,
+          1,
+          4,
+          1,
+          1,
+          1,
+          7,
+          1,
+          9,
+          2,
+          6,
+          6,
+          3,
+          null,
+          3,
+          null,
+          9,
+          1,
+          null,
+          2,
+          null,
+          5,
+          2,
+          null
+        ],
+        "hybrid": [
+          1,
+          1,
+          1,
+          null,
+          1,
+          3,
+          1,
+          5,
+          1,
+          5,
+          1,
+          1,
+          1,
+          1,
+          1,
+          4,
+          1,
+          9,
+          1,
+          1,
+          6,
+          2,
+          null,
+          4,
+          null,
+          6,
+          1,
+          null,
+          2,
+          null,
+          1,
+          1,
+          null
+        ]
+      },
+      "rows": [
+        {
+          "question": "Where is the EntityExists contract defined?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What does EntityExists::exists() define?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "What exception is thrown when an entity cannot be found?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "reports/llm-layer-live-2026-10-21.md:22"
+        },
+        {
+          "question": "How does the system verify that an entity was actually loaded?",
+          "semantic": 7,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which repository method is used to load an entity before verification?",
+          "semantic": 3,
+          "hybrid": 3,
+          "top": "reports/eval/latest.md:12"
+        },
+        {
+          "question": "Where is the actual implementation of verifyEntityLoaded?",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which use cases call verifyEntityLoaded?",
+          "semantic": 4,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me how the EntityExists interface is structured.",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What happens if the exists() method returns false?",
+          "semantic": 2,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Modules/V3/Repository/RoleRepository.php:153"
+        },
+        {
+          "question": "What happens after an entity is loaded in UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123"
+        },
+        {
+          "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+          "semantic": 4,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me the code for the UpdateUsecase class.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "What dependencies are injected into the UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "How does the CreateSetPost usecase work?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:28"
+        },
+        {
+          "question": "Show me how a post is updated in the system.",
+          "semantic": 7,
+          "hybrid": 4,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:1388"
+        },
+        {
+          "question": "What methods does the PostRepository provide?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:184"
+        },
+        {
+          "question": "How does the system handle fetching entities from the database?",
+          "semantic": 9,
+          "hybrid": 9,
+          "top": "config/database.php:1"
+        },
+        {
+          "question": "Which classes implement the EntityExists contract?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Explain what the ReadUsecase does.",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/ReadUsecase.php:48"
+        },
+        {
+          "question": "How does the system prevent an unauthorized user from creating a post?",
+          "semantic": 6,
+          "hybrid": 6,
+          "top": "reports/sourcegraph-vs-rag-2026-10-21.md:49"
+        },
+        {
+          "question": "Where is the user's role checked when creating a post?",
+          "semantic": 3,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:13"
+        },
+        {
+          "question": "Where is the permission to create a post checked?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173"
+        },
+        {
+          "question": "How does the system determine which roles can create posts?",
+          "semantic": 3,
+          "hybrid": 4,
+          "top": "src/Ushahidi/Modules/V3/Validator/Role/Create.php:16"
+        },
+        {
+          "question": "How does the system check whether a user has Manage Posts permission?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:130"
+        },
+        {
+          "question": "Show me the code that validates user permissions.",
+          "semantic": 9,
+          "hybrid": 6,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:48"
+        },
+        {
+          "question": "How does the API prevent unauthorized access to usecases?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/CreateUsecase.php:70"
+        },
+        {
+          "question": "What happens when a user without permissions tries to update a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Explain how roles are assigned to users in the system.",
+          "semantic": 2,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Modules/V5/DTO/UserSearchFields.php:32"
+        },
+        {
+          "question": "How does the system validate input data before creating a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:221"
+        },
+        {
+          "question": "Where is an incoming SMS report parsed?",
+          "semantic": 5,
+          "hybrid": 1,
+          "top": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53"
+        },
+        {
+          "question": "Where is the map pin / post location logic?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V5/Models/PostValues/PostPoint.php:54"
+        },
+        {
+          "question": "Where are the V5 API routes for posts defined?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/routes/posts.php:1"
+        }
+      ],
+      "name": "candidates=10",
+      "group": "candidates",
+      "store": "chroma",
+      "search": {
+        "candidates": 10
+      },
+      "elapsed_s": 1.9,
+      "faiss_build_ms": null
+    },
+    {
+      "summary": {
+        "semantic": {
+          "queries": 33,
+          "mrr": 0.4254930254930254,
+          "hit@1": 27.272727272727273,
+          "hit@3": 51.515151515151516,
+          "hit@5": 60.60606060606061
+        },
+        "hybrid": {
+          "queries": 33,
+          "mrr": 0.5816017316017315,
+          "hit@1": 48.484848484848484,
+          "hit@3": 66.66666666666667,
+          "hit@5": 69.6969696969697
+        }
+      },
+      "latency": {
+        "mean_s": 0.06528442054547089,
+        "median_s": 0.06164853099926404,
+        "max_s": 0.12030119900009595,
+        "vector_query_mean_ms": 11.242424242424242,
+        "vector_query_max_ms": 19
+      },
+      "ranks": {
+        "semantic": [
+          1,
+          1,
+          1,
+          null,
+          7,
+          3,
+          6,
+          4,
+          3,
+          2,
+          1,
+          4,
+          1,
+          1,
+          1,
+          7,
+          1,
+          9,
+          2,
+          6,
+          6,
+          3,
+          null,
+          3,
+          null,
+          9,
+          1,
+          null,
+          2,
+          null,
+          5,
+          2,
+          null
+        ],
+        "hybrid": [
+          1,
+          1,
+          1,
+          2,
+          1,
+          3,
+          1,
+          8,
+          1,
+          5,
+          1,
+          1,
+          1,
+          1,
+          1,
+          6,
+          1,
+          10,
+          1,
+          1,
+          7,
+          2,
+          null,
+          null,
+          null,
+          8,
+          3,
+          null,
+          3,
+          null,
+          1,
+          1,
+          3
+        ]
+      },
+      "rows": [
+        {
+          "question": "Where is the EntityExists contract defined?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What does EntityExists::exists() define?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "What exception is thrown when an entity cannot be found?",
+          "semantic": null,
+          "hybrid": 2,
+          "top": "reports/llm-layer-live-2026-10-21.md:22"
+        },
+        {
+          "question": "How does the system verify that an entity was actually loaded?",
+          "semantic": 7,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which repository method is used to load an entity before verification?",
+          "semantic": 3,
+          "hybrid": 3,
+          "top": "reports/eval/latest.md:12"
+        },
+        {
+          "question": "Where is the actual implementation of verifyEntityLoaded?",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which use cases call verifyEntityLoaded?",
+          "semantic": 4,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me how the EntityExists interface is structured.",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What happens if the exists() method returns false?",
+          "semantic": 2,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Modules/V3/Repository/RoleRepository.php:153"
+        },
+        {
+          "question": "What happens after an entity is loaded in UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123"
+        },
+        {
+          "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+          "semantic": 4,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me the code for the UpdateUsecase class.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "What dependencies are injected into the UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "How does the CreateSetPost usecase work?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:28"
+        },
+        {
+          "question": "Show me how a post is updated in the system.",
+          "semantic": 7,
+          "hybrid": 6,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:541"
+        },
+        {
+          "question": "What methods does the PostRepository provide?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:184"
+        },
+        {
+          "question": "How does the system handle fetching entities from the database?",
+          "semantic": 9,
+          "hybrid": 10,
+          "top": "app/PlatformVerifier/Database.php:20"
+        },
+        {
+          "question": "Which classes implement the EntityExists contract?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Explain what the ReadUsecase does.",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/ReadUsecase.php:48"
+        },
+        {
+          "question": "How does the system prevent an unauthorized user from creating a post?",
+          "semantic": 6,
+          "hybrid": 7,
+          "top": "reports/sourcegraph-vs-rag-2026-10-21.md:49"
+        },
+        {
+          "question": "Where is the user's role checked when creating a post?",
+          "semantic": 3,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:13"
+        },
+        {
+          "question": "Where is the permission to create a post checked?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173"
+        },
+        {
+          "question": "How does the system determine which roles can create posts?",
+          "semantic": 3,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:161"
+        },
+        {
+          "question": "How does the system check whether a user has Manage Posts permission?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V5/Models/User.php:47"
+        },
+        {
+          "question": "Show me the code that validates user permissions.",
+          "semantic": 9,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Modules/V5/Models/User.php:47"
+        },
+        {
+          "question": "How does the API prevent unauthorized access to usecases?",
+          "semantic": 1,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103"
+        },
+        {
+          "question": "What happens when a user without permissions tries to update a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Explain how roles are assigned to users in the system.",
+          "semantic": 2,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/DTO/UserSearchFields.php:32"
+        },
+        {
+          "question": "How does the system validate input data before creating a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:424"
+        },
+        {
+          "question": "Where is an incoming SMS report parsed?",
+          "semantic": 5,
+          "hybrid": 1,
+          "top": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53"
+        },
+        {
+          "question": "Where is the map pin / post location logic?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V5/Models/PostValues/PostPoint.php:54"
+        },
+        {
+          "question": "Where are the V5 API routes for posts defined?",
+          "semantic": null,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V3/routes/posts.php:1"
+        }
+      ],
+      "name": "candidates=50",
+      "group": "candidates",
+      "store": "chroma",
+      "search": {
+        "candidates": 50
+      },
+      "elapsed_s": 2.2,
+      "faiss_build_ms": null
+    },
+    {
+      "summary": {
+        "semantic": {
+          "queries": 33,
+          "mrr": 0.5972222222222222,
+          "hit@1": 48.484848484848484,
+          "hit@3": 66.66666666666667,
+          "hit@5": 75.75757575757575
+        },
+        "hybrid": {
+          "queries": 33,
+          "mrr": 0.6135040885040883,
+          "hit@1": 51.515151515151516,
+          "hit@3": 66.66666666666667,
+          "hit@5": 75.75757575757575
+        }
+      },
+      "latency": {
+        "mean_s": 0.0645092910606653,
+        "median_s": 0.06400775800011616,
+        "max_s": 0.07288828000037029,
+        "vector_query_mean_ms": 15.303030303030303,
+        "vector_query_max_ms": 18
+      },
+      "ranks": {
+        "semantic": [
+          1,
+          1,
+          1,
+          6,
+          4,
+          1,
+          3,
+          3,
+          1,
+          1,
+          1,
+          3,
+          1,
+          1,
+          1,
+          6,
+          1,
+          4,
+          1,
+          2,
+          4,
+          1,
+          null,
+          1,
+          null,
+          8,
+          1,
+          null,
+          2,
+          null,
+          1,
+          2,
+          null
+        ],
+        "hybrid": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          1,
+          8,
+          1,
+          5,
+          1,
+          1,
+          1,
+          1,
+          1,
+          6,
+          1,
+          5,
+          1,
+          1,
+          5,
+          2,
+          null,
+          9,
+          10,
+          7,
+          3,
+          null,
+          3,
+          null,
+          1,
+          1,
+          3
+        ]
+      },
+      "rows": [
+        {
+          "question": "Where is the EntityExists contract defined?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What does EntityExists::exists() define?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "What exception is thrown when an entity cannot be found?",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Exception/NotFoundException.php:1"
+        },
+        {
+          "question": "How does the system verify that an entity was actually loaded?",
+          "semantic": 4,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which repository method is used to load an entity before verification?",
+          "semantic": 1,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Core/Usecase/User/LoginUser.php:70"
+        },
+        {
+          "question": "Where is the actual implementation of verifyEntityLoaded?",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which use cases call verifyEntityLoaded?",
+          "semantic": 3,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me how the EntityExists interface is structured.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What happens if the exists() method returns false?",
+          "semantic": 1,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Modules/V3/Repository/RoleRepository.php:153"
+        },
+        {
+          "question": "What happens after an entity is loaded in UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123"
+        },
+        {
+          "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me the code for the UpdateUsecase class.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "What dependencies are injected into the UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "How does the CreateSetPost usecase work?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:28"
+        },
+        {
+          "question": "Show me how a post is updated in the system.",
+          "semantic": 6,
+          "hybrid": 6,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:541"
+        },
+        {
+          "question": "What methods does the PostRepository provide?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:184"
+        },
+        {
+          "question": "How does the system handle fetching entities from the database?",
+          "semantic": 4,
+          "hybrid": 5,
+          "top": "app/PlatformVerifier/Database.php:20"
+        },
+        {
+          "question": "Which classes implement the EntityExists contract?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Explain what the ReadUsecase does.",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/ReadUsecase.php:48"
+        },
+        {
+          "question": "How does the system prevent an unauthorized user from creating a post?",
+          "semantic": 4,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Where is the user's role checked when creating a post?",
+          "semantic": 1,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:13"
+        },
+        {
+          "question": "Where is the permission to create a post checked?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173"
+        },
+        {
+          "question": "How does the system determine which roles can create posts?",
+          "semantic": 1,
+          "hybrid": 9,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:161"
+        },
+        {
+          "question": "How does the system check whether a user has Manage Posts permission?",
+          "semantic": null,
+          "hybrid": 10,
+          "top": "src/Ushahidi/Core/Tool/Acl.php:36"
+        },
+        {
+          "question": "Show me the code that validates user permissions.",
+          "semantic": 8,
+          "hybrid": 7,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:48"
+        },
+        {
+          "question": "How does the API prevent unauthorized access to usecases?",
+          "semantic": 1,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103"
+        },
+        {
+          "question": "What happens when a user without permissions tries to update a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Explain how roles are assigned to users in the system.",
+          "semantic": 2,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/DTO/UserSearchFields.php:32"
+        },
+        {
+          "question": "How does the system validate input data before creating a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:424"
+        },
+        {
+          "question": "Where is an incoming SMS report parsed?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53"
+        },
+        {
+          "question": "Where is the map pin / post location logic?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V5/Models/PostValues/PostPoint.php:54"
+        },
+        {
+          "question": "Where are the V5 API routes for posts defined?",
+          "semantic": null,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V3/routes/posts.php:1"
+        }
+      ],
+      "name": "no doc chunks",
+      "group": "docs",
+      "store": "chroma",
+      "search": {
+        "candidates": 30,
+        "include_docs": false
+      },
+      "elapsed_s": 2.1,
+      "faiss_build_ms": null
+    },
+    {
+      "summary": {
+        "semantic": {
+          "queries": 33,
+          "mrr": 0.47840307840307844,
+          "hit@1": 36.36363636363637,
+          "hit@3": 54.54545454545455,
+          "hit@5": 69.6969696969697
+        },
+        "hybrid": {
+          "queries": 33,
+          "mrr": 0.5660293410293409,
+          "hit@1": 48.484848484848484,
+          "hit@3": 57.57575757575758,
+          "hit@5": 69.6969696969697
+        }
+      },
+      "latency": {
+        "mean_s": 0.0490936913635475,
+        "median_s": 0.04502873199999158,
+        "max_s": 0.08479513499969471,
+        "vector_query_mean_ms": 6.0606060606060606,
+        "vector_query_max_ms": 8
+      },
+      "ranks": {
+        "semantic": [
+          1,
+          1,
+          1,
+          null,
+          5,
+          4,
+          3,
+          6,
+          3,
+          1,
+          1,
+          3,
+          1,
+          1,
+          1,
+          4,
+          1,
+          null,
+          1,
+          3,
+          7,
+          4,
+          null,
+          3,
+          null,
+          9,
+          1,
+          null,
+          2,
+          null,
+          4,
+          1,
+          null
+        ],
+        "hybrid": [
+          1,
+          1,
+          1,
+          7,
+          1,
+          4,
+          1,
+          8,
+          1,
+          4,
+          1,
+          1,
+          1,
+          1,
+          1,
+          4,
+          1,
+          null,
+          1,
+          1,
+          9,
+          3,
+          null,
+          8,
+          10,
+          8,
+          3,
+          null,
+          5,
+          null,
+          1,
+          1,
+          3
+        ]
+      },
+      "rows": [
+        {
+          "question": "Where is the EntityExists contract defined?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What does EntityExists::exists() define?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "What exception is thrown when an entity cannot be found?",
+          "semantic": null,
+          "hybrid": 7,
+          "top": "src/Ushahidi/Modules/V5/Repository/Media/EloquentMediaRepository.php:98"
+        },
+        {
+          "question": "How does the system verify that an entity was actually loaded?",
+          "semantic": 5,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which repository method is used to load an entity before verification?",
+          "semantic": 4,
+          "hybrid": 4,
+          "top": "src/Ushahidi/Core/Usecase/User/LoginUser.php:70"
+        },
+        {
+          "question": "Where is the actual implementation of verifyEntityLoaded?",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which use cases call verifyEntityLoaded?",
+          "semantic": 6,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me how the EntityExists interface is structured.",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What happens if the exists() method returns false?",
+          "semantic": 1,
+          "hybrid": 4,
+          "top": "src/Ushahidi/Modules/V3/Repository/RoleRepository.php:153"
+        },
+        {
+          "question": "What happens after an entity is loaded in UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123"
+        },
+        {
+          "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me the code for the UpdateUsecase class.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "What dependencies are injected into the UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "How does the CreateSetPost usecase work?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:28"
+        },
+        {
+          "question": "Show me how a post is updated in the system.",
+          "semantic": 4,
+          "hybrid": 4,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:541"
+        },
+        {
+          "question": "What methods does the PostRepository provide?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:184"
+        },
+        {
+          "question": "How does the system handle fetching entities from the database?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "config/database.php:1"
+        },
+        {
+          "question": "Which classes implement the EntityExists contract?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Explain what the ReadUsecase does.",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/ReadUsecase.php:67"
+        },
+        {
+          "question": "How does the system prevent an unauthorized user from creating a post?",
+          "semantic": 7,
+          "hybrid": 9,
+          "top": "reports/eval/latest.md:40"
+        },
+        {
+          "question": "Where is the user's role checked when creating a post?",
+          "semantic": 4,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:13"
+        },
+        {
+          "question": "Where is the permission to create a post checked?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173"
+        },
+        {
+          "question": "How does the system determine which roles can create posts?",
+          "semantic": 3,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:161"
+        },
+        {
+          "question": "How does the system check whether a user has Manage Posts permission?",
+          "semantic": null,
+          "hybrid": 10,
+          "top": "src/Ushahidi/Core/Tool/Acl.php:36"
+        },
+        {
+          "question": "Show me the code that validates user permissions.",
+          "semantic": 9,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Modules/V5/Models/User.php:47"
+        },
+        {
+          "question": "How does the API prevent unauthorized access to usecases?",
+          "semantic": 1,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103"
+        },
+        {
+          "question": "What happens when a user without permissions tries to update a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Explain how roles are assigned to users in the system.",
+          "semantic": 2,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Modules/V3/routes/roles.php:1"
+        },
+        {
+          "question": "How does the system validate input data before creating a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:424"
+        },
+        {
+          "question": "Where is an incoming SMS report parsed?",
+          "semantic": 4,
+          "hybrid": 1,
+          "top": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53"
+        },
+        {
+          "question": "Where is the map pin / post location logic?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V5/Models/PostValues/PostPoint.php:54"
+        },
+        {
+          "question": "Where are the V5 API routes for posts defined?",
+          "semantic": null,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V3/routes/posts.php:1"
+        }
+      ],
+      "name": "no query instruction",
+      "group": "instruction",
+      "store": "chroma",
+      "search": {
+        "candidates": 30,
+        "use_query_instruction": false
+      },
+      "elapsed_s": 1.6,
+      "faiss_build_ms": null
+    },
+    {
+      "summary": {
+        "semantic": {
+          "queries": 33,
+          "mrr": 0.5871212121212122,
+          "hit@1": 48.484848484848484,
+          "hit@3": 63.63636363636363,
+          "hit@5": 72.72727272727273
+        },
+        "hybrid": {
+          "queries": 33,
+          "mrr": 0.6135040885040883,
+          "hit@1": 51.515151515151516,
+          "hit@3": 66.66666666666667,
+          "hit@5": 75.75757575757575
+        }
+      },
+      "latency": {
+        "mean_s": 0.06844830606061089,
+        "median_s": 0.0673672600005375,
+        "max_s": 0.08087193900064449,
+        "vector_query_mean_ms": 16.666666666666668,
+        "vector_query_max_ms": 19
+      },
+      "ranks": {
+        "semantic": [
+          1,
+          1,
+          1,
+          6,
+          4,
+          1,
+          3,
+          3,
+          1,
+          1,
+          1,
+          3,
+          1,
+          1,
+          1,
+          6,
+          1,
+          4,
+          1,
+          6,
+          4,
+          1,
+          null,
+          1,
+          null,
+          8,
+          1,
+          null,
+          2,
+          null,
+          1,
+          2,
+          null
+        ],
+        "hybrid": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          1,
+          8,
+          1,
+          5,
+          1,
+          1,
+          1,
+          1,
+          1,
+          6,
+          1,
+          5,
+          1,
+          1,
+          5,
+          2,
+          null,
+          9,
+          10,
+          7,
+          3,
+          null,
+          3,
+          null,
+          1,
+          1,
+          3
+        ]
+      },
+      "rows": [
+        {
+          "question": "Where is the EntityExists contract defined?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What does EntityExists::exists() define?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "What exception is thrown when an entity cannot be found?",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Exception/NotFoundException.php:1"
+        },
+        {
+          "question": "How does the system verify that an entity was actually loaded?",
+          "semantic": 4,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which repository method is used to load an entity before verification?",
+          "semantic": 1,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Core/Usecase/User/LoginUser.php:70"
+        },
+        {
+          "question": "Where is the actual implementation of verifyEntityLoaded?",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Which use cases call verifyEntityLoaded?",
+          "semantic": 3,
+          "hybrid": 8,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me how the EntityExists interface is structured.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "What happens if the exists() method returns false?",
+          "semantic": 1,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Modules/V3/Repository/RoleRepository.php:153"
+        },
+        {
+          "question": "What happens after an entity is loaded in UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123"
+        },
+        {
+          "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+          "semantic": 3,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32"
+        },
+        {
+          "question": "Show me the code for the UpdateUsecase class.",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "What dependencies are injected into the UpdateUsecase?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72"
+        },
+        {
+          "question": "How does the CreateSetPost usecase work?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:28"
+        },
+        {
+          "question": "Show me how a post is updated in the system.",
+          "semantic": 6,
+          "hybrid": 6,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:541"
+        },
+        {
+          "question": "What methods does the PostRepository provide?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:184"
+        },
+        {
+          "question": "How does the system handle fetching entities from the database?",
+          "semantic": 4,
+          "hybrid": 5,
+          "top": "app/PlatformVerifier/Database.php:20"
+        },
+        {
+          "question": "Which classes implement the EntityExists contract?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Contracts/EntityExists.php:22"
+        },
+        {
+          "question": "Explain what the ReadUsecase does.",
+          "semantic": 6,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Core/Usecase/ReadUsecase.php:48"
+        },
+        {
+          "question": "How does the system prevent an unauthorized user from creating a post?",
+          "semantic": 4,
+          "hybrid": 5,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Where is the user's role checked when creating a post?",
+          "semantic": 1,
+          "hybrid": 2,
+          "top": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:13"
+        },
+        {
+          "question": "Where is the permission to create a post checked?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173"
+        },
+        {
+          "question": "How does the system determine which roles can create posts?",
+          "semantic": 1,
+          "hybrid": 9,
+          "top": "src/Ushahidi/Modules/V3/Validator/Post/Create.php:161"
+        },
+        {
+          "question": "How does the system check whether a user has Manage Posts permission?",
+          "semantic": null,
+          "hybrid": 10,
+          "top": "src/Ushahidi/Core/Tool/Acl.php:36"
+        },
+        {
+          "question": "Show me the code that validates user permissions.",
+          "semantic": 8,
+          "hybrid": 7,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:48"
+        },
+        {
+          "question": "How does the API prevent unauthorized access to usecases?",
+          "semantic": 1,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103"
+        },
+        {
+          "question": "What happens when a user without permissions tries to update a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32"
+        },
+        {
+          "question": "Explain how roles are assigned to users in the system.",
+          "semantic": 2,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V5/DTO/UserSearchFields.php:32"
+        },
+        {
+          "question": "How does the system validate input data before creating a post?",
+          "semantic": null,
+          "hybrid": null,
+          "top": "src/Ushahidi/Modules/V5/Models/Post/Post.php:424"
+        },
+        {
+          "question": "Where is an incoming SMS report parsed?",
+          "semantic": 1,
+          "hybrid": 1,
+          "top": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53"
+        },
+        {
+          "question": "Where is the map pin / post location logic?",
+          "semantic": 2,
+          "hybrid": 1,
+          "top": "src/Ushahidi/Modules/V5/Models/PostValues/PostPoint.php:54"
+        },
+        {
+          "question": "Where are the V5 API routes for posts defined?",
+          "semantic": null,
+          "hybrid": 3,
+          "top": "src/Ushahidi/Modules/V3/routes/posts.php:1"
+        }
+      ],
+      "name": "repo=ushahidi",
+      "group": "repo",
+      "store": "chroma",
+      "search": {
+        "candidates": 30,
+        "repo": "ushahidi"
+      },
+      "elapsed_s": 2.3,
+      "faiss_build_ms": null
+    }
+  ],
+  "findings": [
+    "Baseline (Chroma, 30 candidates): hybrid scoring moves MRR@10 from 0.425 (semantic) to 0.586 and Hit@1 from 27.3% to 48.5%, so the identifier/structural bonuses on top of the cosine score help on this question set.",
+    "FAISS (exact IndexFlatIP over the same stored vectors) vs Chroma HNSW: hybrid MRR@10 0.571 vs 0.586 (-0.015); 0 question(s) improved and 1 worsened ([32]), i.e. the HNSW approximation changes the candidate set at the margin. Mean vector-query time 3 ms (FAISS) vs 5 ms (Chroma); the FAISS index took 583 ms to build from the stored embeddings. End-to-end latency is dominated by embedding the question (0.06 s vs 0.05 s per question).",
+    "Candidates: 10 -> hybrid MRR@10 0.596 (+0.010, Hit@1 +3.0 pp, Hit@3 -6.1 pp, 7 up / 2 down, 2 question(s) leave the top 10); 50 -> 0.582 (-0.004, Hit@1 +0.0 pp, 0 up / 3 down). With only 10 neighbours fewer far-away chunks can collect identifier bonuses and overtake the right one, which lifts MRR, but the hybrid stage can only promote what the vector stage returned, so questions whose answer sits at vector rank 11-30 are lost. Going to 50 changes nothing: the relevant chunk is already among the first 30 neighbours whenever it is found at all.",
+    "Without markdown chunks: hybrid MRR@10 0.614 (+0.028, Hit@1 +3.0 pp; 5 up / 0 down, questions [4, 6, 18, 21, 25]); semantic MRR@10 0.597 vs 0.425. Documentation sections compete with code for the top slots on these questions, so excluding them helps when the ground truth is a code file.",
+    "Without the BGE query instruction: semantic MRR@10 0.478 (+0.053) but hybrid 0.566 (-0.020, Hit@1 +0.0 pp, Hit@3 -9.1 pp; 4 up / 7 down). The two stages disagree: the plain question embeds closer to code that quotes the same identifiers (semantic up), yet the resulting candidate set gives the identifier bonuses less to work with (hybrid down), so the instruction stays on.",
+    "Repository filter (repo=ushahidi): hybrid MRR@10 0.614 (+0.028, Hit@1 +3.0 pp; 5 up / 0 down, questions [4, 6, 18, 21, 25]); semantic MRR@10 0.587; vector query mean 17 ms vs 5 ms unfiltered (Chroma's filtered HNSW search is slower, still far below 1 s). Exactly the same questions move as with 'no doc chunks': the chunks that displaced Ushahidi code were markdown chunks of the second repository (this project's own reports quote the benchmark questions), so the repository filter - which the API applies by default (config.DEFAULT_REPO) - removes the cross-repository noise without giving up documentation search.",
+    "Best hybrid MRR@10 in this study: 0.614 (no doc chunks; Hit@1 51.5%, Hit@5 75.8%). Every configuration answers in well under the 60 s target (slowest mean 0.07 s, max 0.12 s per question), so accuracy, not latency, decides the production setting: Chroma, 30 candidates, docs kept, instruction on, repository filter on by default."
+  ]
+}

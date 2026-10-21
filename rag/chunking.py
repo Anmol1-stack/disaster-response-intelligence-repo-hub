@@ -28,13 +28,75 @@ def read_source_file(file_path):
         return file_path.read_text(encoding="utf-8", errors="ignore")
 
 
-def find_files(repo_path, include_dirs, pattern):
+# File patterns per language. Markdown is a "language" too, so one
+# selection function covers code and documentation.
+LANGUAGE_PATTERNS = {
+    "php": "*.php",
+    "python": "*.py",
+    "javascript": "*.js",
+    "markdown": "*.md",
+}
+
+# Folders that never hold anything worth indexing, whatever the repo
+DEFAULT_EXCLUDE_DIRS = frozenset({"__pycache__", "node_modules", ".git"})
+
+
+def is_excluded(relative_path, exclude_dirs):
+    """
+    True when any single path component, or any leading sub-path
+    ("tests/generated"), of the file's repo-relative path is excluded.
+    Measured 2026-10-21 on this project: without this, rglob("*.py")
+    descended into .venv (thousands of files) and tests/generated.
+    """
+
+    if not exclude_dirs:
+
+        return False
+
+    parts = relative_path.parts[:-1]
+
+    if any(part in exclude_dirs for part in parts):
+
+        return True
+
+    # Multi-component entries ("tests/generated") match wherever they
+    # occur in the path, e.g. rag/tests/generated/x.py
+    return any(
+        "/".join(parts[start:end]) in exclude_dirs
+        for start in range(len(parts))
+        for end in range(start + 2, len(parts) + 1)
+    )
+
+
+def find_files(repo_path, include_dirs, pattern, exclude_dirs=()):
+    """
+    Files matching `pattern` whose FIRST path component is one of
+    include_dirs. "." in include_dirs selects files in the repository
+    root itself (README.md, PROJECT_REPORT.md). exclude_dirs skips a
+    file when any component of its path is excluded.
+    """
 
     files = []
 
     for file in sorted(repo_path.rglob(pattern)):
 
+        if not file.is_file():
+
+            continue
+
         relative_path = file.relative_to(repo_path)
+
+        if is_excluded(relative_path, exclude_dirs):
+
+            continue
+
+        if len(relative_path.parts) == 1:
+
+            if "." in include_dirs:
+
+                files.append(file)
+
+            continue
 
         if relative_path.parts[0] in include_dirs:
 
@@ -81,14 +143,20 @@ def split_into_windows(content, start_line):
 
 
 # ============================================================
-# 3. PHP Chunks
+# 3. Code Chunks (PHP, Python)
 # ============================================================
 
-def php_chunks_from_code(code, relative_path, filename):
+def code_chunks_from_units(units, relative_path, filename, language, repo=""):
+    """
+    Turn extractor units (php_extractor / py_extractor share one shape)
+    into chunk dicts, splitting long units into overlapping windows.
+    `repo` is the name of the repository the file belongs to; the
+    ingestion stamps it, callers that only test chunking may leave it "".
+    """
 
     chunks = []
 
-    for unit in extract_php_units(code):
+    for unit in units:
 
         windows = split_into_windows(unit["content"], unit["start_line"])
 
@@ -96,11 +164,13 @@ def php_chunks_from_code(code, relative_path, filename):
 
             chunks.append({
 
+                "repo": repo,
+
                 "source": relative_path,
 
                 "filename": filename,
 
-                "language": "php",
+                "language": language,
 
                 "namespace": unit["namespace"] or "",
 
@@ -135,11 +205,50 @@ def php_chunks_from_code(code, relative_path, filename):
     return chunks
 
 
+def php_chunks_from_code(code, relative_path, filename, repo=""):
+
+    return code_chunks_from_units(extract_php_units(code), relative_path, filename, "php", repo)
+
+
+def python_module_name(relative_path):
+    """"rag/tools/tag_repo.py" -> "rag.tools.tag_repo" (the Python "namespace")."""
+
+    path = relative_path[:-3] if relative_path.endswith(".py") else relative_path
+
+    return ".".join(part for part in path.split("/") if part)
+
+
+def python_chunks_from_code(code, relative_path, filename, repo=""):
+    """
+    Python units via tree-sitter-python. Python has no namespace
+    declaration, so the dotted module path fills that field: it gives
+    the identifier scorer the same words a PHP namespace would.
+    """
+
+    from py_extractor import extract_python_units
+
+    units = extract_python_units(code)
+
+    module = python_module_name(relative_path)
+
+    for unit in units:
+
+        unit["namespace"] = unit.get("namespace") or module
+
+    return code_chunks_from_units(units, relative_path, filename, "python", repo)
+
+
+CODE_CHUNKERS = {
+    "php": php_chunks_from_code,
+    "python": python_chunks_from_code,
+}
+
+
 # ============================================================
 # 4. Markdown Documentation Chunks
 # ============================================================
 
-def markdown_chunks_from_text(text, relative_path, filename):
+def markdown_chunks_from_text(text, relative_path, filename, repo=""):
     """
     Split a markdown document on headings, then split long
     sections into pieces of at most MAX_DOC_CHARS characters.
@@ -200,6 +309,7 @@ def markdown_chunks_from_text(text, relative_path, filename):
     return [
 
         {
+            "repo": repo,
             "source": relative_path,
             "filename": filename,
             "language": "markdown",
@@ -287,6 +397,10 @@ def build_metadata(chunk):
 
     return {
 
+        "repo": chunk.get("repo", ""),
+
+        "commit": chunk.get("commit", ""),
+
         "source": chunk["source"],
 
         "filename": chunk["filename"],
@@ -335,28 +449,60 @@ def build_metadata(chunk):
 # 7. Collect every Chunk of a Repository
 # ============================================================
 
-def collect_chunks(repo_path, include_dirs, doc_dirs):
+def collect_chunks(repo_path, include_dirs, doc_dirs, languages=("php", "markdown"), exclude_dirs=(), repo=""):
+    """
+    Every chunk of one repository.
+
+    languages selects the file types: code languages ("php", "python")
+    are searched under include_dirs, "markdown" under doc_dirs.
+    Returns (code_files, doc_files, chunks) - the first element used to
+    be "php_files"; it now holds every code file regardless of language.
+    """
+
+    exclude_dirs = set(DEFAULT_EXCLUDE_DIRS) | set(exclude_dirs)
 
     chunks = []
 
-    php_files = find_files(repo_path, include_dirs, "*.php")
+    code_files = []
 
-    for file in php_files:
+    for language in languages:
 
-        chunks.extend(php_chunks_from_code(
-            read_source_file(file),
-            file.relative_to(repo_path).as_posix(),
-            file.name,
-        ))
+        if language == "markdown":
 
-    doc_files = find_files(repo_path, doc_dirs, "*.md")
+            continue
 
-    for file in doc_files:
+        chunker = CODE_CHUNKERS.get(language)
 
-        chunks.extend(markdown_chunks_from_text(
-            read_source_file(file),
-            file.relative_to(repo_path).as_posix(),
-            file.name,
-        ))
+        if chunker is None:
 
-    return php_files, doc_files, chunks
+            raise ValueError(f"No chunker for language {language!r} (known: {sorted(CODE_CHUNKERS)})")
+
+        files = find_files(repo_path, include_dirs, LANGUAGE_PATTERNS[language], exclude_dirs)
+
+        code_files.extend(files)
+
+        for file in files:
+
+            chunks.extend(chunker(
+                read_source_file(file),
+                file.relative_to(repo_path).as_posix(),
+                file.name,
+                repo,
+            ))
+
+    doc_files = []
+
+    if "markdown" in languages:
+
+        doc_files = find_files(repo_path, doc_dirs, LANGUAGE_PATTERNS["markdown"], exclude_dirs)
+
+        for file in doc_files:
+
+            chunks.extend(markdown_chunks_from_text(
+                read_source_file(file),
+                file.relative_to(repo_path).as_posix(),
+                file.name,
+                repo,
+            ))
+
+    return code_files, doc_files, chunks

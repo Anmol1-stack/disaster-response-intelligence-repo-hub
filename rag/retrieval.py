@@ -8,6 +8,7 @@ dependencies, so they can be unit-tested without ChromaDB or torch.
 """
 
 import math
+import os
 import re
 import threading
 import time
@@ -36,9 +37,17 @@ WEIGHTS = {
     "implementation": 0.02,
 }
 
-CANDIDATES = 30
+# Vector-search candidates per question. Measured 2026-10-21 (tools/
+# rag_ablation.py): see reports/rag-ablation-*.md for 10 / 30 / 50.
+CANDIDATES = int(os.environ.get("CANDIDATES", "30"))
 
+# Bound at import for backwards compatibility; Retriever.search reads
+# config.RERANK_TOP_K at call time so ablations can change it.
 RERANK_TOP_K = config.RERANK_TOP_K
+
+# Source-file extensions the question analysis understands. The scorer
+# strips them from filenames and detect_filename() recognises them.
+CODE_EXTENSIONS = ("php", "py", "md", "js")
 
 
 # ============================================================
@@ -82,10 +91,27 @@ def extract_question_words(question):
 
 
 def detect_filename(question):
+    """A source/doc file name mentioned in the question ("UpdateUsecase.php", "retrieval.py")."""
 
-    match = re.search(r"\b[\w.-]+\.php\b", question, re.IGNORECASE)
+    pattern = r"\b[\w.-]+\.(?:" + "|".join(CODE_EXTENSIONS) + r")\b"
+
+    match = re.search(pattern, question, re.IGNORECASE)
 
     return match.group(0) if match else None
+
+
+def strip_extension(filename):
+    """"Retriever.php" -> "Retriever", "retrieval.py" -> "retrieval"; other names unchanged."""
+
+    name = filename or ""
+
+    for extension in CODE_EXTENSIONS:
+
+        if name.lower().endswith("." + extension):
+
+            return name[: -(len(extension) + 1)]
+
+    return name
 
 
 # ============================================================
@@ -102,7 +128,7 @@ def normalize_code(text):
 def score_candidate(question_words, document, metadata, distance):
 
     identifiers = [
-        metadata.get("filename", "").removesuffix(".php"),
+        strip_extension(metadata.get("filename", "")),
         metadata.get("class", ""),
         metadata.get("method", ""),
     ]
@@ -182,6 +208,7 @@ def build_result(document, metadata, distance, semantic_rank, question_words):
 
     result = {
         "semantic_rank": semantic_rank,
+        "repo": metadata.get("repo", "") or config.DEFAULT_REPO,
         "source": metadata.get("source", ""),
         "filename": metadata.get("filename", ""),
         "namespace": metadata.get("namespace", ""),
@@ -226,6 +253,59 @@ def apply_llm_order(results, order):
     ]
 
     return [results[position - 1] for position in seen + remaining]
+
+
+def build_where(filename=None, repo=None, include_docs=True):
+    """
+    Chroma where-clause for the optional filters, or None when there is
+    none. Several conditions are combined with {"$and": [...]} (Chroma
+    rejects two top-level keys). repo=None means every repository;
+    include_docs=False drops markdown chunks via {"type": {"$ne": "doc"}}.
+    """
+
+    clauses = []
+
+    if filename:
+
+        clauses.append({"filename": filename})
+
+    if repo:
+
+        clauses.append({"repo": repo})
+
+    if not include_docs:
+
+        clauses.append({"type": {"$ne": "doc"}})
+
+    if not clauses:
+
+        return None
+
+    return clauses[0] if len(clauses) == 1 else {"$and": clauses}
+
+
+EMPTY_SCORES = {
+    "score": 0.0,
+    "similarity": 0.0,
+    "distance": 0.0,
+    "exact_identifier_score": 0,
+    "identifier_matches": [],
+    "code_matches": [],
+    "structural_matches": [],
+    "implementation_score": 0,
+}
+
+
+def result_from_row(chunk_id, document, metadata):
+    """A result dict for a chunk fetched by id (no question, so every score is 0/empty)."""
+
+    result = build_result(document, metadata, 0.0, 0, set())
+
+    result.update({key: (list(value) if isinstance(value, list) else value) for key, value in EMPTY_SCORES.items()})
+
+    result["id"] = chunk_id
+
+    return result
 
 
 
@@ -362,6 +442,45 @@ class DatabaseNotReadyError(RuntimeError):
     pass
 
 
+def repo_stats(metadatas):
+    """
+    Per-repository counts from one metadata pass. Legacy rows without
+    a "repo" key count towards config.DEFAULT_REPO (they are Ushahidi
+    chunks built before the key existed). url / languages / path come
+    from config.REPOS; the commit is what the chunks actually carry.
+    """
+
+    repos = {}
+
+    for item in metadatas:
+
+        name = (item or {}).get("repo") or config.DEFAULT_REPO
+
+        entry = repos.setdefault(name, {"chunks": 0, "commit": ""})
+
+        entry["chunks"] += 1
+
+        if not entry["commit"] and (item or {}).get("commit"):
+
+            entry["commit"] = item["commit"]
+
+    for name, entry in repos.items():
+
+        configured = config.REPOS.get(name, {})
+
+        entry["url"] = configured.get("url", "")
+
+        entry["languages"] = list(configured.get("languages", []))
+
+        entry["path"] = str(configured.get("path", ""))
+
+        if not entry["commit"]:
+
+            entry["commit"] = str(configured.get("commit", ""))
+
+    return repos
+
+
 class Retriever:
 
     def __init__(self):
@@ -371,9 +490,51 @@ class Retriever:
 
         self.client = chromadb.PersistentClient(path=str(config.CHROMA_PATH))
 
+        self.store = None
+
+        self.vector_store = "chroma"
+
+        self._faiss = None
+
         self.connect()
 
         self.model = SentenceTransformer(config.EMBEDDING_MODEL)
+
+        self.use_store(config.VECTOR_STORE)
+
+    def use_store(self, name):
+        """
+        Select the vector store that answers nearest-neighbour queries:
+        "chroma" (the collection's HNSW index) or "faiss" (vectorstore.
+        FaissStore built once from the stored embeddings and cached).
+        Metadata lookups (get_chunk, stats) always go to the collection.
+        """
+
+        name = (name or "chroma").lower()
+
+        if name == "chroma":
+
+            self.store = None
+
+        elif name == "faiss":
+
+            if self._faiss is None:
+
+                from vectorstore import FaissStore
+
+                self._faiss = FaissStore(self.collection, progress=print)
+
+            self.store = self._faiss
+
+        else:
+
+            raise ValueError(f"Unknown vector store {name!r} (use 'chroma' or 'faiss')")
+
+        self.vector_store = name
+
+        self._stats = None
+
+        return self
 
     def connect(self):
 
@@ -393,6 +554,15 @@ class Retriever:
             raise DatabaseNotReadyError(
                 "Vector database is empty. Build it with: python ingestion.py"
             )
+
+        # A FAISS index built from the old collection is stale after a reconnect
+        self._faiss = None
+
+        self._stats = None
+
+        if getattr(self, "vector_store", "chroma") == "faiss":
+
+            self.use_store("faiss")
 
         # Optional keyword index (config.LEXICAL_CANDIDATES > 0); the
         # retriever works without it
@@ -417,6 +587,12 @@ class Retriever:
         instead of failing every request until a restart.
         """
 
+        store = getattr(self, "store", None)
+
+        if store is not None:
+
+            return store.query(**kwargs)
+
         try:
 
             return self.collection.query(**kwargs)
@@ -429,7 +605,9 @@ class Retriever:
 
             self.connect()
 
-            return self.collection.query(**kwargs)
+            store = getattr(self, "store", None)
+
+            return (store or self.collection).query(**kwargs)
 
     def stats(self):
         """Counts of what is indexed, computed once and cached."""
@@ -450,23 +628,99 @@ class Retriever:
                 "files": len({item.get("source") for item in metadata}),
                 "embedding_model": config.EMBEDDING_MODEL,
                 "ushahidi_commit": (self.collection.metadata or {}).get("ushahidi_commit", config.USHAHIDI_COMMIT),
+                "repos": repo_stats(metadata),
+                "vector_store": getattr(self, "vector_store", "chroma"),
+                "weights": dict(WEIGHTS),
+                "default_repo": config.DEFAULT_REPO,
             }
 
         return self._stats
 
-    def embed_question(self, question):
+    def get_chunk(self, chunk_id):
+        """One chunk by id as a result dict (scores 0/empty), or None when unknown."""
 
-        return self.model.encode(
-            config.QUERY_INSTRUCTION + question,
-            normalize_embeddings=True,
-        ).tolist()
+        if chunk_id is None:
 
-    def semantic_search(self, question, n_results=CANDIDATES, embedding=None):
+            return None
+
+        rows = self.collection.get(ids=[str(chunk_id)], include=["documents", "metadatas"])
+
+        if not rows["ids"]:
+
+            return None
+
+        return result_from_row(rows["ids"][0], rows["documents"][0], rows["metadatas"][0])
+
+    def find_chunk(self, repo, file, start_line):
+        """
+        The chunk of `file` (repo-relative source path, or a bare file
+        name) that covers `start_line`: the narrowest covering chunk, or
+        the one starting closest to the line when none covers it.
+        Returns a result dict or None. repo=None searches every repo.
+        """
+
+        if not file:
+
+            return None
+
+        def where_for(key):
+
+            clause = {key: file}
+
+            return {"$and": [clause, {"repo": repo}]} if repo else clause
+
+        rows = self.collection.get(where=where_for("source"), include=["documents", "metadatas"])
+
+        if not rows["ids"]:
+
+            rows = self.collection.get(where=where_for("filename"), include=["documents", "metadatas"])
+
+        if not rows["ids"]:
+
+            return None
+
+        line = int(start_line or 1)
+
+        def key(row):
+
+            _, _, metadata = row
+
+            first, last = int(metadata.get("start_line") or 0), int(metadata.get("end_line") or 0)
+
+            covers = first <= line <= last
+
+            return (0 if covers else 1, (last - first) if covers else abs(first - line), first)
+
+        chunk_id, document, metadata = min(zip(rows["ids"], rows["documents"], rows["metadatas"], strict=True), key=key)
+
+        return result_from_row(chunk_id, document, metadata)
+
+    def embed_question(self, question, use_query_instruction=None):
+        """
+        Query vector. BGE was trained with an instruction prefix on the
+        query side only; use_query_instruction=False drops it (ablation).
+        """
+
+        if use_query_instruction is None:
+
+            use_query_instruction = True
+
+        text = (config.QUERY_INSTRUCTION + question) if use_query_instruction else question
+
+        return self.model.encode(text, normalize_embeddings=True).tolist()
+
+    def semantic_search(self, question, n_results=None, embedding=None, repo=None, include_docs=True):
         """
         Pure vector search, ordered by cosine distance.
         A filename mentioned in the question restricts the search
         to that file (falling back to the whole repo if no match).
+        repo limits the search to one repository (None = all);
+        include_docs=False leaves markdown chunks out.
         """
+
+        if n_results is None:
+
+            n_results = CANDIDATES
 
         question_words = extract_question_words(question)
 
@@ -483,7 +737,7 @@ class Retriever:
             raw = self.query(
                 query_embeddings=[embedding],
                 n_results=n_results,
-                where={"filename": filename},
+                where=build_where(filename=filename, repo=repo, include_docs=include_docs),
             )
 
             if not raw["documents"][0]:
@@ -492,10 +746,15 @@ class Retriever:
 
         if raw is None:
 
-            raw = self.query(
-                query_embeddings=[embedding],
-                n_results=n_results,
-            )
+            where = build_where(repo=repo, include_docs=include_docs)
+
+            kwargs = {"query_embeddings": [embedding], "n_results": n_results}
+
+            if where is not None:
+
+                kwargs["where"] = where
+
+            raw = self.query(**kwargs)
 
         results = []
 
@@ -512,11 +771,16 @@ class Retriever:
 
         return results
 
-    def lexical_candidates(self, question, embedding, exclude_ids, k=LEXICAL_CANDIDATES):
+    def lexical_candidates(self, question, embedding, exclude_ids, k=LEXICAL_CANDIDATES, candidates=None):
         """
         Best BM25 keyword matches that the vector search did not return,
         as full results with their real cosine distance to the question.
+        Their semantic_rank continues after the vector candidates.
         """
+
+        if candidates is None:
+
+            candidates = CANDIDATES
 
         index = getattr(self, "lexical", None)
 
@@ -543,7 +807,7 @@ class Retriever:
 
             distance = cosine_distance(embedding, [float(x) for x in vector])
 
-            result = build_result(document, metadata, distance, CANDIDATES + position, question_words)
+            result = build_result(document, metadata, distance, candidates + position, question_words)
 
             result["id"] = chunk_id
 
@@ -553,27 +817,66 @@ class Retriever:
 
         return results
 
-    def search(self, question, use_llm=True):
+    def search(self, question, use_llm=True, repo=None, model=None, candidates=None, rerank_top_k=None,
+               use_query_instruction=None, include_docs=True):
         """
         Full pipeline. Returns all three orderings so the evaluation
         can compare them:
           semantic - vector search only
           hybrid   - vector + lexical/structural scoring
           final    - hybrid top-k reordered by the LLM (if available)
+
+        repo         - only chunks of this repository (None = all repos)
+        model        - LLM model id forwarded to the reranker
+        candidates   - vector candidates (default CANDIDATES)
+        rerank_top_k - how many hybrid results the LLM sees (default config.RERANK_TOP_K)
+        use_query_instruction - BGE query prefix on/off (default on)
+        include_docs - False leaves markdown chunks out
         """
 
         started = time.perf_counter()
 
-        embedding = self.embed_question(question)
+        if candidates is None:
 
-        semantic = self.semantic_search(question, embedding=embedding)
+            candidates = CANDIDATES
+
+        if rerank_top_k is None:
+
+            rerank_top_k = config.RERANK_TOP_K
+
+        # The kwarg is only passed when set, so tests' one-argument fakes keep working
+        if use_query_instruction is None:
+
+            embedding = self.embed_question(question)
+
+        else:
+
+            embedding = self.embed_question(question, use_query_instruction=use_query_instruction)
+
+        embed_ms = round((time.perf_counter() - started) * 1000)
+
+        query_started = time.perf_counter()
+
+        semantic = self.semantic_search(question, n_results=candidates, embedding=embedding, repo=repo, include_docs=include_docs)
+
+        query_ms = round((time.perf_counter() - query_started) * 1000)
 
         # Optional keyword matches the vector search missed, scored the same way
         extras = []
 
         if config.LEXICAL_CANDIDATES > 0:
 
-            extras = self.lexical_candidates(question, embedding, {r.get("id") for r in semantic}, k=config.LEXICAL_CANDIDATES)
+            extras = self.lexical_candidates(
+                question, embedding, {r.get("id") for r in semantic}, k=config.LEXICAL_CANDIDATES, candidates=candidates,
+            )
+
+            if repo:
+
+                extras = [r for r in extras if r.get("repo") == repo]
+
+            if not include_docs:
+
+                extras = [r for r in extras if r.get("type") != "doc"]
 
         hybrid = hybrid_rank(semantic + extras)
 
@@ -583,32 +886,44 @@ class Retriever:
 
         llm_used = False
 
+        llm_model = None
+
         rerank_ms = 0
 
         if use_llm:
 
-            from llm import rerank
+            import llm
 
-            top = hybrid[:RERANK_TOP_K]
+            top = hybrid[:rerank_top_k]
 
             rerank_started = time.perf_counter()
 
-            order = rerank(question, top)
+            order = llm.rerank(question, top, model=model) if model is not None else llm.rerank(question, top)
 
             rerank_ms = round((time.perf_counter() - rerank_started) * 1000)
 
             if order is not None:
 
-                final = apply_llm_order(top, order) + hybrid[RERANK_TOP_K:]
+                final = apply_llm_order(top, order) + hybrid[rerank_top_k:]
 
                 llm_used = True
+
+                last_model = getattr(llm, "last_model", None)
+
+                llm_model = last_model() if callable(last_model) else (model or config.GROQ_MODEL)
 
         return {
             "semantic": semantic,
             "hybrid": hybrid,
             "final": final,
             "llm_used": llm_used,
-            "timings": {"retrieval_ms": retrieval_ms, "rerank_ms": rerank_ms},
+            "llm_model": llm_model,
+            "timings": {
+                "retrieval_ms": retrieval_ms,
+                "rerank_ms": rerank_ms,
+                "embed_ms": embed_ms,
+                "query_ms": query_ms,
+            },
         }
 
 

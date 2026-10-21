@@ -1,0 +1,297 @@
+"""
+Versioned prompt registry.
+
+Every prompt the LLM layer sends is a named, versioned template here, so
+a measured change (a new rule, a schema tweak) is a new version next to
+the old one instead of an in-place edit: the comparison tooling can run
+"answer@v1" against "answer@v2" and the API reports which version wrote
+an answer (`prompt_version`).
+
+Templates use str.format placeholders: `{question}`, `{context}`, ...
+A literal brace inside a template is doubled (`{{` / `}}`), which is how
+the JSON schemas in the "answer" and "refactor" templates are written.
+Field VALUES are inserted verbatim (str.format does not re-parse them),
+so braces inside code or questions are safe.
+"""
+
+from sourcegraph import QUERY_COOKBOOK
+
+
+# ============================================================
+# 1. Templates
+# ============================================================
+
+# ---- answer (RAG Q&A) ----------------------------------------------------
+# v1 is the prompt used for every measurement since 2026-10-07 (kept
+# verbatim for comparability). The caller renders the SOURCE blocks with
+# generator.format_sources() and passes them as {context}.
+
+_ANSWER_HEAD = """
+You are a codebase assistant for the Ushahidi PHP repository.
+
+Answer the user's question using ONLY the provided repository context.
+
+USER QUESTION:
+{question}
+"""
+
+_ANSWER_TAIL = """
+INSTRUCTIONS:
+1. Answer the question directly using ONLY evidence from the provided code. Do not invent repository details.
+2. If the provided context is insufficient, your explanations must state: "I could not determine this from the retrieved repository context."
+3. When you mention code, cite it as SOURCE numbers, e.g. "(SOURCE 2)".
+4. You MUST format your entire response as a single, valid JSON object. Do NOT wrap it in markdown code blocks.
+5. The JSON object must have exactly these keys:
+   - "simple": A beginner-friendly explanation summarizing the answer using simple language and bullet points (Markdown supported).
+   - "technical": A highly technical explanation retaining exact class names, methods, and markdown code snippets.
+   - "diagram_type": Always "mermaid".
+   - "diagram_code": ALWAYS provide raw Mermaid.js flowchart code (start with "graph TD", no markdown wrappers) showing the classes, methods and data flow involved in the answer. Put every node label in double quotes, e.g. A["UpdateUsecase::interact"], and do not use double quotes inside labels.
+
+CRITICAL: Output ONLY valid JSON. No conversational text before or after.
+"""
+
+ANSWER_V1 = _ANSWER_HEAD + """
+REPOSITORY CONTEXT:
+{context}""" + _ANSWER_TAIL
+
+# v2 = v1 + an optional PREVIOUS CONVERSATION block for follow-up
+# questions. {history} is either "" or the block rendered by
+# generator.format_history(); rule 6 keeps the grounding contract.
+ANSWER_V2 = _ANSWER_HEAD + """{history}
+REPOSITORY CONTEXT:
+{context}""" + _ANSWER_TAIL.replace(
+    "\n\nCRITICAL:",
+    "\n6. The PREVIOUS CONVERSATION only tells you what words like \"it\" or \"that method\" refer to. "
+    "Evidence must still come from the REPOSITORY CONTEXT above; never cite the conversation as a SOURCE."
+    "\n\nCRITICAL:",
+)
+
+
+# ---- rerank ----------------------------------------------------------------
+
+RERANK_V1 = """
+You are a code-retrieval reranker for a PHP repository.
+
+USER QUESTION:
+{question}
+
+RETRIEVED RESULTS:
+{results}
+TASK:
+Rank the retrieved results by relevance to the user's question.
+
+Rules:
+1. Prefer an exact file, class, interface, contract, method, or identifier mentioned or implied by the question.
+2. If the question asks where something is defined, prefer the definition/declaration itself.
+3. For a "contract" question, prefer the contract/interface declaration over implementations or unrelated methods.
+4. Prefer direct evidence over related callers.
+5. Ignore results that are only semantically similar but do not answer the question.
+6. Return the most relevant result first.
+
+Return ONLY the result numbers in order, separated by commas, on a single line.
+Example: 4, 1, 7
+"""
+
+
+# ---- local_answer (slow CPU fallback model) --------------------------------
+
+LOCAL_ANSWER_V1 = (
+    "You are a codebase assistant for the Ushahidi PHP repository.\n"
+    "Answer the question in 3 to 5 short sentences of plain text, using ONLY the code below.\n"
+    "Name the file and the class or method that answer it. No JSON, no code blocks, no lists.\n"
+    "\n"
+    "QUESTION: {question}\n"
+    "\n"
+    "{code_blocks}"
+    "ANSWER:"
+)
+
+
+# ---- explain (LLM-powered code understanding) ------------------------------
+
+EXPLAIN_V1 = """You are a senior {language} engineer helping a developer who is on call during a disaster-response incident and has no time to read the whole codebase.
+
+Explain the code chunk below. Use ONLY what the chunk shows; when something is not visible in it, say so instead of guessing.
+{question_block}
+FILE: {file} (lines {start_line}-{end_line})
+UNIT: {unit}
+
+CODE:
+{code}
+
+Write Markdown with exactly these headings, each followed by 1-4 short bullet points:
+## Purpose
+## Inputs and outputs
+## Calls and callers
+(only names that appear in the chunk: methods it calls, classes it uses, who is likely to call it)
+## Risks
+(error paths, edge cases, security or data-loss concerns visible in the code)
+
+Cite locations as `{file}:LINE` using the real line numbers above. Keep the whole answer under 250 words. No preamble, no closing remarks.
+"""
+
+
+# ---- refactor (prompt engineering for completion / refactoring) ------------
+
+REFACTOR_V1 = """You are a careful {language} reviewer proposing ONE small, safe improvement to the code chunk below.
+
+FILE: {file} (lines {start_line}-{end_line})
+UNIT: {unit}
+GOAL: {goal}
+
+CODE:
+{code}
+
+Rules:
+1. Propose exactly one focused change (readability, a guard, a clearer name, a small bug fix). Do not change behaviour unless the GOAL explicitly asks for it.
+2. Touch only lines inside {start_line}-{end_line} of {file}; keep the file's indentation and style.
+3. Output a unified diff against the path {file} whose hunk header uses the real line numbers above, e.g. "--- a/{file}", "+++ b/{file}", "@@ -{start_line},N +{start_line},M @@".
+4. Return ONLY a JSON object with exactly these keys and no text around it:
+   {{"diff": "<unified diff as one JSON string, newlines escaped as \\n>", "rationale": "<2-3 sentences: what changes, why it is safe, how to verify>"}}
+"""
+
+
+# ---- query_formulation (Sourcegraph) ----------------------------------------
+# The text lives in sourcegraph.formulate_query_llm (which never imports
+# this module); it is registered here so it is versioned and listed with
+# the other prompts. A test keeps the two copies in sync.
+
+QUERY_FORMULATION_V1 = (
+    "Translate the developer question into ONE Sourcegraph search query.\n"
+    + QUERY_COOKBOOK.replace("{", "{{").replace("}", "}}")
+    + "\n"
+    "Always start with: {base}\n"
+    "Return only the query, on a single line, no explanation.\n\n"
+    "QUESTION: {question}\nQUERY:"
+)
+
+
+# ============================================================
+# 2. Registry
+# ============================================================
+# "technique" names the prompt-engineering devices the version relies on,
+# so the course write-up can point at them; "since" is the date the
+# version first produced measured results.
+
+PROMPTS = {
+    "answer": {
+        "v1": {
+            "template": ANSWER_V1,
+            "purpose": "Answer a developer question from the top-3 retrieved code chunks as two-level JSON (simple + technical) with a Mermaid diagram.",
+            "technique": "role prompt; grounding restriction ('ONLY the provided repository context'); explicit refusal sentence; "
+                         "numbered SOURCE citation rule; strict JSON output schema with per-key format rules; "
+                         "Mermaid syntax constraints learned from render failures; <think> stripping in the parser",
+            "since": "2026-10-07",
+        },
+        "v2": {
+            "template": ANSWER_V2,
+            "purpose": "answer v1 plus a PREVIOUS CONVERSATION block so follow-up questions ('where is it validated?') resolve their references.",
+            "technique": "everything in v1; conversation-history block scoped to reference resolution only (rule 6), "
+                         "so the citation rule and the grounding contract are unchanged and answers stay comparable with v1",
+            "since": "2026-10-21",
+        },
+    },
+    "rerank": {
+        "v1": {
+            "template": RERANK_V1,
+            "purpose": "Reorder the hybrid top-25 candidates by relevance to the question (listwise reranking).",
+            "technique": "role prompt; listwise ranking over numbered, truncated previews (320 chars each, measured 2026-10-07); "
+                         "six ranking heuristics for code questions (definition over caller, contract over implementation); "
+                         "single-line output format with a one-shot example; parser reads the last line only",
+            "since": "2026-10-07",
+        },
+    },
+    "local_answer": {
+        "v1": {
+            "template": LOCAL_ANSWER_V1,
+            "purpose": "Compact plain-text prompt for the slow local 3B model (two chunks of 700 chars), used when every Groq key is exhausted.",
+            "technique": "role prompt; plain-text output instead of JSON (small models break schemas); hard length limit "
+                         "(3-5 sentences); minimal context to cut CPU prompt-reading time",
+            "since": "2026-10-07",
+        },
+    },
+    "explain": {
+        "v1": {
+            "template": EXPLAIN_V1,
+            "purpose": "Explain one code chunk to a developer under time pressure: purpose, inputs/outputs, calls and callers, risks.",
+            "technique": "role + audience framing (on-call developer); grounding restriction to the chunk with an explicit "
+                         "'say so' rule; fixed Markdown section skeleton; file:line citation format; word budget; "
+                         "optional focus question block",
+            "since": "2026-10-21",
+        },
+    },
+    "refactor": {
+        "v1": {
+            "template": REFACTOR_V1,
+            "purpose": "Propose one small, safe refactor or fix for a chunk as a unified diff plus a short rationale.",
+            "technique": "role prompt; single-change constraint; behaviour-preservation rule unless the goal asks otherwise; "
+                         "scope limited to the given file and line range; unified-diff format with worked header examples; "
+                         "JSON output schema (escaped braces in the template); lenient parser accepts a bare diff",
+            "since": "2026-10-21",
+        },
+    },
+    "query_formulation": {
+        "v1": {
+            "template": QUERY_FORMULATION_V1,
+            "purpose": "Turn a natural-language question into one Sourcegraph search query (optional LLM path of sourcegraph.formulate_query_llm).",
+            "technique": "task instruction; syntax cookbook (few-shot style reference of query operators); mandatory prefix "
+                         "(repository filter, re-enforced in code); single-line output; QUERY: cue",
+            "since": "2026-10-21",
+        },
+    },
+}
+
+DEFAULTS = {
+    "answer": "v1",
+    "rerank": "v1",
+    "local_answer": "v1",
+    "explain": "v1",
+    "refactor": "v1",
+    "query_formulation": "v1",
+}
+
+
+# ============================================================
+# 3. API
+# ============================================================
+
+def get(name, version=None):
+    """The registry entry for `name` at `version` (default version when None). KeyError when unknown."""
+
+    if name not in PROMPTS:
+
+        raise KeyError(f"Unknown prompt {name!r}; known prompts: {', '.join(sorted(PROMPTS))}")
+
+    version = version or DEFAULTS[name]
+
+    if version not in PROMPTS[name]:
+
+        raise KeyError(f"Unknown version {version!r} of prompt {name!r}; versions: {', '.join(PROMPTS[name])}")
+
+    return PROMPTS[name][version]
+
+
+def render(name, version=None, **fields):
+    """
+    Fill the template `name` (at `version`, default when None) with
+    `fields` and return (text, "name@vN"). Missing fields raise KeyError
+    so a template/caller mismatch fails loudly in the unit tests rather
+    than sending a half-filled prompt to the model.
+    """
+
+    entry = get(name, version)
+
+    return entry["template"].format(**fields), f"{name}@{version or DEFAULTS[name]}"
+
+
+def list_prompts():
+    """{name: {"default": "vN", "versions": [...], "purpose": str}} for GET /api/stats and the docs."""
+
+    return {
+        name: {
+            "default": DEFAULTS[name],
+            "versions": list(versions),
+            "purpose": versions[DEFAULTS[name]]["purpose"],
+        }
+        for name, versions in PROMPTS.items()
+    }

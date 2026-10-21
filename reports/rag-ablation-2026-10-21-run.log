@@ -1,0 +1,147 @@
+Collection: 6361 chunks; repos: ushahidi=5698, self=663
+
+== baseline (chroma, 30 cand., docs, instruction, all repos) ==
+  semantic  MRR@10 0.425  Hit@1  27.3%  Hit@3  51.5%  Hit@5  60.6%
+  hybrid    MRR@10 0.586  Hit@1  48.5%  Hit@3  66.7%  Hit@5  69.7%
+  latency mean 0.06 s, vector query mean 5 ms
+
+== store=faiss ==
+FAISS IndexFlatIP built: 6361 vectors x 768 in 583 ms
+  semantic  MRR@10 0.417  Hit@1  27.3%  Hit@3  48.5%  Hit@5  60.6%
+  hybrid    MRR@10 0.571  Hit@1  45.5%  Hit@3  66.7%  Hit@5  69.7%
+  latency mean 0.05 s, vector query mean 3 ms
+
+== candidates=10 ==
+  semantic  MRR@10 0.425  Hit@1  27.3%  Hit@3  51.5%  Hit@5  60.6%
+  hybrid    MRR@10 0.596  Hit@1  51.5%  Hit@3  60.6%  Hit@5  72.7%
+  latency mean 0.06 s, vector query mean 5 ms
+
+== candidates=50 ==
+  semantic  MRR@10 0.425  Hit@1  27.3%  Hit@3  51.5%  Hit@5  60.6%
+  hybrid    MRR@10 0.582  Hit@1  48.5%  Hit@3  66.7%  Hit@5  69.7%
+  latency mean 0.07 s, vector query mean 11 ms
+
+== no doc chunks ==
+  semantic  MRR@10 0.597  Hit@1  48.5%  Hit@3  66.7%  Hit@5  75.8%
+  hybrid    MRR@10 0.614  Hit@1  51.5%  Hit@3  66.7%  Hit@5  75.8%
+  latency mean 0.06 s, vector query mean 15 ms
+
+== no query instruction ==
+  semantic  MRR@10 0.478  Hit@1  36.4%  Hit@3  54.5%  Hit@5  69.7%
+  hybrid    MRR@10 0.566  Hit@1  48.5%  Hit@3  57.6%  Hit@5  69.7%
+  latency mean 0.05 s, vector query mean 6 ms
+
+== repo=ushahidi ==
+  semantic  MRR@10 0.587  Hit@1  48.5%  Hit@3  63.6%  Hit@5  72.7%
+  hybrid    MRR@10 0.614  Hit@1  51.5%  Hit@3  66.7%  Hit@5  75.8%
+  latency mean 0.07 s, vector query mean 17 ms
+
+FINDINGS
+Baseline (Chroma, 30 candidates): hybrid scoring moves MRR@10 from 0.425 (semantic) to 0.586 and Hit@1 from 27.3% to 48.5%, so the identifier/structural bonuses on top of the cosine score help on this question set.
+FAISS (exact IndexFlatIP over the same stored vectors) vs Chroma HNSW: hybrid MRR@10 0.571 vs 0.586 (-0.015); 0 question(s) improved and 1 worsened ([32]), i.e. the HNSW approximation changes the candidate set at the margin. Mean vector-query time 3 ms (FAISS) vs 5 ms (Chroma); the FAISS index took 583 ms to build from the stored embeddings. End-to-end latency is dominated by embedding the question (0.06 s vs 0.05 s per question).
+Candidates: 10 -> hybrid MRR@10 0.596 (+0.010, Hit@1 +3.0 pp, Hit@3 -6.1 pp, 7 up / 2 down, 2 question(s) leave the top 10); 50 -> 0.582 (-0.004, Hit@1 +0.0 pp, 0 up / 3 down). With only 10 neighbours fewer far-away chunks can collect identifier bonuses and overtake the right one, which lifts MRR, but the hybrid stage can only promote what the vector stage returned, so questions whose answer sits at vector rank 11-30 are lost. Going to 50 changes nothing: the relevant chunk is already among the first 30 neighbours whenever it is found at all.
+Without markdown chunks: hybrid MRR@10 0.614 (+0.028, Hit@1 +3.0 pp; 5 up / 0 down, questions [4, 6, 18, 21, 25]); semantic MRR@10 0.597 vs 0.425. Documentation sections compete with code for the top slots on these questions, so excluding them helps when the ground truth is a code file.
+Without the BGE query instruction: semantic MRR@10 0.478 (+0.053) but hybrid 0.566 (-0.020, Hit@1 +0.0 pp, Hit@3 -9.1 pp; 4 up / 7 down). The two stages disagree: the plain question embeds closer to code that quotes the same identifiers (semantic up), yet the resulting candidate set gives the identifier bonuses less to work with (hybrid down), so the instruction stays on.
+Repository filter (repo=ushahidi): hybrid MRR@10 0.614 (+0.028, Hit@1 +3.0 pp; 5 up / 0 down, questions [4, 6, 18, 21, 25]); semantic MRR@10 0.587; vector query mean 17 ms vs 5 ms unfiltered (Chroma's filtered HNSW search is slower, still far below 1 s). Exactly the same questions move as with 'no doc chunks': the chunks that displaced Ushahidi code were markdown chunks of the second repository (this project's own reports quote the benchmark questions), so the repository filter - which the API applies by default (config.DEFAULT_REPO) - removes the cross-repository noise without giving up documentation search.
+Best hybrid MRR@10 in this study: 0.614 (no doc chunks; Hit@1 51.5%, Hit@5 75.8%). Every configuration answers in well under the 60 s target (slowest mean 0.07 s, max 0.12 s per question), so accuracy, not latency, decides the production setting: Chroma, 30 candidates, docs kept, instruction on, repository filter on by default.
+
+Written: /app/reports/rag-ablation-2026-10-21.md
+         /app/reports/rag-ablation-2026-10-21.json
+===== EVAL ALL REPOS =====
+Evaluating 33 questions: semantic, hybrid  [store=chroma, query_instruction=True, docs=True]
+
+ 1. semantic= 1  hybrid= 1   0.1s  Where is the EntityExists contract defined?
+ 2. semantic= 1  hybrid= 1   0.1s  What does EntityExists::exists() define?
+ 3. semantic= 1  hybrid= 1   0.1s  Where is verifyEntityLoaded declared abstract and where is it implemented?
+ 4. semantic= -  hybrid= 2   0.1s  What exception is thrown when an entity cannot be found?
+ 5. semantic= 7  hybrid= 1   0.1s  How does the system verify that an entity was actually loaded?
+ 6. semantic= 3  hybrid= 3   0.1s  Which repository method is used to load an entity before verification?
+ 7. semantic= 6  hybrid= 1   0.1s  Where is the actual implementation of verifyEntityLoaded?
+ 8. semantic= 4  hybrid= 8   0.1s  Which use cases call verifyEntityLoaded?
+ 9. semantic= 3  hybrid= 1   0.1s  Show me how the EntityExists interface is structured.
+10. semantic= 2  hybrid= 5   0.1s  What happens if the exists() method returns false?
+11. semantic= 1  hybrid= 1   0.1s  What happens after an entity is loaded in UpdateUsecase?
+12. semantic= 4  hybrid= 1   0.1s  Where is verifyEntityLoaded implemented and which parts of the system call it?
+13. semantic= 1  hybrid= 1   0.1s  Show me the code for the UpdateUsecase class.
+14. semantic= 1  hybrid= 1   0.1s  What dependencies are injected into the UpdateUsecase?
+15. semantic= 1  hybrid= 1   0.1s  How does the CreateSetPost usecase work?
+16. semantic= 7  hybrid= 6   0.1s  Show me how a post is updated in the system.
+17. semantic= 1  hybrid= 1   0.1s  What methods does the PostRepository provide?
+18. semantic= 9  hybrid= 9   0.1s  How does the system handle fetching entities from the database?
+19. semantic= 2  hybrid= 1   0.1s  Which classes implement the EntityExists contract?
+20. semantic= 6  hybrid= 1   0.1s  Explain what the ReadUsecase does.
+21. semantic= 6  hybrid= 7   0.1s  How does the system prevent an unauthorized user from creating a post?
+22. semantic= 3  hybrid= 2   0.1s  Where is the user's role checked when creating a post?
+23. semantic= -  hybrid= -   0.1s  Where is the permission to create a post checked?
+24. semantic= 3  hybrid= 9   0.1s  How does the system determine which roles can create posts?
+25. semantic= -  hybrid= -   0.1s  How does the system check whether a user has Manage Posts permission?
+26. semantic= 9  hybrid= 7   0.1s  Show me the code that validates user permissions.
+27. semantic= 1  hybrid= 3   0.1s  How does the API prevent unauthorized access to usecases?
+28. semantic= -  hybrid= -   0.1s  What happens when a user without permissions tries to update a post?
+29. semantic= 2  hybrid= 3   0.1s  Explain how roles are assigned to users in the system.
+30. semantic= -  hybrid= -   0.1s  How does the system validate input data before creating a post?
+31. semantic= 5  hybrid= 1   0.1s  Where is an incoming SMS report parsed?
+32. semantic= 2  hybrid= 1   0.1s  Where is the map pin / post location logic?
+33. semantic= -  hybrid= 3   0.1s  Where are the V5 API routes for posts defined?
+
+======================================================================
+RESULTS (top 10, 33 questions, Ushahidi 78f81b4b)
+======================================================================
+system        MRR@10     Hit@1     Hit@3     Hit@5
+semantic       0.425     27.3%     51.5%     60.6%
+hybrid         0.586     48.5%     66.7%     69.7%
+
+Latency: mean 0.1 s, max 0.1 s per question
+LLM reranking not evaluated (no Groq key or --no-llm).
+
+Results written to /app/reports/eval/2026-10-21-2139-semantic-hybrid.json
+Summary written to /app/reports/eval/latest.md
+===== EVAL REPO FILTER =====
+Evaluating 33 questions: semantic, hybrid  [store=chroma, query_instruction=True, docs=True, repo=ushahidi]
+
+ 1. semantic= 1  hybrid= 1   0.1s  Where is the EntityExists contract defined?
+ 2. semantic= 1  hybrid= 1   0.1s  What does EntityExists::exists() define?
+ 3. semantic= 1  hybrid= 1   0.1s  Where is verifyEntityLoaded declared abstract and where is it implemented?
+ 4. semantic= 6  hybrid= 1   0.1s  What exception is thrown when an entity cannot be found?
+ 5. semantic= 4  hybrid= 1   0.1s  How does the system verify that an entity was actually loaded?
+ 6. semantic= 1  hybrid= 2   0.1s  Which repository method is used to load an entity before verification?
+ 7. semantic= 3  hybrid= 1   0.1s  Where is the actual implementation of verifyEntityLoaded?
+ 8. semantic= 3  hybrid= 8   0.1s  Which use cases call verifyEntityLoaded?
+ 9. semantic= 1  hybrid= 1   0.1s  Show me how the EntityExists interface is structured.
+10. semantic= 1  hybrid= 5   0.1s  What happens if the exists() method returns false?
+11. semantic= 1  hybrid= 1   0.1s  What happens after an entity is loaded in UpdateUsecase?
+12. semantic= 3  hybrid= 1   0.1s  Where is verifyEntityLoaded implemented and which parts of the system call it?
+13. semantic= 1  hybrid= 1   0.1s  Show me the code for the UpdateUsecase class.
+14. semantic= 1  hybrid= 1   0.1s  What dependencies are injected into the UpdateUsecase?
+15. semantic= 1  hybrid= 1   0.1s  How does the CreateSetPost usecase work?
+16. semantic= 6  hybrid= 6   0.1s  Show me how a post is updated in the system.
+17. semantic= 1  hybrid= 1   0.1s  What methods does the PostRepository provide?
+18. semantic= 4  hybrid= 5   0.1s  How does the system handle fetching entities from the database?
+19. semantic= 1  hybrid= 1   0.1s  Which classes implement the EntityExists contract?
+20. semantic= 6  hybrid= 1   0.1s  Explain what the ReadUsecase does.
+21. semantic= 4  hybrid= 5   0.1s  How does the system prevent an unauthorized user from creating a post?
+22. semantic= 1  hybrid= 2   0.1s  Where is the user's role checked when creating a post?
+23. semantic= -  hybrid= -   0.1s  Where is the permission to create a post checked?
+24. semantic= 1  hybrid= 9   0.1s  How does the system determine which roles can create posts?
+25. semantic= -  hybrid=10   0.1s  How does the system check whether a user has Manage Posts permission?
+26. semantic= 8  hybrid= 7   0.1s  Show me the code that validates user permissions.
+27. semantic= 1  hybrid= 3   0.1s  How does the API prevent unauthorized access to usecases?
+28. semantic= -  hybrid= -   0.1s  What happens when a user without permissions tries to update a post?
+29. semantic= 2  hybrid= 3   0.1s  Explain how roles are assigned to users in the system.
+30. semantic= -  hybrid= -   0.1s  How does the system validate input data before creating a post?
+31. semantic= 1  hybrid= 1   0.1s  Where is an incoming SMS report parsed?
+32. semantic= 2  hybrid= 1   0.1s  Where is the map pin / post location logic?
+33. semantic= -  hybrid= 3   0.1s  Where are the V5 API routes for posts defined?
+
+======================================================================
+RESULTS (top 10, 33 questions, Ushahidi 78f81b4b)
+======================================================================
+system        MRR@10     Hit@1     Hit@3     Hit@5
+semantic       0.587     48.5%     63.6%     72.7%
+hybrid         0.614     51.5%     66.7%     75.8%
+
+Latency: mean 0.1 s, max 0.1 s per question
+LLM reranking not evaluated (no Groq key or --no-llm).
+
+Results written to /app/reports/eval/2026-10-21-2140-semantic-hybrid.json
+Summary written to /app/reports/eval/latest.md

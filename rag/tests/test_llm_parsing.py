@@ -1,6 +1,7 @@
 import json
 
 import pytest
+import config
 import generator
 import llm
 from generator import build_answer_prompt, parse_answer
@@ -318,3 +319,158 @@ def test_rejected_key_is_remembered_by_later_clients():
     assert later.dead == {0}
     assert later.complete("p") == "two again"
     assert later.clients[0].calls == 0
+
+
+# ---- per-call model selection (2026-10-21) --------------------------------
+
+class _FakeChatGroq:
+    """Records the constructor arguments make_groq_client passes to langchain's ChatGroq."""
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+
+    def invoke(self, prompt):
+        return _Reply(f"from {self.kwargs['model_name']}")
+
+
+@pytest.fixture
+def fake_langchain(monkeypatch):
+    import sys
+    import types
+
+    module = types.ModuleType("langchain_groq")
+    module.ChatGroq = _FakeChatGroq
+    monkeypatch.setitem(sys.modules, "langchain_groq", module)
+    return module
+
+
+def test_make_groq_client_uses_the_given_model_or_the_default(fake_langchain):
+    assert llm.make_groq_client("k", max_tokens=5).kwargs == {
+        "groq_api_key": "k", "model_name": config.GROQ_MODEL, "temperature": 0, "max_tokens": 5,
+    }
+    assert llm.make_groq_client("k", model="openai/gpt-oss-20b").kwargs["model_name"] == "openai/gpt-oss-20b"
+
+
+def test_client_builds_every_key_with_its_model_and_records_last_model(fake_langchain):
+    client = llm.LLMClient(["k1", "k2"], model="openai/gpt-oss-20b")
+
+    assert client.model == "openai/gpt-oss-20b" and client.last_model is None
+    assert client.complete("p") == "from openai/gpt-oss-20b"
+    assert client.last_model == "openai/gpt-oss-20b" and client.last_provider == "groq#1"
+    assert client.clients[0].kwargs["model_name"] == "openai/gpt-oss-20b"
+
+    assert llm.LLMClient(["k1"]).model == config.GROQ_MODEL
+
+
+def test_last_model_is_thread_local_and_set_with_last_provider(monkeypatch):
+    client = make_client(_Key(answer="ok"))
+
+    assert llm.invoke_with_retry(client, "p") == "ok"
+    assert llm.last_model() == config.GROQ_MODEL and llm.last_provider() == "groq#1"
+
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm, "ollama_complete", lambda *a, **k: "local")
+    local = make_client(_Key(RATE_LIMITED), ollama="llama3.2:3b")
+    llm.invoke_with_retry(local, "p", attempts=1)
+    assert llm.last_model() == "ollama:llama3.2:3b" and llm.last_provider() == "ollama:llama3.2:3b"
+
+    class Plain:
+        model_name = "openai/gpt-oss-120b"
+
+        def invoke(self, prompt):
+            return _Reply("x")
+
+    llm.invoke_with_retry(Plain(), "p")
+    assert llm.last_model() == "openai/gpt-oss-120b"
+
+
+def test_validate_model_lists_allowed_ids():
+    assert llm.validate_model(None) is None and llm.validate_model("") is None
+    assert llm.validate_model(config.LLM_MODELS[0]) == config.LLM_MODELS[0]
+
+    with pytest.raises(llm.UnknownModelError, match="Allowed models: " + config.LLM_MODELS[0]) as info:
+        llm.validate_model("gpt-9")
+
+    assert isinstance(info.value, ValueError) and isinstance(info.value, llm.LLMRequestError)
+    assert "gpt-9" in str(info.value)
+
+
+def test_get_llm_threads_the_model_and_builds_a_local_only_client(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEYS", "k1")
+    monkeypatch.setenv("OLLAMA_MODEL", "llama3.2:3b")
+    monkeypatch.setattr(config, "LLM_MODELS", ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "ollama:llama3.2:3b"])
+
+    assert llm.get_llm(model="openai/gpt-oss-20b").model == "openai/gpt-oss-20b"
+
+    local = llm.get_llm(model="ollama:llama3.2:3b")
+    assert local.api_keys == [] and local.ollama_model == "llama3.2:3b" and local.model is None
+
+    with pytest.raises(llm.UnknownModelError):
+        llm.get_llm(model="nope")
+
+
+def test_local_only_client_answers_with_fallback_and_refuses_without(monkeypatch):
+    monkeypatch.setattr(llm, "ollama_complete", lambda prompt, max_tokens=None, model=None, **kw: f"{model} says hi")
+    client = llm.LLMClient([], ollama_model="llama3.2:3b", model="ollama:llama3.2:3b")
+
+    assert client.complete("p", fallback=True) == "llama3.2:3b says hi"
+    assert client.last_model == "ollama:llama3.2:3b"
+
+    with pytest.raises(llm.LLMRequestError, match="not allowed for this call"):
+        client.complete("p", fallback=False)
+
+
+def test_model_not_found_is_reported_as_such_not_as_a_rate_limit():
+    k1 = _Key("Error code: 404 - {'error': {'message': 'The model `foo` does not exist', 'code': 'model_not_found'}}")
+    k2 = _Key(answer="never")
+    client = make_client(k1, k2)
+
+    with pytest.raises(llm.LLMRequestError) as info:
+        client.complete("p", attempts=1)
+
+    assert "not available on Groq (model_not_found)" in str(info.value)
+    assert "rate limit" not in str(info.value).lower() and k2.calls == 0
+
+
+def test_non_rate_limit_failures_are_not_called_a_rate_limit(monkeypatch):
+    client = make_client(_Key("Connection error: name resolution failed"), _Key("Connection error: timeout"))
+
+    with pytest.raises(llm.LLMRequestError, match="Groq request failed on all 2 key") as info:
+        client.complete("p", attempts=1)
+
+    assert "rate limit" not in str(info.value).lower()
+
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    with pytest.raises(llm.LLMRequestError, match="rate limit reached on all 1 key"):
+        make_client(_Key(RATE_LIMITED)).complete("p", attempts=1)
+
+
+def test_rerank_forwards_the_model_and_skips_local_unless_allowed(monkeypatch):
+    seen = {}
+
+    class Client:
+        api_keys = ["k"]
+
+        def __init__(self, model):
+            self.model = model
+
+    def get_llm(max_tokens=None, model=None):
+        seen["model"] = model
+        return Client(model)
+
+    monkeypatch.setattr(llm, "get_llm", get_llm)
+    monkeypatch.setattr(llm, "invoke_with_retry", lambda client, prompt, **kw: seen.update(kw) or "2, 1")
+
+    assert llm.rerank("q", [RESULT, RESULT], model="openai/gpt-oss-20b") == [2, 1]
+    assert seen["model"] == "openai/gpt-oss-20b" and seen["fallback"] is False
+
+    Client.api_keys = []
+    assert llm.rerank("q", [RESULT], model="ollama:llama3.2:3b") is None
+    assert llm.rerank("q", [RESULT], model="ollama:llama3.2:3b", allow_local=True) == [2, 1]
+    assert seen["fallback"] is True
+
+
+def test_rerank_with_unknown_model_keeps_hybrid_order(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEYS", "k1")
+
+    assert llm.rerank("q", [RESULT], model="bogus") is None

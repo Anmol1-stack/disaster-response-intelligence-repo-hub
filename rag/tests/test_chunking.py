@@ -99,3 +99,108 @@ def test_collect_chunks_covers_code_routes_and_docs(sample_repo):
     assert "src/Ushahidi/DataSource/data-flows.md" in sources
     # Sources always use forward slashes, even on Windows
     assert all("\\" not in s for s in sources)
+
+
+# ---- multi-language / multi-repo chunking (2026-10-21) ------------------
+
+def test_python_chunks_have_module_namespace_and_repo(sample_py_repo):
+    code = (sample_py_repo / "pkg" / "dispatcher.py").read_text(encoding="utf-8")
+
+    chunks = chunking.python_chunks_from_code(code, "pkg/dispatcher.py", "dispatcher.py", repo="self")
+
+    assert [(c["class"], c["method"], c["type"]) for c in chunks] == [
+        ("AlertDispatcher", "__init__", "method"),
+        ("AlertDispatcher", "pick_responder", "method"),
+        ("AlertDispatcher", "dispatch", "method"),
+    ]
+    assert all(c["language"] == "python" and c["repo"] == "self" and c["namespace"] == "pkg.dispatcher" for c in chunks)
+    assert chunks[2]["parameter_types"] == {"alert": "dict"}
+    assert {"object": "self.channel", "method": "send"} in chunks[2]["calls"]
+
+    metadata = build_metadata(chunks[2])
+    assert metadata["repo"] == "self" and metadata["commit"] == ""
+    assert "self.channel->send" in metadata["calls"]
+    assert all(isinstance(v, (str, int, float, bool)) for v in metadata.values())
+
+    text = build_embedding_text(chunks[2])
+    assert "Namespace: pkg.dispatcher" in text and "Class: AlertDispatcher" in text
+
+
+def test_python_module_name():
+    assert chunking.python_module_name("rag/tools/tag_repo.py") == "rag.tools.tag_repo"
+    assert chunking.python_module_name("setup.py") == "setup"
+
+
+def test_code_chunks_from_units_is_the_shared_builder(read_fixture):
+    from php_extractor import extract_php_units
+
+    code = read_fixture("src/Ushahidi/Contracts/EntityExists.php")
+    via_php = php_chunks_from_code(code, "src/X.php", "X.php", repo="ushahidi")
+    via_units = chunking.code_chunks_from_units(extract_php_units(code), "src/X.php", "X.php", "php", "ushahidi")
+
+    assert via_php == via_units
+    assert via_php[0]["repo"] == "ushahidi"
+    # Old call signature (no repo) still works
+    assert php_chunks_from_code(code, "src/X.php", "X.php")[0]["repo"] == ""
+
+
+def test_is_excluded_matches_components_and_subpaths():
+    from pathlib import PurePosixPath
+
+    excluded = {"__pycache__", "tests/generated", ".venv"}
+    assert chunking.is_excluded(PurePosixPath("rag/__pycache__/a.py"), excluded)
+    assert chunking.is_excluded(PurePosixPath("rag/tests/generated/test_x.py"), excluded)
+    assert chunking.is_excluded(PurePosixPath(".venv/lib/x.py"), excluded)
+    assert not chunking.is_excluded(PurePosixPath("rag/tests/test_x.py"), excluded)
+    assert not chunking.is_excluded(PurePosixPath("generated.py"), excluded)      # file names are never "dirs"
+    assert not chunking.is_excluded(PurePosixPath("rag/x.py"), set())
+
+
+def test_collect_chunks_python_repo_with_root_docs_and_exclusions(sample_py_repo, tmp_path):
+    import shutil
+
+    repo = tmp_path / "repo"
+    shutil.copytree(sample_py_repo, repo)
+    (repo / "pkg" / "__pycache__").mkdir(exist_ok=True)
+    (repo / "pkg" / "__pycache__" / "cached.py").write_text("def cached(): pass\n")
+    (repo / ".venv" / "lib").mkdir(parents=True)
+    (repo / ".venv" / "lib" / "site.py").write_text("def site(): pass\n")
+    (repo / "notes.md").write_text("# Notes\nroot level\n")
+
+    code_files, doc_files, chunks = collect_chunks(
+        repo, {"pkg"}, {"docs", "."}, languages=("python", "markdown"),
+        exclude_dirs={"tests/generated", ".venv"}, repo="self",
+    )
+
+    code_sources = sorted(f.relative_to(repo).as_posix() for f in code_files)
+    assert code_sources == ["pkg/__init__.py", "pkg/channels.py", "pkg/dispatcher.py", "pkg/tools/__init__.py", "pkg/tools/cli.py"]
+    assert sorted(f.relative_to(repo).as_posix() for f in doc_files) == ["README.md", "docs/channels.md", "notes.md"]
+
+    sources = {c["source"] for c in chunks}
+    assert "README.md" in sources and "docs/channels.md" in sources
+    assert not any("generated" in s or "__pycache__" in s or ".venv" in s for s in sources)
+    assert all(c["repo"] == "self" for c in chunks)
+    # pkg/__init__.py has no function: indexed as one "file" unit
+    init_chunks = [c for c in chunks if c["source"] == "pkg/__init__.py"]
+    assert len(init_chunks) == 1 and init_chunks[0]["type"] == "file"
+    # The empty pkg/tools/__init__.py yields nothing
+    assert not [c for c in chunks if c["source"] == "pkg/tools/__init__.py"]
+
+
+def test_collect_chunks_default_languages_match_the_old_behaviour(sample_repo):
+    old = collect_chunks(sample_repo, INCLUDE_DIRS, DOC_DIRS)
+    explicit = collect_chunks(sample_repo, INCLUDE_DIRS, DOC_DIRS, languages=("php", "markdown"), exclude_dirs=())
+
+    assert [f.name for f in old[0]] == [f.name for f in explicit[0]]
+    assert len(old[2]) == len(explicit[2])
+    assert all(c["repo"] == "" for c in old[2])
+
+    only_code = collect_chunks(sample_repo, INCLUDE_DIRS, DOC_DIRS, languages=("php",))
+    assert only_code[1] == [] and all(c["type"] != "doc" for c in only_code[2])
+
+
+def test_collect_chunks_rejects_unknown_language(sample_repo):
+    import pytest
+
+    with pytest.raises(ValueError):
+        collect_chunks(sample_repo, INCLUDE_DIRS, DOC_DIRS, languages=("cobol",))

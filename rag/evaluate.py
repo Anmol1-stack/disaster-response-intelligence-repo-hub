@@ -20,6 +20,11 @@ Usage:
     python evaluate.py               # semantic + hybrid (+ llm if key set)
     python evaluate.py --no-llm      # skip the LLM even if a key is set
     python evaluate.py --output path/to/results.json
+    python evaluate.py --no-llm --store faiss --candidates 50 --no-docs --label "ablation"
+
+Retrieval settings (--store, --candidates, --rerank-top-k,
+--no-query-instruction, --no-docs, --repo) and --label are recorded in
+the JSON ("settings", "label") so ablation runs can be told apart.
 """
 
 import argparse
@@ -86,15 +91,35 @@ def load_questions(path=QUESTIONS_FILE):
         return json.load(file)["questions"]
 
 
-def render_markdown(summaries, latency, rows, systems, when):
-    """Human-readable summary of one run."""
+def describe_settings(settings):
+    """One line such as "store=faiss, candidates=50, docs=off" for reports."""
+
+    if not settings:
+
+        return ""
+
+    parts = [f"{key}={value}" for key, value in settings.items() if value is not None]
+
+    return ", ".join(parts)
+
+
+def render_markdown(summaries, latency, rows, systems, when, label=None, settings=None, llm_model=None):
+    """Human-readable summary of one run. The model is named only when the LLM was used."""
+
+    llm_text = f"LLM `{llm_model or config.GROQ_MODEL}`" if "llm" in systems else "LLM (not used)"
 
     lines = [
-        f"# Retrieval evaluation — {when}",
+        f"# Retrieval evaluation — {when}" + (f" — {label}" if label else ""),
         "",
-        f"{len(rows)} questions, top {K}, Ushahidi `{config.USHAHIDI_COMMIT[:8]}`, "
-        f"LLM `{config.GROQ_MODEL}`" + ("" if "llm" in systems else " (not used)"),
+        f"{len(rows)} questions, top {K}, Ushahidi `{config.USHAHIDI_COMMIT[:8]}`, {llm_text}",
         "",
+    ]
+
+    if settings:
+
+        lines += [f"Settings: {describe_settings(settings)}", ""]
+
+    lines += [
         "| system | MRR@10 | " + " | ".join(f"Hit@{n}" for n in HIT_LEVELS) + " |",
         "|---|---|" + "---|" * len(HIT_LEVELS),
     ]
@@ -132,7 +157,7 @@ def render_markdown(summaries, latency, rows, systems, when):
 # Evaluation run
 # ============================================================
 
-def main():
+def main(argv=None):
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
@@ -144,11 +169,52 @@ def main():
 
     parser.add_argument("--pause", type=float, default=0.0, help="seconds to wait between questions (keeps LLM runs under Groq's per-minute limits)")
 
-    args = parser.parse_args()
+    parser.add_argument("--store", choices=("chroma", "faiss"), default=None, help="vector store (default: config.VECTOR_STORE)")
+
+    parser.add_argument("--candidates", type=int, default=None, help="vector candidates per question (default: retrieval.CANDIDATES)")
+
+    parser.add_argument("--rerank-top-k", type=int, default=None, help="hybrid results the LLM reranks (default: config.RERANK_TOP_K)")
+
+    parser.add_argument("--no-query-instruction", action="store_true", help="embed the question without the BGE query instruction")
+
+    parser.add_argument("--no-docs", action="store_true", help="leave markdown chunks out of the candidates")
+
+    parser.add_argument("--repo", default=None, help="only chunks of this repository (default: all)")
+
+    parser.add_argument("--label", default=None, help="free text stored with the results (e.g. 'phase6 baseline')")
+
+    parser.add_argument("--model", default=None, help="LLM model id for the reranker (default: config.GROQ_MODEL)")
+
+    args = parser.parse_args(argv)
 
     from retrieval import get_retriever
 
     retriever = get_retriever()
+
+    if args.store:
+
+        retriever.use_store(args.store)
+
+    settings = {
+        "store": retriever.vector_store,
+        "candidates": args.candidates,
+        "rerank_top_k": args.rerank_top_k,
+        "query_instruction": not args.no_query_instruction,
+        "docs": not args.no_docs,
+        "repo": args.repo,
+    }
+
+    search_options = {
+        "repo": args.repo,
+        "candidates": args.candidates,
+        "rerank_top_k": args.rerank_top_k,
+        "use_query_instruction": False if args.no_query_instruction else None,
+        "include_docs": not args.no_docs,
+    }
+
+    if args.model:
+
+        search_options["model"] = args.model
 
     use_llm = not args.no_llm and bool(config.groq_api_keys())
 
@@ -166,7 +232,9 @@ def main():
 
     seconds = []
 
-    print(f"Evaluating {len(questions)} questions: {', '.join(systems)}\n")
+    print(f"Evaluating {len(questions)} questions: {', '.join(systems)}  [{describe_settings(settings)}]\n")
+
+    llm_models = set()
 
     for position, (i, item) in enumerate(questions):
 
@@ -176,7 +244,11 @@ def main():
 
         started = time.perf_counter()
 
-        retrieval = retriever.search(item["question"], use_llm=use_llm)
+        retrieval = retriever.search(item["question"], use_llm=use_llm, **search_options)
+
+        if retrieval.get("llm_model"):
+
+            llm_models.add(retrieval["llm_model"])
 
         elapsed = time.perf_counter() - started
 
@@ -243,6 +315,9 @@ def main():
 
     stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
 
+    # The model is recorded only when the LLM actually reranked something
+    llm_model = ", ".join(sorted(llm_models)) if (use_llm and llm_models) else None
+
     output = Path(args.output) if args.output else REPORTS_DIR / f"{stamp}-{'-'.join(systems)}.json"
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -251,8 +326,10 @@ def main():
 
         json.dump({
             "when": when,
+            "label": args.label,
             "ushahidi_commit": config.USHAHIDI_COMMIT,
-            "llm_model": config.GROQ_MODEL if use_llm else None,
+            "settings": settings,
+            "llm_model": llm_model,
             "summary": summaries,
             "latency": latency,
             "questions": rows,
@@ -266,7 +343,7 @@ def main():
 
         with open(latest, "w", encoding="utf-8") as file:
 
-            file.write(render_markdown(summaries, latency, rows, systems, when))
+            file.write(render_markdown(summaries, latency, rows, systems, when, label=args.label, settings=settings, llm_model=llm_model))
 
         print("Summary written to", latest)
 
