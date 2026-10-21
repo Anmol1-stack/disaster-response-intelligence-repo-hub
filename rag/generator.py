@@ -505,9 +505,17 @@ def _tool_complete(llm, prompt, model):
     otherwise - the 3B model takes ~85 s per reply on this CPU).
     """
 
+    local = is_local_model(model)
+
     try:
 
-        return invoke_with_retry(llm, prompt, attempts=2, max_wait=10, fallback=is_local_model(model))
+        # The 3B CPU model writes ~1 token/s: TOOL_MAX_TOKENS (700) would take
+        # far longer than OLLAMA_TIMEOUT, so a local explanation is capped at
+        # the same short budget the local answer fallback uses.
+        return invoke_with_retry(
+            llm, prompt, attempts=2, max_wait=10, fallback=local,
+            local_max_tokens=config.OLLAMA_MAX_TOKENS if local else None,
+        )
 
     except LLMRequestError as error:
 
@@ -616,6 +624,17 @@ def suggest_refactor(chunk, goal=None, model=None):
     "prompt_version"}. Raises GenerationError when no LLM is configured,
     the call fails, or the reply is not a unified diff for that file.
     """
+
+    if is_local_model(model):
+
+        # Measured 2026-10-07 on the dev VM: the local 3B model writes
+        # 0.6-1.5 tokens/s, so a 700-token diff would outlast OLLAMA_TIMEOUT,
+        # and the 160-token local budget is too short to hold a diff.
+        # Refuse at once instead of failing after minutes.
+        raise GenerationError(
+            "The local model is too slow to write a diff within the time limit; "
+            "pick a Groq model for Suggest refactor."
+        )
 
     llm = _tool_llm(model)
 

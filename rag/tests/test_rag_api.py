@@ -303,6 +303,7 @@ def test_resolve_chunk_falls_back_to_the_repository_checkout(retriever, monkeypa
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "New.php").write_text("<?php\nline2\nline3\nline4\n", encoding="utf-8")
     monkeypatch.setattr(config, "REPO_PATH", tmp_path)
+    monkeypatch.setattr(config, "REPOS", {"ushahidi": {**config.REPOS["ushahidi"], "path": tmp_path}})
 
     chunk = rag_api.resolve_chunk(file="src/New.php", start_line=2, end_line=3)
 
@@ -362,3 +363,37 @@ def test_all_searches_every_repository(monkeypatch):
 
     assert fake.calls[1]["repo"] == "self"
     assert response["repo"] == "self"
+
+
+
+def test_repo_span_reads_only_indexed_files_of_the_right_checkout(monkeypatch, tmp_path):
+    ushahidi, project = tmp_path / "ushahidi", tmp_path / "project"
+    for path, text in {
+        ushahidi / "src" / "A.php": "<?php\nfunction a() {}\n",
+        ushahidi / ".git" / "config": "[remote]\n",
+        ushahidi / "vendor" / "lib.php": "<?php\n",
+        project / "rag" / "app.py": "import os\nprint(1)\n",
+        project / "README.md": "# Readme\n",
+        project / ".env": "GROQ_API_KEY=secret\n",
+        project / "rag" / "chroma_db" / "x.py": "x = 1\n",
+    }.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    monkeypatch.setattr(config, "REPOS", {
+        "ushahidi": {**config.REPOS["ushahidi"], "path": ushahidi},
+        "self": {**config.REPOS["self"], "path": project},
+    })
+
+    assert rag_api.read_repo_span("src/A.php", 2, 2)["content"] == "function a() {}"
+    assert rag_api.read_repo_span(".git/config", 1, 1) is None             # hidden
+    assert rag_api.read_repo_span("vendor/lib.php", 1, 1) is None          # not an indexed directory
+    assert rag_api.read_repo_span("rag/app.py", 1, 2) is None              # wrong checkout for the default repo
+
+    own = rag_api.read_repo_span("rag/app.py", 2, 2, repo="self")
+    assert own["content"] == "print(1)" and own["repo"] == "self" and own["source"] == "rag/app.py"
+    assert rag_api.read_repo_span("README.md", 1, 1, repo="self")["content"] == "# Readme"   # "." = root files
+    assert rag_api.read_repo_span(".env", 1, 1, repo="self") is None       # secrets never leave the disk
+    assert rag_api.read_repo_span("rag/chroma_db/x.py", 1, 1, repo="self") is None
+    assert rag_api.read_repo_span("../ushahidi/src/A.php", 1, 1, repo="self") is None
+    assert rag_api.read_repo_span("src/A.php", 1, 1, repo="unknown") is None
