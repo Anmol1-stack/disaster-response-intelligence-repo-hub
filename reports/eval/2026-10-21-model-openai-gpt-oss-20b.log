@@ -1,0 +1,51 @@
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 2753.32it/s]
+Evaluating 33 questions: semantic, hybrid, llm  [store=chroma, query_instruction=True, docs=True, repo=ushahidi]
+
+ 1. semantic= 1  hybrid= 1  llm= 1   1.7s  Where is the EntityExists contract defined?
+ 2. semantic= 1  hybrid= 1  llm= 1   0.8s  What does EntityExists::exists() define?
+ 3. semantic= 1  hybrid= 1  llm= 1  25.2s  Where is verifyEntityLoaded declared abstract and where is it implemented?
+ 4. semantic= 6  hybrid= 1  llm= 1   1.6s  What exception is thrown when an entity cannot be found?
+ 5. semantic= 4  hybrid= 1  llm= 1  13.4s  How does the system verify that an entity was actually loaded?
+ 6. semantic= 1  hybrid= 2  llm= 1  19.6s  Which repository method is used to load an entity before verification?
+ 7. semantic= 3  hybrid= 1  llm= 1  22.3s  Where is the actual implementation of verifyEntityLoaded?
+ 8. semantic= 3  hybrid= 8  llm= 1  21.8s  Which use cases call verifyEntityLoaded?
+ 9. semantic= 1  hybrid= 1  llm= 1  24.2s  Show me how the EntityExists interface is structured.
+10. semantic= 1  hybrid= 5  llm= 8  16.2s  What happens if the exists() method returns false?
+11. semantic= 1  hybrid= 1  llm= 1  29.5s  What happens after an entity is loaded in UpdateUsecase?
+12. semantic= 3  hybrid= 1  llm= 1  17.7s  Where is verifyEntityLoaded implemented and which parts of the system call it?
+13. semantic= 1  hybrid= 1  llm= 1  23.3s  Show me the code for the UpdateUsecase class.
+14. semantic= 1  hybrid= 1  llm= 1  29.1s  What dependencies are injected into the UpdateUsecase?
+15. semantic= 1  hybrid= 1  llm= 1  25.6s  How does the CreateSetPost usecase work?
+16. semantic= 6  hybrid= 6  llm= 1  26.2s  Show me how a post is updated in the system.
+Groq key 1 rate limited; trying the next key.
+17. semantic= 1  hybrid= 1  llm= 1  29.1s  What methods does the PostRepository provide?
+18. semantic= 4  hybrid= 5  llm= 6   3.1s  How does the system handle fetching entities from the database?
+19. semantic= 1  hybrid= 1  llm= 1  26.5s  Which classes implement the EntityExists contract?
+20. semantic= 6  hybrid= 1  llm= 1  31.4s  Explain what the ReadUsecase does.
+21. semantic= 4  hybrid= 5  llm= 1  27.5s  How does the system prevent an unauthorized user from creating a post?
+22. semantic= 1  hybrid= 2  llm= 1  29.6s  Where is the user's role checked when creating a post?
+23. semantic= -  hybrid= -  llm= 1  27.5s  Where is the permission to create a post checked?
+24. semantic= 1  hybrid= 9  llm= 1  25.0s  How does the system determine which roles can create posts?
+25. semantic= -  hybrid=10  llm= 4  25.7s  How does the system check whether a user has Manage Posts permission?
+26. semantic= 8  hybrid= 7  llm= -  39.6s  Show me the code that validates user permissions.
+Groq key 1 rate limited; trying the next key.
+27. semantic= 1  hybrid= 3  llm= 1  24.3s  How does the API prevent unauthorized access to usecases?
+28. semantic= -  hybrid= -  llm= -   2.3s  What happens when a user without permissions tries to update a post?
+29. semantic= 2  hybrid= 3  llm= 6  16.5s  Explain how roles are assigned to users in the system.
+30. semantic= -  hybrid= -  llm= 1  30.4s  How does the system validate input data before creating a post?
+31. semantic= 1  hybrid= 1  llm= 1  19.5s  Where is an incoming SMS report parsed?
+Groq key 1 rate limited; trying the next key.
+32. semantic= 2  hybrid= 1  llm= 1  23.8s  Where is the map pin / post location logic?
+33. semantic= -  hybrid= 3  llm= 1   1.6s  Where are the V5 API routes for posts defined?
+
+======================================================================
+RESULTS (top 10, 33 questions, Ushahidi 78f81b4b)
+======================================================================
+system        MRR@10     Hit@1     Hit@3     Hit@5
+semantic       0.587     48.5%     63.6%     72.7%
+hybrid         0.614     51.5%     66.7%     75.8%
+llm            0.840     81.8%     81.8%     84.8%
+
+Latency: mean 20.7 s, max 39.6 s per question
+
+Results written to /app/reports/eval/2026-10-21-model-openai-gpt-oss-20b.json
