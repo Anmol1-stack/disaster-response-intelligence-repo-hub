@@ -344,3 +344,32 @@ def test_chunk_labels():
     assert generator.chunk_language({"source": "x.txt"}) == "software"
     assert generator.chunk_unit({"class": "", "method": "", "type": "file"}) == "(whole file) (file)"
     assert generator.chunk_unit({"class": "A", "method": "", "type": "class", "class_kind": "interface"}) == "A (class)"
+
+
+
+def test_local_model_is_capped_for_explain_and_refused_for_refactor(monkeypatch):
+    import config
+    import generator
+
+    calls = []
+
+    def fake_invoke(llm, prompt, attempts=4, max_wait=65, fallback=True, local_prompt=None, local_max_tokens=None):
+        calls.append({"fallback": fallback, "local_max_tokens": local_max_tokens})
+        return "**Purpose** loads an entity"
+
+    monkeypatch.setattr(generator, "get_llm", lambda max_tokens=None, model=None: object())
+    monkeypatch.setattr(generator, "invoke_with_retry", fake_invoke)
+    monkeypatch.setattr(config, "LLM_MODELS", list(config.LLM_MODELS) + ["ollama:tiny"])
+
+    chunk = {"source": "src/A.php", "start_line": 1, "end_line": 3, "class": "A", "method": "run",
+             "type": "method", "content": "function run() {}"}
+
+    out = generator.explain_chunk(chunk, model="ollama:tiny")
+    assert out["explanation"].startswith("**Purpose**")
+    assert calls[-1] == {"fallback": True, "local_max_tokens": config.OLLAMA_MAX_TOKENS}
+
+    generator.explain_chunk(chunk, model=None)
+    assert calls[-1] == {"fallback": False, "local_max_tokens": None}
+
+    with pytest.raises(generator.GenerationError, match="pick a Groq model for Suggest refactor"):
+        generator.suggest_refactor(chunk, model="ollama:tiny")

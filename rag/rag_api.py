@@ -426,18 +426,67 @@ def get_stats():
 # 4. Explain / refactor one chunk
 # ============================================================
 
-def read_repo_span(file, start_line, end_line):
+def repo_file_allowed(relative, info):
     """
-    Fallback chunk built from the checked-out repository when the index
-    has no chunk at (file, start_line): the selected lines of the file
-    under config.REPO_PATH. The path must stay inside the repository.
+    True when a repo-relative path lies where that repository is indexed:
+    its first directory is one of include_dirs / doc_dirs ("." = files at
+    the root), no component is hidden (.git, .env, ...) and no excluded
+    directory (vendor, chroma_db, tests/generated ...) is on the path.
+    Keeps explain/refactor from reading - and sending to the LLM - files the
+    index deliberately leaves out.
     """
 
-    root = Path(config.REPO_PATH).resolve()
+    from chunking import is_excluded
+
+    parts = relative.parts
+
+    if not parts or any(part.startswith(".") for part in parts):
+
+        return False
+
+    allowed = set(info.get("include_dirs") or ()) | set(info.get("doc_dirs") or ())
+
+    top_level_ok = len(parts) == 1 and "." in allowed
+
+    if not top_level_ok and parts[0] not in allowed:
+
+        return False
+
+    return not is_excluded(relative, set(info.get("exclude_dirs") or ()))
+
+
+def read_repo_span(file, start_line, end_line, repo=None):
+    """
+    Fallback chunk built from a repository checkout when the index has no
+    chunk at (file, start_line): the selected lines of the file. `repo`
+    picks the checkout (config.REPOS; default config.DEFAULT_REPO). The path
+    must stay inside that checkout and inside its indexed directories.
+    """
+
+    name = repo or getattr(config, "DEFAULT_REPO", "ushahidi")
+
+    repos = getattr(config, "REPOS", None) or {}
+
+    info = repos.get(name)
+
+    if info is None:
+
+        # Older config without REPOS: the Ushahidi checkout, no directory rules
+        if repos:
+
+            return None
+
+        info = {"path": config.REPO_PATH, "include_dirs": None}
+
+    root = Path(info.get("path") or config.REPO_PATH).resolve()
 
     path = (root / str(file)).resolve()
 
     if root not in path.parents or not path.is_file():
+
+        return None
+
+    if info.get("include_dirs") is not None and not repo_file_allowed(path.relative_to(root), info):
 
         return None
 
@@ -452,7 +501,7 @@ def read_repo_span(file, start_line, end_line):
         return None
 
     return {
-        "id": None, "repo": getattr(config, "DEFAULT_REPO", "ushahidi"), "source": str(file),
+        "id": None, "repo": name, "source": path.relative_to(root).as_posix(),
         "filename": path.name, "namespace": "", "class": "", "class_kind": "", "method": "", "type": "selection",
         "start_line": start, "end_line": end, "content": "\n".join(lines[start - 1:end]), "score": 0,
     }
@@ -491,7 +540,7 @@ def resolve_chunk(chunk_id=None, file=None, start_line=None, end_line=None, repo
 
     if chunk is None:
 
-        chunk = read_repo_span(file, start_line, end_line)
+        chunk = read_repo_span(file, start_line, end_line, repo=repo)
 
     if chunk is None:
 
