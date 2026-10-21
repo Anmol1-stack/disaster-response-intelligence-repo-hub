@@ -1,0 +1,693 @@
+{
+  "when": "2026-10-21 23:28",
+  "instance": "https://sourcegraph.com",
+  "ushahidi_commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+  "llm_formulation": true,
+  "rag_source": "`2026-10-21-model-qwen-qwen3-8-27b.json`",
+  "summary": {
+    "sourcegraph": {
+      "queries": 33,
+      "mrr": 0.47222222222222227,
+      "hit@1": 45.45454545454545,
+      "hit@3": 45.45454545454545,
+      "hit@5": 48.484848484848484
+    },
+    "semantic": {
+      "queries": 33,
+      "mrr": 0.5871212121212122,
+      "hit@1": 48.484848484848484,
+      "hit@3": 63.63636363636363,
+      "hit@5": 72.72727272727273
+    },
+    "hybrid": {
+      "queries": 33,
+      "mrr": 0.6135040885040884,
+      "hit@1": 51.515151515151516,
+      "hit@3": 66.66666666666667,
+      "hit@5": 75.75757575757575
+    },
+    "llm": {
+      "queries": 33,
+      "mrr": 0.853030303030303,
+      "hit@1": 78.78787878787878,
+      "hit@3": 87.87878787878788,
+      "hit@5": 96.96969696969697
+    }
+  },
+  "questions": [
+    {
+      "number": 1,
+      "question": "Where is the EntityExists contract defined?",
+      "category": "Architecture & Contracts",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol EntityExists",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 6165,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Contracts/EntityExists.php:15",
+      "error": null,
+      "seconds": 13.97,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 2,
+      "question": "What does EntityExists::exists() define?",
+      "category": "Architecture & Contracts",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ type:symbol EntityExists",
+      "attempts": 2,
+      "match_count": 10,
+      "duration_ms": 883,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Contracts/EntityExists.php:15",
+      "error": null,
+      "seconds": 8.71,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 3,
+      "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+      "category": "Architecture & Contracts",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol verifyEntityLoaded",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 13152,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php:39",
+      "error": null,
+      "seconds": 16.07,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 4,
+      "question": "What exception is thrown when an entity cannot be found?",
+      "category": "Architecture & Contracts",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ exception thrown",
+      "attempts": 3,
+      "match_count": 8,
+      "duration_ms": 1124,
+      "skipped": [],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Core/Usecase/Concerns/ModifyRecords.php:49",
+      "error": null,
+      "seconds": 9.3,
+      "semantic": 6,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 5,
+      "question": "How does the system verify that an entity was actually loaded?",
+      "category": "Architecture & Contracts",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ verify entity loaded",
+      "attempts": 2,
+      "match_count": 10,
+      "duration_ms": 489,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:4",
+      "error": null,
+      "seconds": 2.51,
+      "semantic": 4,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 6,
+      "question": "Which repository method is used to load an entity before verification?",
+      "category": "Architecture & Contracts",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol load",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2088,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Core/Tool/ManifestLoader.php:11",
+      "error": null,
+      "seconds": 9.71,
+      "semantic": 1,
+      "hybrid": 2,
+      "llm": 2
+    },
+    {
+      "number": 7,
+      "question": "Where is the actual implementation of verifyEntityLoaded?",
+      "category": "Architecture & Contracts",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol verifyEntityLoaded",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 13152,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 6,
+      "top_result": "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php:39",
+      "error": null,
+      "seconds": 0.35,
+      "semantic": 3,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 8,
+      "question": "Which use cases call verifyEntityLoaded?",
+      "category": "Architecture & Contracts",
+      "intent": "usage",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 verifyEntityLoaded",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 6209,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:7",
+      "error": null,
+      "seconds": 7.34,
+      "semantic": 3,
+      "hybrid": 8,
+      "llm": 5
+    },
+    {
+      "number": 9,
+      "question": "Show me how the EntityExists interface is structured.",
+      "category": "Architecture & Contracts",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol EntityExists",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 6165,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Contracts/EntityExists.php:15",
+      "error": null,
+      "seconds": 0.37,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 10,
+      "question": "What happens if the exists() method returns false?",
+      "category": "Architecture & Contracts",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol exists",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 11487,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Contracts/EntityExists.php:22",
+      "error": null,
+      "seconds": 13.04,
+      "semantic": 1,
+      "hybrid": 5,
+      "llm": 1
+    },
+    {
+      "number": 11,
+      "question": "What happens after an entity is loaded in UpdateUsecase?",
+      "category": "Posts & Usecases",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol UpdateUsecase",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2449,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:24",
+      "error": null,
+      "seconds": 3.45,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 12,
+      "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+      "category": "Posts & Usecases",
+      "intent": "usage",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol verifyEntityLoaded",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 13152,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 6,
+      "top_result": "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php:39",
+      "error": null,
+      "seconds": 0.29,
+      "semantic": 3,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 13,
+      "question": "Show me the code for the UpdateUsecase class.",
+      "category": "Posts & Usecases",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol UpdateUsecase",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2449,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:24",
+      "error": null,
+      "seconds": 0.24,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 14,
+      "question": "What dependencies are injected into the UpdateUsecase?",
+      "category": "Posts & Usecases",
+      "intent": "usage",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol UpdateUsecase",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2449,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/UpdateUsecase.php:24",
+      "error": null,
+      "seconds": 0.44,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 15,
+      "question": "How does the CreateSetPost usecase work?",
+      "category": "Posts & Usecases",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol CreateSetPost",
+      "attempts": 1,
+      "match_count": 1,
+      "duration_ms": 729,
+      "skipped": [],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:19",
+      "error": null,
+      "seconds": 1.43,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 16,
+      "question": "Show me how a post is updated in the system.",
+      "category": "Posts & Usecases",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol updatePost",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2039,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/Post/UpdatePost.php:18",
+      "error": null,
+      "seconds": 3.0,
+      "semantic": 6,
+      "hybrid": 6,
+      "llm": 1
+    },
+    {
+      "number": 17,
+      "question": "What methods does the PostRepository provide?",
+      "category": "Posts & Usecases",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol PostRepository",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 3239,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Modules/V3/Repository/PostRepository.php:38",
+      "error": null,
+      "seconds": 4.21,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 18,
+      "question": "How does the system handle fetching entities from the database?",
+      "category": "Posts & Usecases",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol fetch",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 5976,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "tests/CustomSource.php:16",
+      "error": null,
+      "seconds": 7.14,
+      "semantic": 4,
+      "hybrid": 5,
+      "llm": 1
+    },
+    {
+      "number": 19,
+      "question": "Which classes implement the EntityExists contract?",
+      "category": "Posts & Usecases",
+      "intent": "usage",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol EntityExists",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 6165,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Contracts/EntityExists.php:15",
+      "error": null,
+      "seconds": 0.28,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 20,
+      "question": "Explain what the ReadUsecase does.",
+      "category": "Posts & Usecases",
+      "intent": "definition",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol ReadUsecase",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2038,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Core/Usecase/ReadUsecase.php:22",
+      "error": null,
+      "seconds": 2.87,
+      "semantic": 6,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 21,
+      "question": "How does the system prevent an unauthorized user from creating a post?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol createPost",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 4625,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Core/Usecase/Post/CreatePost.php:17",
+      "error": null,
+      "seconds": 8.84,
+      "semantic": 4,
+      "hybrid": 5,
+      "llm": 2
+    },
+    {
+      "number": 22,
+      "question": "Where is the user's role checked when creating a post?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol role file:post",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2035,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 1,
+      "top_result": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php:293",
+      "error": null,
+      "seconds": 3.24,
+      "semantic": 1,
+      "hybrid": 2,
+      "llm": 1
+    },
+    {
+      "number": 23,
+      "question": "Where is the permission to create a post checked?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol \"create\" \"post\"",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 8184,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/CreatePostCommandHandler.php:40",
+      "error": null,
+      "seconds": 9.65,
+      "semantic": null,
+      "hybrid": null,
+      "llm": 1
+    },
+    {
+      "number": 24,
+      "question": "How does the system determine which roles can create posts?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol \"canCreate\"",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 1655,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "database/migrations/phinx/20160726225434_add_form_everyone_can_create.php:5",
+      "error": null,
+      "seconds": 2.52,
+      "semantic": 1,
+      "hybrid": 9,
+      "llm": 1
+    },
+    {
+      "number": 25,
+      "question": "How does the system check whether a user has Manage Posts permission?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 \"Manage Posts\"",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2093,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": 4,
+      "top_result": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/AbstractPostQueryHandler.php:24",
+      "error": null,
+      "seconds": 2.95,
+      "semantic": null,
+      "hybrid": 10,
+      "llm": 3
+    },
+    {
+      "number": 26,
+      "question": "Show me the code that validates user permissions.",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ validates user",
+      "attempts": 3,
+      "match_count": 10,
+      "duration_ms": 2016,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Modules/V5/Http/Controllers/V5Controller.php:12",
+      "error": null,
+      "seconds": 11.33,
+      "semantic": 8,
+      "hybrid": 7,
+      "llm": 4
+    },
+    {
+      "number": 27,
+      "question": "How does the API prevent unauthorized access to usecases?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol usecases",
+      "attempts": 1,
+      "match_count": 5,
+      "duration_ms": 5751,
+      "skipped": [],
+      "sourcegraph": null,
+      "top_result": "tests/spec/Core/Usecase/ReadUsecaseSpec.php:12",
+      "error": null,
+      "seconds": 6.9,
+      "semantic": 1,
+      "hybrid": 3,
+      "llm": 1
+    },
+    {
+      "number": 28,
+      "question": "What happens when a user without permissions tries to update a post?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol updatePost",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2039,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Core/Usecase/Post/UpdatePost.php:18",
+      "error": null,
+      "seconds": 0.57,
+      "semantic": null,
+      "hybrid": null,
+      "llm": 5
+    },
+    {
+      "number": 29,
+      "question": "Explain how roles are assigned to users in the system.",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol role",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 1189,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Core/Entity/Role.php:16",
+      "error": null,
+      "seconds": 1.93,
+      "semantic": 2,
+      "hybrid": 3,
+      "llm": 6
+    },
+    {
+      "number": 30,
+      "question": "How does the system validate input data before creating a post?",
+      "category": "Security & Permissions",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol validate file:post",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 3151,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Modules/V3/Validator/Post/Tags.php:25",
+      "error": null,
+      "seconds": 4.13,
+      "semantic": null,
+      "hybrid": null,
+      "llm": 1
+    },
+    {
+      "number": 31,
+      "question": "Where is an incoming SMS report parsed?",
+      "category": "Crisis onboarding (from the project brief)",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 type:symbol parse",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2043,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Core/Tool/ManifestLoader.php:51",
+      "error": null,
+      "seconds": 2.98,
+      "semantic": 1,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 32,
+      "question": "Where is the map pin / post location logic?",
+      "category": "Crisis onboarding (from the project brief)",
+      "intent": "keywords",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ map pin post location",
+      "attempts": 2,
+      "match_count": 10,
+      "duration_ms": 2336,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Modules/V3/Transformer/CSVPostTransformer.php:14",
+      "error": null,
+      "seconds": 11.02,
+      "semantic": 2,
+      "hybrid": 1,
+      "llm": 1
+    },
+    {
+      "number": 33,
+      "question": "Where are the V5 API routes for posts defined?",
+      "category": "Crisis onboarding (from the project brief)",
+      "intent": "path",
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:routes/ posts",
+      "attempts": 1,
+      "match_count": 10,
+      "duration_ms": 2018,
+      "skipped": [
+        "shard-match-limit"
+      ],
+      "sourcegraph": null,
+      "top_result": "src/Ushahidi/Modules/V3/routes/posts.php:7",
+      "error": null,
+      "seconds": 2.9,
+      "semantic": null,
+      "hybrid": 3,
+      "llm": 1
+    }
+  ]
+}
