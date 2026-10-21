@@ -64,3 +64,63 @@ def test_ground_truth_files_exist_in_ushahidi():
     for q in load_questions():
         for path in q["relevant"]:
             assert os.path.exists(config.REPO_PATH / path), path
+
+
+# ---- ablation flags (2026-10-21) ------------------------------------------
+
+def test_render_markdown_records_label_settings_and_model_only_when_used():
+    from evaluate import describe_settings
+
+    summaries = {"semantic": summarize([1]), "hybrid": summarize([1])}
+    rows = [{"question": "q1", "semantic": 1, "hybrid": 1}]
+    settings = {"store": "faiss", "candidates": 50, "rerank_top_k": None, "docs": False}
+
+    text = render_markdown(summaries, {"mean_s": 1.0, "max_s": 1.0}, rows, ["semantic", "hybrid"], "now",
+                           label="phase6 baseline", settings=settings)
+
+    assert "— phase6 baseline" in text
+    assert "Settings: store=faiss, candidates=50, docs=False" in text
+    assert "LLM (not used)" in text and config.GROQ_MODEL not in text
+
+    with_llm = render_markdown({**summaries, "llm": summarize([1])}, {"mean_s": 1.0, "max_s": 1.0},
+                               [{**rows[0], "llm": 1}], ["semantic", "hybrid", "llm"], "now", llm_model="openai/gpt-oss-20b")
+    assert "LLM `openai/gpt-oss-20b`" in with_llm
+    assert describe_settings({}) == ""
+
+
+def test_evaluate_main_passes_flags_to_the_retriever(monkeypatch, tmp_path):
+    import evaluate
+
+    class Recorder:
+        vector_store = "chroma"
+
+        def __init__(self):
+            self.calls = []
+
+        def use_store(self, name):
+            self.vector_store = name
+
+        def search(self, question, use_llm=True, **options):
+            self.calls.append((use_llm, options))
+            hit = {"source": "src/Ushahidi/Contracts/EntityExists.php", "start_line": 1}
+            return {"semantic": [hit], "hybrid": [hit], "final": [hit], "llm_used": False, "llm_model": None,
+                    "timings": {"retrieval_ms": 1, "rerank_ms": 0}}
+
+    recorder = Recorder()
+    import retrieval
+    monkeypatch.setattr(retrieval, "get_retriever", lambda: recorder)
+    monkeypatch.setattr(evaluate, "REPORTS_DIR", tmp_path)
+    output = tmp_path / "out.json"
+
+    evaluate.main(["--no-llm", "--questions", "1", "--store", "faiss", "--candidates", "50", "--rerank-top-k", "5",
+                   "--no-query-instruction", "--no-docs", "--repo", "ushahidi", "--label", "ablation", "--output", str(output)])
+
+    assert recorder.vector_store == "faiss"
+    assert recorder.calls == [(False, {"repo": "ushahidi", "candidates": 50, "rerank_top_k": 5, "use_query_instruction": False, "include_docs": False})]
+
+    import json
+    data = json.loads(output.read_text())
+    assert data["label"] == "ablation"
+    assert data["settings"] == {"store": "faiss", "candidates": 50, "rerank_top_k": 5, "query_instruction": False, "docs": False, "repo": "ushahidi"}
+    assert data["llm_model"] is None
+    assert data["summary"]["hybrid"]["mrr"] == 1.0

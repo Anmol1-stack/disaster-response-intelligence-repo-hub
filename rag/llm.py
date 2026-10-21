@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 
 import config
+import prompts
 
 
 # Characters of code shown per result to the reranker (keeps the
@@ -16,9 +17,20 @@ RERANK_PREVIEW_CHARS = config.RERANK_PREVIEW_CHARS
 # short wait before falling back to the slow local model
 SHORT_WAIT_SECONDS = 10
 
+# Prefix of a model id that names the local Ollama model ("ollama:llama3.2:3b")
+LOCAL_MODEL_PREFIX = "ollama:"
+
 
 class LLMRequestError(RuntimeError):
     """The LLM could not be reached or kept refusing the request."""
+
+
+class UnknownModelError(LLMRequestError, ValueError):
+    """
+    A request named a model id that is not in config.LLM_MODELS. Both an
+    LLMRequestError (so generator turns it into a GenerationError with the
+    same text) and a ValueError (so an API layer can answer 422).
+    """
 
 
 # ============================================================
@@ -33,6 +45,46 @@ def is_rate_limit(message):
 def is_bad_key(message):
 
     return re.search(r"\b401\b|\b403\b|invalid.?api.?key|authentication", message, re.IGNORECASE) is not None
+
+
+def is_model_not_found(message):
+    """
+    Groq answers an unknown or retired model id with HTTP 404
+    "model_not_found" / "does not exist". Seen on 2026-10-21 with a
+    preview model; it is the same for every key, so it is never retried
+    and must not be reported as a rate limit.
+    """
+
+    return re.search(r"model.?not.?found|\b404\b|does not exist|has been decommissioned", message, re.IGNORECASE) is not None
+
+
+# ============================================================
+# Model selection
+# ============================================================
+
+def is_local_model(model):
+    """True for "ollama:<name>" ids, which run on the local CPU model."""
+
+    return bool(model) and str(model).startswith(LOCAL_MODEL_PREFIX)
+
+
+def validate_model(model):
+    """
+    Return `model` (or None) when it is allowed, else raise
+    UnknownModelError naming the allowed ids. None means "the default".
+    """
+
+    if model is None or model == "":
+
+        return None
+
+    if model not in config.LLM_MODELS:
+
+        raise UnknownModelError(
+            f"Unknown model {model!r}. Allowed models: {', '.join(config.LLM_MODELS)} (set LLM_MODELS to change the list)."
+        )
+
+    return model
 
 
 def retry_after_seconds(message):
@@ -66,13 +118,14 @@ def prompt_too_large(message):
 # Providers
 # ============================================================
 
-def make_groq_client(api_key, max_tokens=None):
+def make_groq_client(api_key, max_tokens=None, model=None):
+    """ChatGroq client for one key; `model` defaults to config.GROQ_MODEL."""
 
     from langchain_groq import ChatGroq
 
     return ChatGroq(
         groq_api_key=api_key,
-        model_name=config.GROQ_MODEL,
+        model_name=model or config.GROQ_MODEL,
         temperature=0,
         max_tokens=max_tokens,
     )
@@ -137,13 +190,16 @@ class LLMClient:
     model answer (if configured and `fallback` is allowed for the call).
     """
 
-    def __init__(self, api_keys, max_tokens=None, ollama_model=""):
+    def __init__(self, api_keys, max_tokens=None, ollama_model="", model=None):
 
         self.api_keys = list(api_keys)
 
         self.max_tokens = max_tokens
 
         self.ollama_model = ollama_model
+
+        # Groq model id for every key of this client (None = config.GROQ_MODEL)
+        self.model = None if is_local_model(model) else (model or config.GROQ_MODEL)
 
         self.clients = [None] * len(self.api_keys)   # built lazily
 
@@ -153,11 +209,14 @@ class LLMClient:
 
         self.last_provider = None
 
+        # Model id that wrote the last reply: the Groq id, or "ollama:<name>"
+        self.last_model = None
+
     def _client(self, index):
 
         if self.clients[index] is None:
 
-            self.clients[index] = make_groq_client(self.api_keys[index], self.max_tokens)
+            self.clients[index] = make_groq_client(self.api_keys[index], self.max_tokens, model=self.model)
 
         return self.clients[index]
 
@@ -180,6 +239,8 @@ class LLMClient:
 
                 self.last_provider = f"groq#{index + 1}"
 
+                self.last_model = self.model or config.GROQ_MODEL
+
                 return text, None, errors
 
             except Exception as error:
@@ -192,6 +253,15 @@ class LLMClient:
 
                     raise LLMRequestError(
                         "Prompt is larger than the model's per-minute token budget; nothing to retry."
+                    ) from error
+
+                # The same id is unknown for every key: fail at once with the real reason
+                if is_model_not_found(message) and not is_rate_limit(message):
+
+                    raise LLMRequestError(
+                        f"Model {self.model or config.GROQ_MODEL!r} is not available on Groq (model_not_found). "
+                        f"Pick one of: {', '.join(m for m in config.LLM_MODELS if not is_local_model(m))}. "
+                        f"[{message[:160]}]"
                     ) from error
 
                 if is_bad_key(message):
@@ -231,6 +301,13 @@ class LLMClient:
 
         if not self.api_keys and not (fallback and self.ollama_model):
 
+            if self.ollama_model:
+
+                raise LLMRequestError(
+                    f"Local model {self.ollama_model} is not allowed for this call (CPU inference takes ~85 s); "
+                    "pick a Groq model."
+                )
+
             raise LLMRequestError("No LLM configured.")
 
         errors = []
@@ -264,14 +341,22 @@ class LLMClient:
 
             self.last_provider = f"ollama:{self.ollama_model}"
 
+            self.last_model = f"{LOCAL_MODEL_PREFIX}{self.ollama_model}"
+
             return text
 
         detail = "; ".join(errors[-2:]) if errors else "no usable key"
 
-        raise LLMRequestError(
-            f"Groq rate limit reached on all {len(self.api_keys)} key(s) (HTTP 429). "
-            f"Wait a minute and try again. [{detail}]"
-        )
+        # Only call it a rate limit when that is what every key said; a
+        # network error or a bad request must show its own message
+        if errors and all(is_rate_limit(e) for e in errors):
+
+            raise LLMRequestError(
+                f"Groq rate limit reached on all {len(self.api_keys)} key(s) (HTTP 429). "
+                f"Wait a minute and try again. [{detail}]"
+            )
+
+        raise LLMRequestError(f"Groq request failed on all {len(self.api_keys)} key(s). [{detail}]")
 
 
 # Per thread, because the web server answers several requests at once
@@ -284,24 +369,41 @@ def last_provider():
     return getattr(_LAST_PROVIDER, "name", None)
 
 
-def get_llm(max_tokens=None):
+def last_model():
+    """Model id that wrote this thread's most recent completion (Groq id or "ollama:<name>")."""
+
+    return getattr(_LAST_PROVIDER, "model", None)
+
+
+def get_llm(max_tokens=None, model=None):
     """
     Return an LLMClient (Groq key chain + optional local fallback), or
     None when nothing is configured. Built lazily so the rest of the app
     (and the unit tests) work without langchain installed or a key set.
     max_tokens caps the reply; Groq's free tier allows only ~1,000
     output tokens per minute, so tools keep their requests small.
+
+    `model` selects one id from config.LLM_MODELS for this client (an
+    unknown id raises UnknownModelError). "ollama:<name>" returns a client
+    with no Groq keys whose only provider is that local model; callers
+    must pass fallback=True to let it answer.
     """
+
+    model = validate_model(model)
+
+    if is_local_model(model):
+
+        return LLMClient([], max_tokens=max_tokens, ollama_model=model[len(LOCAL_MODEL_PREFIX):], model=model)
 
     keys = config.groq_api_keys()
 
-    model = config.ollama_model()
+    local = config.ollama_model()
 
-    if not keys and not model:
+    if not keys and not local:
 
         return None
 
-    return LLMClient(keys, max_tokens=max_tokens, ollama_model=model)
+    return LLMClient(keys, max_tokens=max_tokens, ollama_model=local, model=model)
 
 
 def invoke_with_retry(llm, prompt, attempts=4, max_wait=65, fallback=True, local_prompt=None, local_max_tokens=None):
@@ -324,6 +426,8 @@ def invoke_with_retry(llm, prompt, attempts=4, max_wait=65, fallback=True, local
 
         _LAST_PROVIDER.name = llm.last_provider
 
+        _LAST_PROVIDER.model = getattr(llm, "last_model", None)
+
         return text
 
     last_error = ""
@@ -335,6 +439,8 @@ def invoke_with_retry(llm, prompt, attempts=4, max_wait=65, fallback=True, local
             text = llm.invoke(prompt).content
 
             _LAST_PROVIDER.name = "groq#1"
+
+            _LAST_PROVIDER.model = getattr(llm, "model_name", None) or config.GROQ_MODEL
 
             return text
 
@@ -407,16 +513,10 @@ def parse_rerank_order(text):
 # Reranker
 # ============================================================
 
-def build_rerank_prompt(question, results):
+def format_rerank_results(results):
+    """The numbered RESULT blocks of the rerank prompt (previews cut to RERANK_PREVIEW_CHARS)."""
 
-    prompt = f"""
-You are a code-retrieval reranker for a PHP repository.
-
-USER QUESTION:
-{question}
-
-RETRIEVED RESULTS:
-"""
+    blocks = []
 
     for rank, r in enumerate(results, 1):
 
@@ -426,7 +526,7 @@ RETRIEVED RESULTS:
 
             preview += "\n..."
 
-        prompt += f"""
+        blocks.append(f"""
 RESULT {rank}
 Source: {r['source']}
 Namespace: {r['namespace']}
@@ -435,47 +535,51 @@ Method: {r['method']}
 Type: {r['type']}
 Code:
 {preview}
-"""
+""")
 
-    prompt += """
-TASK:
-Rank the retrieved results by relevance to the user's question.
-
-Rules:
-1. Prefer an exact file, class, interface, contract, method, or identifier mentioned or implied by the question.
-2. If the question asks where something is defined, prefer the definition/declaration itself.
-3. For a "contract" question, prefer the contract/interface declaration over implementations or unrelated methods.
-4. Prefer direct evidence over related callers.
-5. Ignore results that are only semantically similar but do not answer the question.
-6. Return the most relevant result first.
-
-Return ONLY the result numbers in order, separated by commas, on a single line.
-Example: 4, 1, 7
-"""
-
-    return prompt
+    return "".join(blocks)
 
 
-def rerank(question, results):
+def build_rerank_prompt(question, results):
+    """Render prompts "rerank" (default version); the text is unchanged since 2026-10-07."""
+
+    text, _ = prompts.render("rerank", question=question, results=format_rerank_results(results))
+
+    return text
+
+
+def rerank(question, results, model=None, allow_local=False):
     """
     Ask the LLM to reorder results.
     Returns a list of 1-based positions, or None when the LLM is not
     available or fails (the caller then keeps the hybrid order).
     Reranking uses the Groq keys only: the local fallback model would
     take minutes on CPU and rank poorly, so the hybrid order is kept
-    when every key is exhausted.
+    when every key is exhausted. `model` picks a Groq model id for this
+    call; an "ollama:<name>" id is skipped (None) unless `allow_local`
+    is set, which the model-comparison tool uses deliberately.
     """
 
-    llm = get_llm()
+    try:
 
-    if llm is None or not getattr(llm, "api_keys", True):
+        llm = get_llm(model=model)
+
+    except UnknownModelError as error:
+
+        print(f"LLM reranking skipped: {error}")
+
+        return None
+
+    if llm is None or (not getattr(llm, "api_keys", True) and not allow_local):
 
         return None
 
     try:
 
         # Short waits only (at most ~10 s): reranking must not hold up the answer
-        reply = invoke_with_retry(llm, build_rerank_prompt(question, results), attempts=2, max_wait=10, fallback=False)
+        reply = invoke_with_retry(
+            llm, build_rerank_prompt(question, results), attempts=2, max_wait=10, fallback=allow_local,
+        )
 
     except LLMRequestError as error:
 

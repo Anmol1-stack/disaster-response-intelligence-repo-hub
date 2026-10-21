@@ -1,0 +1,21 @@
+Chunks: 5698; without 'repo': 5698
+Without 'repo' afterwards: 5698 (dry run, nothing written)
+{'total': 5698, 'untagged_before': 5698, 'updated': 0, 'untagged_after': 5698}
+Chunks: 5698; without 'repo': 5698
+  tagged 500/5698
+  tagged 1000/5698
+  tagged 1500/5698
+  tagged 2000/5698
+  tagged 2500/5698
+  tagged 3000/5698
+  tagged 3500/5698
+  tagged 4000/5698
+  tagged 4500/5698
+  tagged 5000/5698
+  tagged 5500/5698
+  tagged 5698/5698
+Without 'repo' afterwards: 0
+{'total': 5698, 'untagged_before': 5698, 'updated': 5698, 'untagged_after': 0}
+Chunks: 5698; without 'repo': 0
+Without 'repo' afterwards: 0
+{'total': 5698, 'untagged_before': 0, 'updated': 0, 'untagged_after': 0}

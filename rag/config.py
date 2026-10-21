@@ -157,3 +157,98 @@ SOURCEGRAPH_REPO = os.environ.get("SOURCEGRAPH_REPO", "github.com/ushahidi/platf
 SOURCEGRAPH_REV = os.environ.get("SOURCEGRAPH_REV", USHAHIDI_COMMIT)
 
 SOURCEGRAPH_TIMEOUT = int(os.environ.get("SOURCEGRAPH_TIMEOUT", "20"))
+
+
+# ------------------------------------------------------------
+# LLM models available for comparison / per-request selection
+# ------------------------------------------------------------
+# (maintained by the LLM layer: llm.py / generator.py / rag_api.py)
+# Model ids a request may pick (POST /api/ask {"model": ...}, explain,
+# refactor, tools/compare_models.py). The default list holds the Groq
+# free-tier models that answered with the project's keys on 2026-10-21;
+# override with LLM_MODELS=a,b,c. GROQ_MODEL is always selectable, and
+# "ollama:<name>" is appended when OLLAMA_MODEL is set so the local model
+# can be compared too (it is never chosen implicitly for interactive
+# explain / refactor / rerank: ~85 s per reply on this CPU).
+
+_DEFAULT_LLM_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+
+
+def _llm_models():
+
+    raw = os.environ.get("LLM_MODELS", "")
+
+    models = [m.strip() for m in raw.split(",") if m.strip()] or list(_DEFAULT_LLM_MODELS)
+
+    if GROQ_MODEL not in models:
+
+        models.insert(0, GROQ_MODEL)
+
+    local = ollama_model()
+
+    if local and f"ollama:{local}" not in models:
+
+        models.append(f"ollama:{local}")
+
+    return models
+
+
+LLM_MODELS = _llm_models()
+
+DEFAULT_LLM_MODEL = GROQ_MODEL
+
+
+# ------------------------------------------------------------
+# Repositories indexed in the vector database + vector store choice
+# ------------------------------------------------------------
+# (maintained by the retrieval/data layer: retrieval.py / chunking.py / ingestion.py)
+#
+# Every chunk carries the name of the repository it came from ("repo"
+# metadata) so one collection can hold several code bases and a search
+# can be limited to one of them. Legacy rows (built before 2026-10-21,
+# ids "0".."5697") get the key through tools/tag_repo.py. "commit" is
+# the pinned SHA, or "HEAD" to be resolved with git at ingestion time.
+# include_dirs: top-level folders with code; doc_dirs: top-level folders
+# with markdown ("." = markdown files in the repository root);
+# exclude_dirs: skipped when they appear anywhere in a file's path.
+
+SELF_REPO_PATH = Path(
+    os.environ.get("SELF_REPO_PATH", PROJECT_DIR)
+)
+
+SELF_REPO_URL = "https://github.com/manyaagarwal23/disaster-response-intelligence-repo-hub"
+
+REPOS = {
+    "ushahidi": {
+        "path": REPO_PATH,
+        "url": "https://github.com/ushahidi/platform",
+        "commit": USHAHIDI_COMMIT,
+        "languages": ["php", "markdown"],
+        "include_dirs": INCLUDE_DIRS,
+        "doc_dirs": DOC_DIRS,
+        "exclude_dirs": set(),
+    },
+    "self": {
+        "path": SELF_REPO_PATH,
+        "url": SELF_REPO_URL,
+        "commit": "HEAD",
+        "languages": ["python", "markdown"],
+        "include_dirs": {"rag", "deploy", "scripts"},
+        "doc_dirs": {"docs", "reports", "."},
+        "exclude_dirs": {
+            "__pycache__", ".venv", "chroma_db", "tests/generated", "tests/fixtures",
+            "frontend/static/assets", "node_modules", ".git", "slides", "screenshots",
+            "session-2026-10-07", "ushahidi",
+        },
+    },
+}
+
+# Repository searched when a request names none (the course project's
+# main code base); the API/UI default
+DEFAULT_REPO = os.environ.get("DEFAULT_REPO", "ushahidi")
+
+# "chroma" queries the persistent ChromaDB HNSW index directly;
+# "faiss" builds an exact inner-product index (faiss.IndexFlatIP) from
+# the SAME stored embeddings at start-up, so both stores can be compared
+# on identical vectors (tools/rag_ablation.py, evaluate.py --store).
+VECTOR_STORE = os.environ.get("VECTOR_STORE", "chroma").strip().lower()
