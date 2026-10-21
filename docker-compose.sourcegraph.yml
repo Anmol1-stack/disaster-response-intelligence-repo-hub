@@ -1,0 +1,39 @@
+# Optional self-hosted Sourcegraph for the hub's Code Search panel and
+# rag/tools/sourcegraph_eval.py. Full guide: deploy/sourcegraph.md
+#
+# NOT RUN on the dev VM (4 CPUs, ~5.4 GB RAM, small disk, no image
+# downloads). This is a prepared configuration, not a verified deployment:
+# check the image tag, ports, volume paths and memory/disk sizing against
+# Sourcegraph's documentation for this version before use.
+#
+#   docker compose -f docker-compose.sourcegraph.yml up -d
+#   open http://localhost:7080 -> create the site-admin account
+#   -> add the GitHub code host with ushahidi/platform -> create an access token
+#   cd rag && SOURCEGRAPH_URL=http://localhost:7080 SOURCEGRAPH_TOKEN=<token> python app.py
+#
+#   docker compose -f docker-compose.sourcegraph.yml down      # stop, keep data
+#   docker compose -f docker-compose.sourcegraph.yml down -v   # stop and delete config + data
+
+# Own project name: keeps these containers/volumes apart from the app's
+# docker-compose.yml, which lives in the same directory
+name: drih-sourcegraph
+
+services:
+  sourcegraph:
+    # Checked 2026-10-21 on Docker Hub: tag active, ~1.17 GB compressed, linux/amd64 only
+    image: sourcegraph/server:6.12.5040
+    container_name: sourcegraph
+    ports:
+      # Bound to localhost on purpose: the first visitor creates the
+      # site-admin account, so the instance must not be reachable from the
+      # network before that. Use an SSH / VS Code port forward from a laptop.
+      - "127.0.0.1:7080:7080"   # web UI + search API (SOURCEGRAPH_URL=http://localhost:7080)
+      - "127.0.0.1:3370:3370"   # Grafana monitoring for the site admin
+    volumes:
+      - sourcegraph-config:/etc/sourcegraph     # site configuration
+      - sourcegraph-data:/var/opt/sourcegraph   # repository clones, search indexes, databases
+    restart: unless-stopped
+
+volumes:
+  sourcegraph-config:
+  sourcegraph-data:

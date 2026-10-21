@@ -1,0 +1,24 @@
+# Gemini CLI custom command:  /hub:search <what you are looking for>
+#
+# Instant code search through the running Repo Hub: GET /api/search (vector +
+# identifier ranking, no LLM, no Groq tokens). Needs the app on
+# http://localhost:8080 (the dev VM's container) or the base URL in HUB_API.
+# Gemini CLI shell-escapes {{args}} inside !{...}; curl URL-encodes it with
+# --data-urlencode, so quotes, spaces and & in the search text are safe.
+
+description = "Search the code indexed by the Repo Hub (GET /api/search: no LLM, no tokens)"
+
+prompt = '''
+You are helping a developer find their way around the Ushahidi crisis-mapping platform (PHP) and the Repo Hub's own code, both indexed by the Disaster Response Intelligence Repo Hub.
+
+The hub's instant search (semantic + identifier ranking, no LLM) returned this JSON for the search "{{args}}":
+
+!{curl -sS --max-time 60 -G --data-urlencode q={{args}} --data-urlencode k=8 "${HUB_API:-http://localhost:8080}/api/search"}
+
+Using ONLY that JSON:
+1. If it is empty or has an "error" or "detail" key, say that the hub could not answer, quote the message, and suggest checking that the app runs and its vector database exists (curl -s http://localhost:8080/healthz, or the HUB_API base URL). Stop there.
+2. Otherwise list the results in their order as `file:start_line-end_line`, with class::method when present, and one sentence on what the code does, read from its "content".
+3. Name the best match for the search and say why (identifiers or code it shares with the search text).
+4. Mention the repository filter ("repo") and that the results describe the indexed snapshot (Ushahidi at commit 78f81b4), not necessarily the deployed version.
+Never invent files, line numbers or code that are not in the JSON.
+'''

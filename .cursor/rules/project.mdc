@@ -1,0 +1,35 @@
+---
+description: Project rules for the Disaster Response Intelligence Repo Hub, a RAG code-intelligence assistant over the Ushahidi PHP codebase (FastAPI backend in rag/, vanilla-JS UI, pytest suite)
+globs: rag/**/*.py,rag/frontend/**/*.js,rag/frontend/**/*.html,rag/frontend/**/*.css,deploy/**,scripts/**,docs/**/*.md
+alwaysApply: true
+---
+
+# Repo Hub rules (same facts as AGENTS.md, CLAUDE.md, GEMINI.md)
+
+## What this is
+- RAG assistant over Ushahidi (PHP, AGPL-3.0) pinned at commit 78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 (`config.USHAHIDI_COMMIT`); this project's own code is a second indexed repository, `self`.
+- Backend `rag/` (FastAPI `app.py`; retrieval `retrieval.py`; orchestration `rag_api.py`; LLM `llm.py`, `generator.py`, `prompts.py`; Sourcegraph `sourcegraph.py`; indexing `chunking.py`, `ingestion.py`, `php_extractor.py`, `py_extractor.py`; FAISS `vectorstore.py`), tools in `rag/tools/`, tests in `rag/tests/`, UI in `rag/frontend/` (plain JS/CSS, no build step).
+
+## Commands (run Python from `rag/`)
+- Unit tests: `python -m pytest -q` (integration tests are deselected by `pytest.ini`).
+- Lint: `ruff check .` (E4, E7, E9, F, B; line length 120).
+- Integration tests in Docker: `docker run --rm --entrypoint "" -w /app/rag -v "$PWD/rag:/app/rag" disaster-response-rag:phase6 python -m pytest -m integration -q -p no:cacheprovider` (from the repository root), or `pytest -m integration` in the CI image.
+- App: `python app.py` (http://localhost:8000) or `docker compose up --build`; on the dev VM the container `drih-app` serves http://localhost:8080.
+- Index: `python ingestion.py --repo self` (one repository, ~3 min); never `--rebuild` casually (Ushahidi takes ~35 min).
+- Evaluation: `python evaluate.py --no-llm --repo ushahidi --label "..."`, `python tools/rag_ablation.py` (both need the vector DB, i.e. the Docker image), `python tools/sourcegraph_eval.py`, `python tools/compare_models.py` and `scripts/model_evals.sh` (LLM tokens). Without `--repo ushahidi`, `evaluate.py` searches all repositories, which is not what the API serves.
+
+## Code conventions
+- Python 3.11 target. Small functions with docstrings that explain why. Keep torch, chromadb, sentence-transformers and langchain_groq imports inside functions so unit tests run with `requirements-dev.txt` only.
+- All settings in `config.py` with environment overrides; no hardcoded paths.
+- Prompts only in `prompts.py`, as versioned templates: add `name@vN+1`, never edit a measured version in place; keep `prompt_version` in API responses.
+- Parse model output defensively (`generator.parse_answer`, `parse_refactor_reply`, `llm.parse_rerank_order`); evidence shown to users comes from retrieval, never from the model.
+- Tests use fakes (`tests/fakes.py`, monkeypatched `get_llm`) and recorded fixtures; no network and no LLM in unit tests. Add a test with every behaviour change.
+- Frontend: escape all text (`escapeHtml`), render model Markdown through DOMPurify, only http(s) links.
+- Every measurement goes to `reports/` (Markdown + JSON + the command); docs quote numbers from `reports/` only.
+
+## Hard rules
+- Never commit `.env`; never print or log `GROQ_API_KEYS`, `GROQ_API_KEY`, `SOURCEGRAPH_TOKEN` or `HF_TOKEN`. Refer to keys by position.
+- Groq free-tier tokens are scarce: develop with `--no-llm` and fakes; do not call `/api/ask`, `/api/explain` or `/api/refactor` in loops.
+- Dev VM (4 CPUs, ~5.4 GB RAM, small disk): no model or Docker image downloads.
+- Push only to `origin` (Anmol1-stack/disaster-response-intelligence-repo-hub); the `team` remote is read-only.
+- `ushahidi/` is a read-only pinned checkout: the benchmark ground truth depends on it.

@@ -1,0 +1,29 @@
+# Gemini CLI custom command:  /hub:ask <question about the code>
+#
+# Asks the running Repo Hub: POST /api/ask (retrieval, LLM reranking and a
+# grounded answer). Every call spends Groq free-tier tokens (about 200K per key
+# per day), so use /hub:search for plain lookups. Needs the app on
+# http://localhost:8080 (the dev VM's container) or the base URL in HUB_API.
+# Gemini CLI shell-escapes {{args}} inside !{...}; python3 turns it into a
+# JSON body, so quotes and braces in the question cannot break the request.
+
+description = "Ask the Repo Hub about the Ushahidi code (POST /api/ask: grounded LLM answer; spends Groq tokens)"
+
+prompt = '''
+You are relaying an answer from the Disaster Response Intelligence Repo Hub, a retrieval-augmented assistant over the Ushahidi crisis-mapping platform (PHP, indexed at commit 78f81b4).
+
+Question: {{args}}
+
+The hub's POST /api/ask returned this JSON:
+
+!{python3 -c 'import json,sys; print(json.dumps({"question": sys.argv[1]}))' {{args}} | curl -sS --max-time 300 -X POST -H 'Content-Type: application/json' --data-binary @- "${HUB_API:-http://localhost:8080}/api/ask"}
+
+Using ONLY that JSON:
+1. If it is empty or has an "error" or "detail" key, report the message and stop (422 = invalid request, 503 = vector database not built, 502 = LLM layer failed).
+2. If "warning" is set, show it first: the answer may be search results only, or a short answer from the slower local model.
+3. If "answer" is present, give "answer.simple", then the key points of "answer.technical". Keep the "(SOURCE n)" citations exactly as written.
+4. Map the citations to evidence: SOURCE n is sources[n-1] (file, start_line-end_line, class::method). List the cited sources first, then other sources worth opening.
+5. Finish with one line of trust signals: answer.citations.grounded (and any "invalid" numbers), llm_model, prompt_version and timings.total_ms.
+6. If "answer" is null, summarise the "sources" instead and say that no LLM answer was produced.
+Never add facts, files or line numbers that are not in the JSON. Tell the developer to read the cited code before acting on the answer.
+'''
