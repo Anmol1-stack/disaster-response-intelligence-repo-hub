@@ -73,8 +73,32 @@ ALLOWED_IMPORTS = {
 # Calls that would let a test escape the sandbox even without an import
 FORBIDDEN_CALLS = {"__import__", "exec", "eval", "compile", "open", "getattr", "globals", "vars"}
 
-# Names that must not appear even as attributes (e.g. os.system via a helper)
-FORBIDDEN_NAMES = {"get_retriever", "Retriever", "ingestion", "importlib", "subprocess", "socket"}
+# Names that must not appear even as attributes (e.g. os.system via a helper).
+# Allowed project modules re-export standard modules (llm.urllib, llm.time),
+# so network, process, environment and file-reading names are refused by
+# name wherever they appear, as are the project's own network clients.
+# Found 2026-10-21 by the security review: `llm.urllib.request.urlopen(...)`
+# with `config.groq_api_keys()` passed the old filter.
+FORBIDDEN_NAMES = {
+    "get_retriever", "Retriever", "ingestion", "importlib", "subprocess", "socket",
+    # network
+    "urllib", "urlopen", "Request", "http", "httpx", "requests", "ssl", "ftplib", "smtplib",
+    "ollama_complete", "make_groq_client", "LLMClient", "get_llm", "invoke_with_retry",
+    "SourcegraphClient", "search_question", "get_client",
+    # processes, environment and secrets
+    "os", "sys", "system", "popen", "spawn", "environ", "getenv", "putenv",
+    "load_env_file", "groq_api_keys", "ollama_model",
+    # reading or writing files outside what pytest's tmp_path gives a test
+    "read_text", "read_bytes", "write_bytes", "unlink", "rmtree", "chmod",
+    "__builtins__", "__dict__", "__class__", "__subclasses__", "__globals__", "__code__",
+}
+
+# String constants that point at secrets
+FORBIDDEN_STRINGS = (".env", "gsk_", "GROQ_API", "HF_TOKEN", "SOURCEGRAPH_TOKEN")
+
+# Environment variables whose names look like secrets are removed before
+# generated tests run (the same rule tools/ai_fix.py applies)
+SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.IGNORECASE)
 
 # Keeps one prompt under Groq's free-tier 7,000 tokens-per-minute budget
 MAX_SOURCE_CHARS = 14000
@@ -174,6 +198,23 @@ def as_text(value):
     return value or ""
 
 
+def sandbox_environment(environ=None):
+    """
+    Environment for running model-written tests: no secrets. Names that
+    look like secrets are dropped and the project's LLM settings are set
+    empty (not removed), so config.load_env_file cannot refill them from
+    ../.env either.
+    """
+
+    environ = os.environ if environ is None else environ
+
+    env = {name: value for name, value in environ.items() if not SECRET_NAME.search(name)}
+
+    env.update({"GROQ_API_KEYS": "", "GROQ_API_KEY": "", "OLLAMA_MODEL": "", "HF_TOKEN": "", "SOURCEGRAPH_TOKEN": ""})
+
+    return env
+
+
 def run_pytest(path, timeout=PYTEST_TIMEOUT):
     """
     (passed, output) for one test file. A run that exceeds `timeout`
@@ -182,11 +223,17 @@ def run_pytest(path, timeout=PYTEST_TIMEOUT):
     abort the whole run and leave the half-checked file in place).
     """
 
-    command = [sys.executable, "-m", "pytest", str(path), "-q", "-p", "no:cacheprovider", "-p", "no:warnings"]
+    command = [
+        sys.executable, "-m", "pytest", str(path), "-q", "-p", "no:cacheprovider", "-p", "no:warnings",
+        # no network inside the test process (tools/sandbox_plugin.py)
+        "-p", "tools.sandbox_plugin",
+    ]
 
     try:
 
-        result = subprocess.run(command, capture_output=True, text=True, cwd=RAG_DIR, timeout=timeout)
+        result = subprocess.run(
+            command, capture_output=True, text=True, cwd=RAG_DIR, timeout=timeout, env=sandbox_environment(),
+        )
 
     except subprocess.TimeoutExpired as error:
 
@@ -291,6 +338,14 @@ def safety_problems(source):
             if name in FORBIDDEN_NAMES:
 
                 found.append(f"use of {name}")
+
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+
+            for marker in FORBIDDEN_STRINGS:
+
+                if marker in node.value:
+
+                    found.append(f"string mentioning {marker!r}")
 
     return sorted(set(found))
 
