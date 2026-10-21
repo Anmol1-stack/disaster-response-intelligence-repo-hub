@@ -142,6 +142,7 @@ def evaluate_sourcegraph(questions, client=None, k=K, pause=0.5, llm_complete=No
             "attempts": 0,
             "match_count": 0,
             "duration_ms": None,
+            "skipped": [],
             "sourcegraph": None,
             "top_result": None,
             "error": None,
@@ -167,6 +168,7 @@ def evaluate_sourcegraph(questions, client=None, k=K, pause=0.5, llm_complete=No
                 "attempts": len(result["attempts"]),
                 "match_count": result["match_count"],
                 "duration_ms": result["duration_ms"],
+                "skipped": result.get("skipped", []),
                 "sourcegraph": first_relevant_rank(
                     [{"source": r["file"]} for r in result["results"]], item["relevant"], k,
                 ),
@@ -249,9 +251,13 @@ def render_markdown(rows, rag_ranks, when, instance, rag_source):
             + " | ".join(f"{s[f'hit@{n}']:.1f}%" for n in HIT_LEVELS) + " |"
         )
 
+    partial = [row for row in rows if row.get("skipped")]
+
     lines += [
         "",
         f"Sourcegraph: {len(empty)} question(s) with no match at all, {len(errors)} request error(s), "
+        f"{len(partial)} with partial results (server-side skips: "
+        + (", ".join(sorted({r for row in partial for r in row['skipped']})) or "none") + "), "
         + (f"server time per query mean {sum(durations) / len(durations):.0f} ms, max {max(durations)} ms."
            if durations else "no timings."),
         "",

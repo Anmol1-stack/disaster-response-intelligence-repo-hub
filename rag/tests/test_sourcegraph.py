@@ -89,6 +89,7 @@ def test_content_match_lines_become_one_based():
     assert first["url"].startswith("https://sourcegraph.com/github.com/ushahidi/platform@78f81b4be6c9/-/blob/")
     assert result["match_count"] == 59
     assert result["limit_hit"] is True
+    assert result["skipped"] == []          # only the display limit was hit
     assert "patternType=keyword" in result["url"]
 
 
@@ -221,7 +222,7 @@ def test_identifier_extraction():
     ("Which classes implement the EntityExists contract?", "usage", " EntityExists"),
     ("Show me the code for the UpdateUsecase class.", "definition", "type:symbol UpdateUsecase"),
     ("How does the CreateSetPost usecase work?", "definition", "type:symbol CreateSetPost"),
-    ("Where are the V5 API routes for posts defined?", "path", "file:routes"),
+    ("Where are the V5 API routes for posts defined?", "path", "type:path routes"),
     ("Where is an incoming SMS report parsed?", "keywords", "incoming sms report parsed"),
     ("Show me FetchDataSourceQueryHandler.php", "path", "type:path FetchDataSourceQueryHandler.php"),
 ])
