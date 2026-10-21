@@ -34,7 +34,7 @@ Parameters:
     MaxValue: 65535
   RepoUrl:
     Type: String
-    Default: https://github.com/manyaagarwal23/disaster-response-intelligence-repo-hub.git
+    Default: https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub.git
   RepoRef:
     Type: String
     Default: main

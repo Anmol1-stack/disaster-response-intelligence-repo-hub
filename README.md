@@ -78,7 +78,7 @@ Question ──► retrieval.py
 Requires **Python 3.11** (3.10–3.12 work; 3.13+ may lack wheels for some ML packages).
 
 ```bash
-git clone https://github.com/manyaagarwal23/disaster-response-intelligence-repo-hub.git
+git clone https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub.git
 cd disaster-response-intelligence-repo-hub
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 
