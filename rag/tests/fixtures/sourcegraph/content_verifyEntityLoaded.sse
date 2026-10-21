@@ -1,0 +1,15 @@
+event: filters
+data: [{"value":"type:file","label":"Code","count":59,"exhaustive":false,"kind":"type"},{"value":"type:path","label":"Paths","count":1,"exhaustive":false,"kind":"type"},{"value":"lang:php","label":"PHP","count":59,"exhaustive":false,"kind":"lang"},{"value":"repo:^github\\.com/ushahidi/platform$@78f81b4","label":"github.com/ushahidi/platform","count":59,"exhaustive":false,"kind":"repo"},{"value":"repo:has.topic(hacktoberfest)","label":"hacktoberfest","count":59,"exhaustive":false,"kind":"repo topic"}]
+
+event: matches
+data: [{"type":"content","path":"src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php","pathMatches":[{"start":{"offset":35,"line":0,"column":35},"end":{"offset":53,"line":0,"column":53}}],"repositoryID":40112720,"repository":"github.com/ushahidi/platform","externalServiceType":"github","repoStars":731,"repoLastFetched":"2026-10-21T22:34:29.510772Z","branches":["78f81b4"],"commit":"78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382","hunks":null,"lineMatches":[{"line":"    protected function verifyEntityLoaded(Entity $entity, $lookup)","lineNumber":31,"offsetAndLengths":[[23,18]]},{"line":"trait VerifyEntityLoaded","lineNumber":21,"offsetAndLengths":[[6,18]]},{"line":" * `verifyEntityLoaded(Entity $entity)`","lineNumber":6,"offsetAndLengths":[[4,18]]}],"language":"PHP"},{"type":"content","path":"src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php","repositoryID":40112720,"repository":"github.com/ushahidi/platform","externalServiceType":"github","repoStars":731,"repoLastFetched":"2026-10-21T22:34:29.510772Z","branches":["78f81b4"],"commit":"78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382","hunks":null,"lineMatches":[{"line":"    // VerifyEntityLoaded","lineNumber":37,"offsetAndLengths":[[7,18]]},{"line":"    abstract protected function verifyEntityLoaded(Entity $entity, $lookup);","lineNumber":38,"offsetAndLengths":[[32,18]]}],"language":"PHP"}]
+
+event: filters
+data: [{"value":"type:file","label":"Code","count":59,"exhaustive":true,"kind":"type"},{"value":"type:path","label":"Paths","count":1,"exhaustive":true,"kind":"type"},{"value":"lang:php","label":"PHP","count":59,"exhaustive":true,"kind":"lang"},{"value":"repo:^github\\.com/ushahidi/platform$@78f81b4","label":"github.com/ushahidi/platform","count":59,"exhaustive":true,"kind":"repo"},{"value":"repo:has.topic(hacktoberfest)","label":"hacktoberfest","count":59,"exhaustive":true,"kind":"repo topic"}]
+
+event: progress
+data: {"done":true,"repositoriesCount":1,"matchCount":59,"durationMs":107,"skipped":[{"reason":"display","title":"display limit hit","message":"We only display 5 results even if your search returned more results. To explore matches across more repositories, use the select:repo filter. To retrieve the complete result set, use the CLI.","severity":"info"}],"trace":"https://console.cloud.google.com/traces/list?tid=2abf97841857794580fd1edf74b779a3\u0026authuser=0\u0026project=src-c4cd661e8a76d6b51c26"}
+
+event: done
+data: {}
+
