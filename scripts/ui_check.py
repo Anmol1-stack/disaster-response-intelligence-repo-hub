@@ -1,0 +1,682 @@
+#!/usr/bin/env python3
+"""
+Browser check of the web UI: Selenium + headless Firefox against the
+running app. Successor of reports/session-2026-10-07/scripts/ff_ui.py.
+
+    .venv/bin/python scripts/ui_check.py docs/screenshots/ui [--no-ask]
+
+Prints one PASS / FAIL line per check (SKIP for what --no-ask leaves
+out), saves <prefix>-*.png screenshots and exits 1 when a check failed.
+
+--no-ask   never calls the LLM: no question is asked and Explain /
+           Suggest refactor are only checked for presence (their click is
+           skipped). Code Search, Sourcegraph and "why this result" need no
+           LLM and are always checked.
+
+Desktop checks run at a 1440x900 viewport; the phone checks load the app
+in a 390x844 iframe (headless Firefox will not make a window narrower
+than 500 px) and fail on any horizontal scroll.
+
+Console: WebDriver BiDi collects console messages and uncaught errors from
+the first page load on (falls back to a logger injected after each load).
+
+Environment: BASE_URL (default http://localhost:8080), FIREFOX_BIN,
+GECKODRIVER, SOURCEGRAPH_WAIT (seconds, default 60).
+"""
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import time
+import urllib.request
+
+from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.firefox.options import Options
+from selenium.webdriver.firefox.service import Service
+from selenium.webdriver.support.ui import Select
+
+
+BASE_URL = os.environ.get("BASE_URL", "http://localhost:8080").rstrip("/")
+FIREFOX_BIN = os.environ.get("FIREFOX_BIN", "/snap/firefox/current/usr/lib/firefox/firefox")
+GECKODRIVER = os.environ.get("GECKODRIVER", shutil.which("geckodriver") or "/snap/bin/geckodriver")
+
+# sourcegraph.com is sometimes slow or throttled: results OR an in-panel warning must show within this
+SOURCEGRAPH_WAIT = float(os.environ.get("SOURCEGRAPH_WAIT", "60"))
+
+DESKTOP = (1440, 900)
+PHONE = (390, 844)
+
+SEARCH_QUERY = "where is the map pin logic"
+ASK_QUESTION = "How does the UpdateUsecase work?"
+
+# Injected when BiDi is unavailable (misses errors raised before it is installed)
+LOGGER_JS = """
+if (!window.__logs) {
+    window.__logs = [];
+    for (const level of ['warn', 'error']) {
+        const original = console[level];
+        console[level] = (...args) => { window.__logs.push(level + ': ' + args.map(String).join(' ')); original(...args); };
+    }
+    window.addEventListener('error', e => window.__logs.push('pageerror: ' + e.message));
+    window.addEventListener('unhandledrejection', e => window.__logs.push('pageerror: unhandled rejection ' + e.reason));
+}
+"""
+
+NO_HSCROLL_JS = """
+const d = document.documentElement;
+return {scroll: d.scrollWidth, client: d.clientWidth, inner: window.innerWidth, body: document.body.scrollWidth};
+"""
+
+# WebDriver scripts run in a sandbox that sees window properties but not the
+# page's top-level const / let bindings (chunkRegistry). This runs a function
+# of one element inside the page itself and hands its JSON result back
+# through a DOM attribute, which both sides can read.
+PAGE_EVAL_JS = """
+const [source, target] = arguments;
+if (target) target.setAttribute('data-ui-check-target', '');
+const script = document.createElement('script');
+script.textContent = `try {
+    document.documentElement.dataset.uiCheck = JSON.stringify((${source})(document.querySelector('[data-ui-check-target]')));
+} catch (error) {
+    document.documentElement.dataset.uiCheck = JSON.stringify({ui_check_error: String(error)});
+}`;
+document.head.appendChild(script);
+script.remove();
+if (target) target.removeAttribute('data-ui-check-target');
+const value = document.documentElement.dataset.uiCheck;
+delete document.documentElement.dataset.uiCheck;
+return value;
+"""
+
+
+def fetch_json(path):
+    with urllib.request.urlopen(BASE_URL + path, timeout=30) as response:
+        return json.load(response)
+
+
+def wait_for(predicate, timeout, interval=0.25):
+    """The first truthy value of predicate() within `timeout` seconds, else None."""
+
+    deadline = time.monotonic() + timeout
+
+    while True:
+
+        try:
+            value = predicate()
+        except WebDriverException:
+            value = None
+
+        if value:
+            return value
+
+        if time.monotonic() >= deadline:
+            return None
+
+        time.sleep(interval)
+
+
+class UI:
+    """The browser plus the PASS / FAIL bookkeeping, screenshots and console log."""
+
+    def __init__(self, prefix):
+        self.prefix = prefix
+        self.failed = []
+        self.logs = []
+        self.bidi = False
+
+        options = Options()
+        options.add_argument("-headless")
+        options.binary_location = FIREFOX_BIN
+        options.enable_bidi = True
+        self.drv = webdriver.Firefox(options=options, service=Service(GECKODRIVER))
+
+        try:
+            self.drv.script.add_console_message_handler(
+                lambda entry: self.logs.append(f"console.{entry.level}: {entry.text}"))
+            self.drv.script.add_javascript_error_handler(
+                lambda entry: self.logs.append(f"pageerror: {entry.text}"))
+            self.bidi = True
+        except Exception as error:  # older driver / no BiDi: injected logger instead
+            print(f"INFO BiDi console capture unavailable ({error}); using an injected logger")
+
+    # ---- bookkeeping ---------------------------------------------------
+
+    def check(self, name, condition, detail=""):
+        status = "PASS" if condition else "FAIL"
+        print(f"{status} {name}" + (f" | {detail}" if detail else ""), flush=True)
+        if not condition:
+            self.failed.append(name)
+        return bool(condition)
+
+    @staticmethod
+    def skip(name, reason):
+        print(f"SKIP {name} | {reason}", flush=True)
+
+    def shot(self, name, element=None):
+        path = f"{self.prefix}-{name}.png"
+        if element is not None:
+            element.screenshot(path)
+        else:
+            self.drv.save_screenshot(path)
+        print(f"INFO screenshot {path}", flush=True)
+
+    # ---- page helpers --------------------------------------------------
+
+    def open(self, url):
+        self.drv.get(url)
+        self.install_logger()
+
+    def install_logger(self):
+        if not self.bidi:
+            self.drv.execute_script(LOGGER_JS)
+
+    def page_logs(self):
+        if self.bidi:
+            return list(self.logs)
+        try:
+            return self.drv.execute_script("return window.__logs || []")
+        except WebDriverException:
+            return []
+
+    def js(self, script, *args):
+        return self.drv.execute_script(script, *args)
+
+    def page_eval(self, function_source, element=None):
+        """JSON result of `function_source` (a JS function of `element`) run in the page's own scope."""
+
+        value = self.js(PAGE_EVAL_JS, function_source, element)
+        return json.loads(value) if value else None
+
+    def find(self, selector, root=None):
+        return (root or self.drv).find_elements(By.CSS_SELECTOR, selector)
+
+    def one(self, selector, root=None):
+        return (root or self.drv).find_element(By.CSS_SELECTOR, selector)
+
+    def text(self, element_id):
+        return self.drv.find_element(By.ID, element_id).text
+
+    def tab(self, name):
+        self.one(f".tab-btn[data-tab={name}]").click()
+        time.sleep(0.5)
+
+    def scroll_to(self, element, block="start"):
+        self.js("arguments[0].scrollIntoView({block: arguments[1]})", element, block)
+        time.sleep(0.4)
+
+    def set_viewport(self, width, height):
+        """Resize the window so the page viewport is exactly width x height."""
+
+        self.drv.set_window_size(width, height)
+        inner = self.js("return [window.innerWidth, window.innerHeight]")
+        self.drv.set_window_size(width + (width - inner[0]), height + (height - inner[1]))
+        return self.js("return [window.innerWidth, window.innerHeight]")
+
+    def stats_loaded(self):
+        return self.text("heroChunks") not in ("–", "")
+
+
+# ============================================================
+# Desktop (1440x900)
+# ============================================================
+
+def check_home(ui, stats):
+    loaded = wait_for(ui.stats_loaded, 40)
+    ui.check("stats loaded", loaded, f"{ui.text('statusText')} | {ui.text('heroChunks')} chunks")
+    ui.check("6 question cards", len(ui.find(".qcard")) == 6)
+
+    repos = stats.get("repos") or {}
+    chips = [chip.text for chip in ui.find("#heroRepos .repo-chip")]
+    ui.check(f"hero lists the {len(repos)} indexed repositories",
+             len(chips) == len(repos) and all(any(chip.startswith(name) for chip in chips) for name in repos),
+             " · ".join(chips))
+
+    expected_repos = {"ushahidi", "self", "all"}
+    for select_id in ("askRepo", "codeSearchRepo"):
+        select = Select(ui.drv.find_element(By.ID, select_id))
+        values = [option.get_attribute("value") for option in select.options]
+        selected = select.first_selected_option.get_attribute("value")
+        ui.check(f"#{select_id} repo select has >= 3 options incl. ushahidi, self, all",
+                 len(values) >= 3 and expected_repos <= set(values) and selected == stats.get("default_repo", "ushahidi"),
+                 f"{values}, selected {selected!r}")
+
+    select = Select(ui.drv.find_element(By.ID, "askModel"))
+    values = [option.get_attribute("value") for option in select.options]
+    labels = [option.text for option in select.options]
+    ui.check("model select lists the /api/stats models",
+             values[:1] == [""] and values[1:] == list(stats.get("models") or []) and len(values) >= 2,
+             " | ".join(labels))
+
+    ui.shot("home")
+
+    # theme toggle (remembered per browser)
+    ui.one("#themeToggle").click()
+    time.sleep(0.6)
+    ui.check("light theme applied", ui.js("return document.documentElement.getAttribute('data-theme')") == "light")
+    ui.shot("home-light")
+    ui.one("#themeToggle").click()
+    time.sleep(0.4)
+    ui.check("dark theme restored", ui.js("return document.documentElement.getAttribute('data-theme')") is None)
+
+    # keyboard: "/" focuses the question box
+    ui.one("body").send_keys("/")
+    time.sleep(0.2)
+    ui.check("'/' focuses the search box", ui.drv.switch_to.active_element.get_attribute("id") == "searchInput")
+
+
+def sourcegraph_outcome(ui):
+    """'results' / 'warning' / 'no match' once the panel has an answer, else None."""
+
+    if "Asking Sourcegraph" in ui.text("sourcegraphMeta"):
+        return None
+    if ui.find("#sourcegraphResults .source-item"):
+        return "results"
+    if ui.find("#sourcegraphResults .warning-card"):
+        return "warning"
+    if any("No Sourcegraph match" in el.text for el in ui.find("#sourcegraphResults .empty-state")):
+        return "no match"
+    return None
+
+
+def check_code_search(ui, stats, ask):
+    repos = stats.get("repos") or {}
+    ushahidi = repos.get("ushahidi", {})
+
+    ui.tab("codesearch")
+    box = ui.drv.find_element(By.ID, "codeSearchInput")
+    box.send_keys(SEARCH_QUERY)
+    started = time.monotonic()
+    box.send_keys(Keys.ENTER)
+
+    # ---- local index: must not wait for Sourcegraph -----------------------
+    items = wait_for(lambda: ui.find("#codeSearchResults .source-item"), 30)
+    local_s = time.monotonic() - started
+    sourcegraph_pending = "Asking Sourcegraph" in ui.text("sourcegraphMeta")
+    time.sleep(0.5)
+    items = ui.find("#codeSearchResults .source-item")
+    ui.check(f"code search returned {len(items)} local results for {SEARCH_QUERY!r} (want 10)", len(items) == 10,
+             ui.text("codeSearchMeta").replace("\n", " ")[:90])
+    ui.check("local results render without waiting for Sourcegraph", items and local_s < 15,
+             f"local results after {local_s:.1f} s, Sourcegraph still pending then: {'yes' if sourcegraph_pending else 'no'}")
+    if not items:
+        return
+
+    first = items[0]
+    ui.one("summary", first).click()
+    time.sleep(0.5)
+    ui.check("code is syntax-highlighted",
+             ui.find(".source-code .hljs-keyword, .source-code .hljs-variable, .source-code .hljs-title", first))
+
+    href = ui.one(".source-link", first).get_attribute("href")
+    commit = ushahidi.get("commit") or stats.get("ushahidi_commit", "")
+    base = (ushahidi.get("url") or "https://github.com/ushahidi/platform").rstrip("/")
+    ui.check("GitHub link pinned to the indexed commit with a line anchor",
+             commit and href.startswith(f"{base}/blob/{commit}/") and "#L" in href, href)
+
+    # ---- Explain / Suggest refactor / Why ---------------------------------
+    buttons = {b.get_attribute("data-action"): b for b in ui.find(".source-actions button", first)}
+    ui.check("Explain, Suggest refactor and Why buttons present and enabled",
+             set(buttons) == {"explain", "refactor", "why"} and all(b.is_displayed() and b.is_enabled() for b in buttons.values()),
+             ", ".join(b.text for b in buttons.values()))
+
+    # What a click would send, without sending it (no LLM)
+    probe = ui.page_eval("item => ({body: chunkRequestBody(chunkRegistry.get(item.dataset.key), currentModel()),"
+                         " why: chunkRegistry.get(item.dataset.key).why || null})", first) or {}
+    body = probe.get("body") or {}
+    ui.check("Explain / Refactor would POST the chunk id of the result", body.get("chunk_id"), json.dumps(probe.get("body", probe)))
+    if not ask:
+        ui.skip("click Explain / Suggest refactor", "--no-ask: the click calls the LLM (checked in ask mode on the answer's evidence)")
+
+    if "why" in buttons:
+        buttons["why"].click()
+        time.sleep(0.5)
+        rows = ui.find(".why-panel .why-row", first)
+        fills = ui.js("""
+            return Array.from(arguments[0].querySelectorAll('.why-fill')).map(fill =>
+                fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width);""", first)
+        why = probe.get("why") or {}
+        similarity = float(why.get("similarity") or 0)
+        ui.check("why toggle opens a panel with 6 bars", len(rows) == 6 and len(fills) == 6 and fills[0] > 0,
+                 " | ".join(r.text.replace("\n", " ") for r in rows[:3]))
+        # Each bar on its own scale (script.js WHY_SCALE): similarity 0..1, names 0..3, words 0..5, implementation 0..1
+        expected = [
+            similarity,
+            float(why.get("exact_identifier_score") or 0) / 3,
+            len(why.get("identifier_matches") or []) / 5,
+            len(why.get("code_matches") or []) / 5,
+            len(why.get("structural_matches") or []) / 5,
+            float(why.get("implementation_score") or 0),
+        ]
+        expected = [max(0.0, min(1.0, value)) for value in expected]
+        ui.check("why bars are scaled per component (each term on its own scale, not a share of the score)",
+                 len(fills) == 6 and all(abs(f - e) < 0.02 for f, e in zip(fills, expected, strict=True)),
+                 "bars " + ", ".join(f"{f:.0%}" for f in fills) + " | expected " + ", ".join(f"{e:.0%}" for e in expected))
+        ranks = ui.one(".why-panel .why-ranks", first).text.replace("\n", " ")
+        ui.check("why panel shows semantic / hybrid / final ranks",
+                 all(word in ranks for word in ("semantic #", "hybrid #", "final #")) and "not reranked by the LLM" in ranks, ranks)
+        ui.scroll_to(ui.one(".why-panel", first), "center")
+        ui.shot("why")
+
+    # ---- Sourcegraph: results OR an in-panel warning within SOURCEGRAPH_WAIT --
+    remaining = max(1.0, SOURCEGRAPH_WAIT - (time.monotonic() - started))
+    outcome = wait_for(lambda: sourcegraph_outcome(ui), remaining, interval=0.5)
+    waited = time.monotonic() - started
+    detail = ui.text("sourcegraphMeta").replace("\n", " ")[:120]
+    if outcome == "warning":
+        detail = ui.one("#sourcegraphResults .warning-card").text.replace("\n", " ")[:160]
+    ui.check(f"Sourcegraph panel answered within {SOURCEGRAPH_WAIT:.0f} s ({outcome or 'no answer'})", outcome,
+             f"{waited:.1f} s | {detail}")
+
+    panel = ui.one("#sourcegraphPanel")
+    if outcome == "results":
+        query = ui.one("#sourcegraphQuery .sg-query-text").text
+        ui.check("formulated Sourcegraph query shown", query.startswith("repo:"), query[:110])
+        sg_link = ui.one("#sourcegraphResults .source-item .source-link").get_attribute("href")
+        rev = (stats.get("sourcegraph") or {}).get("rev", "")[:12]
+        ui.check("Sourcegraph deep link pinned to the indexed commit",
+                 sg_link.startswith((stats.get("sourcegraph") or {}).get("url", "https://sourcegraph.com")) and rev and f"@{rev}" in sg_link,
+                 sg_link)
+        attempts = ui.find("#sourcegraphQuery .sg-attempts summary")
+        if attempts:
+            attempts[0].click()
+        sg_items = ui.find("#sourcegraphResults .source-item")
+        ui.one("summary", sg_items[0]).click()
+        time.sleep(0.4)
+    ui.scroll_to(panel)
+    ui.shot("sourcegraph")
+
+    ui.scroll_to(ui.one("#codesearch .page-head"))
+    ui.shot("codesearch")
+
+    # ---- light theme on the new components --------------------------------
+    ui.one("#themeToggle").click()
+    time.sleep(0.6)
+    ui.check("light theme applied on Code Search", ui.js("return document.documentElement.getAttribute('data-theme')") == "light")
+    ui.scroll_to(first)
+    ui.shot("codesearch-light")
+    ui.one("#themeToggle").click()
+    time.sleep(0.4)
+
+    # ---- the Sourcegraph switch is remembered in this browser -------------
+    switch = ui.one("#sourcegraphPanel .switch")
+    switch.click()
+    time.sleep(0.4)
+    stored = ui.js("return localStorage.getItem('drih-sourcegraph')")
+    off_text = ui.text("sourcegraphResults")
+    ui.check("Sourcegraph switch off: panel dimmed, off message shown, remembered",
+             stored == "off" and "disabled" in panel.get_attribute("class") and "Sourcegraph is off" in off_text,
+             f"localStorage={stored!r}")
+    switch.click()
+    time.sleep(0.4)
+    ui.check("Sourcegraph switch back on", ui.js("return localStorage.getItem('drih-sourcegraph')") == "on"
+             and "disabled" not in panel.get_attribute("class"))
+
+    # ---- second repository: this project indexed as "self" ----------------
+    self_repo = repos.get("self")
+    if not self_repo:
+        ui.check("repository 'self' is indexed", False, "missing from /api/stats")
+        return
+    Select(ui.drv.find_element(By.ID, "codeSearchRepo")).select_by_value("self")
+    ui.one("#codesearch .search-box .send-btn").click()
+
+    def self_results():
+        meta = ui.text("codeSearchMeta")
+        found = ui.find("#codeSearchResults .source-item")
+        return found if found and "self" in meta and "Searching" not in meta else None
+
+    found = wait_for(self_results, 30) or []
+    self_base = str(self_repo.get("url", "")).rstrip("/")
+    links = [ui.one(".source-link", item).get_attribute("href") for item in found]
+    badges = {el.text for el in ui.find("#codeSearchResults .source-repo")}
+    prefix = f"{self_base}/blob/{self_repo.get('commit', '')}/"
+    ui.check("repo 'self' returns results linking to github.com/Anmol1-stack/disaster-response-intelligence-repo-hub",
+             found and self_base.endswith("github.com/Anmol1-stack/disaster-response-intelligence-repo-hub")
+             and all(link.startswith(prefix) for link in links) and badges == {"self"},
+             f"{len(found)} results, first {links[0] if links else '-'}")
+    Select(ui.drv.find_element(By.ID, "codeSearchRepo")).select_by_value(stats.get("default_repo", "ushahidi"))
+
+
+def check_ask(ui):
+    """One real question (LLM rerank + answer) and one Explain click."""
+
+    ui.tab("home")
+    box = ui.drv.find_element(By.ID, "searchInput")
+    box.send_keys(ASK_QUESTION)
+    box.send_keys(Keys.ENTER)
+    time.sleep(0.3)
+    steps = len(ui.find("#chatMessages .pipeline .step"))
+    ui.check("pipeline stepper shown (or answer already in)", steps == 3 or ui.find("#chatMessages .answer-stack"))
+    ui.shot("thinking")
+
+    wait_for(lambda: ui.find("#chatMessages .answer-stack, #chatMessages .error-card")
+             and not ui.find("#chatMessages .pipeline"), 180, interval=1)
+    time.sleep(3)  # Mermaid draws asynchronously
+    meta = ui.find("#chatMessages .answer-meta")
+    meta_text = meta[0].text.replace("\n", " ")[:140] if meta else "-"
+    ui.check("answer rendered", ui.find("#chatMessages .simple-card, #chatMessages .warning-card"), meta_text)
+
+    llm_used = bool(ui.find("#chatMessages .simple-card"))
+    if llm_used:
+        badge = ui.find("#chatMessages .meta-chip.grounding")
+        ui.check("citation (grounding) badge shown", badge, badge[0].text if badge else "-")
+        ui.check("diagram svg rendered", len(ui.find("#chatMessages .diagram-container svg")) == 1)
+    else:
+        warning = ui.find("#chatMessages .warning-card")
+        ui.check("search-only answer (LLM unavailable): badge and diagram not expected", True,
+                 warning[0].text.replace("\n", " ")[:160] if warning else "")
+
+    evidence = ui.find("#chatMessages .sources-container .source-item")
+    ui.check("evidence list present", len(evidence) >= 3, f"{len(evidence)} chunks")
+    ui.check("last-answer latency shown: " + ui.text("statLatency"), ui.text("statLatency") not in ("–", ""))
+
+    ui.js("document.querySelector('#chatMessages').scrollTop = 0")
+    time.sleep(0.4)
+    ui.shot("answer")
+
+    card = ui.find("#chatMessages .diagram-container")
+    if card:
+        ui.scroll_to(card[0])
+        ui.shot("diagram")
+        ui.one(".card-action", card[0]).click()
+        time.sleep(0.8)
+        ui.check("diagram modal opens", "hidden" not in ui.drv.find_element(By.ID, "diagramModal").get_attribute("class"))
+        ui.shot("diagram-modal")
+        ui.one("body").send_keys(Keys.ESCAPE)
+        time.sleep(0.3)
+        ui.check("Esc closes the modal", "hidden" in ui.drv.find_element(By.ID, "diagramModal").get_attribute("class"))
+
+    # citation links jump to their evidence card
+    cites = ui.find("#chatMessages a.cite")
+    if cites:
+        number = cites[0].get_attribute("data-cite")
+        ui.js("arguments[0].click()", cites[0])
+        time.sleep(0.8)
+        target = ui.find(f"#chatMessages .source-item[data-rank='{number}']")
+        ui.check(f"citation link opens evidence card {number}", target and target[0].get_attribute("open") is not None)
+    elif llm_used:
+        print("INFO the answer has no inline (SOURCE n) citation to click", flush=True)
+
+    sources_list = ui.find("#chatMessages .sources-list")
+    if sources_list and "hidden" in sources_list[0].get_attribute("class"):
+        ui.one("#chatMessages .green-header").click()
+        time.sleep(0.5)
+    if not evidence:
+        return
+    item = evidence[0]
+    ui.scroll_to(item)
+    if item.get_attribute("open") is None:
+        ui.one("summary", item).click()
+        time.sleep(0.4)
+
+    why = ui.find(".why-btn", item)
+    if why:
+        why[0].click()
+        time.sleep(0.4)
+        ui.check("evidence why panel opens with 6 bars", len(ui.find(".why-panel .why-row", item)) == 6,
+                 ui.one(".why-panel .why-ranks", item).text.replace("\n", " "))
+    ui.shot("evidence")
+
+    # one Explain call (LLM)
+    ui.one(".source-actions button[data-action=explain]", item).click()
+    done = wait_for(lambda: ui.find(".tool-result.explain .tool-body, .tool-result.error", item), 120, interval=1)
+    explanation = ui.find(".tool-result.explain .tool-body", item)
+    error = ui.find(".tool-result.error", item)
+    detail = (explanation[0].text if explanation else error[0].text if error else "no reply")[:140].replace("\n", " ")
+    ui.check("Explain renders an LLM explanation", done and explanation and len(explanation[0].text) > 40, detail)
+    if explanation:
+        ui.check("Explain shows model and prompt version",
+                 "explain@" in ui.one(".tool-result.explain .tool-meta", item).text,
+                 ui.one(".tool-result.explain .tool-meta", item).text.replace("\n", " "))
+        ui.scroll_to(ui.one(".tool-result", item))
+        ui.shot("explain")
+
+    ui.one(".chat-topbar .icon-btn").click()
+    time.sleep(0.4)
+    ui.check("New chat resets the view", "chat-mode" not in ui.drv.find_element(By.ID, "home").get_attribute("class"))
+
+
+def check_other_tabs(ui):
+    ui.tab("chat")
+    ui.check(f"history: {ui.text('historyCount')} | nav badge {ui.text('navHistoryCount')}", True)
+    ui.shot("history")
+    ui.tab("questions")
+    ui.shot("dataset")
+    ui.check("33 dataset questions clickable", len(ui.find(".dataset-list li")) == 33)
+    ui.tab("github")
+    ui.shot("repository")
+    ui.tab("about")
+    ui.shot("about")
+
+
+# ============================================================
+# Phone (390x844 iframe)
+# ============================================================
+
+def check_phone(ui):
+    width, height = PHONE
+    ui.drv.switch_to.default_content()
+    ui.open("about:blank")
+    ui.js("""
+        document.body.style.margin = '0';
+        const frame = document.createElement('iframe');
+        frame.id = 'phone';
+        frame.src = arguments[0];
+        frame.style.cssText = `width:${arguments[1]}px;height:${arguments[2]}px;border:0;display:block`;
+        document.body.appendChild(frame);""", BASE_URL + "/", width, height)
+    frame = ui.drv.find_element(By.ID, "phone")
+    ui.drv.switch_to.frame(frame)
+    ui.install_logger()
+
+    def shot(name):
+        ui.drv.switch_to.default_content()
+        ui.shot(name, element=ui.drv.find_element(By.ID, "phone"))
+        ui.drv.switch_to.frame(ui.drv.find_element(By.ID, "phone"))
+
+    def no_hscroll(label):
+        size = ui.js(NO_HSCROLL_JS)
+        ui.check(f"no horizontal scroll at {width}x{height}: {label}",
+                 size["scroll"] <= size["inner"] and size["scroll"] <= size["client"],
+                 f"scrollWidth {size['scroll']} <= innerWidth {size['inner']} (clientWidth {size['client']})")
+
+    wait_for(ui.stats_loaded, 40)
+    ui.check(f"phone viewport is {width}x{height}", ui.js("return [window.innerWidth, window.innerHeight]") == [width, height])
+    model_right = ui.js("return document.getElementById('askModel').getBoundingClientRect().right")
+    ui.check("Ask box pickers fit the phone width", model_right <= ui.js("return document.documentElement.clientWidth"),
+             f"model picker right edge {model_right:.0f}px")
+    no_hscroll("Ask")
+    shot("mobile-home")
+
+    ui.tab("codesearch")
+    box = ui.drv.find_element(By.ID, "codeSearchInput")
+    box.send_keys(SEARCH_QUERY)
+    box.send_keys(Keys.ENTER)
+    items = wait_for(lambda: ui.find("#codeSearchResults .source-item"), 30) or []
+    if items:
+        ui.one("summary", items[0]).click()
+        time.sleep(0.3)
+        why = ui.find(".why-btn", items[0])
+        if why:
+            why[0].click()
+            time.sleep(0.4)
+    # The stacked Sourcegraph column counts too when it answers in time (cached by the server)
+    wait_for(lambda: sourcegraph_outcome(ui), 20, interval=0.5)
+    time.sleep(0.4)
+    stacked = ui.js("""
+        const local = document.getElementById('localSearchColumn').getBoundingClientRect();
+        const sg = document.getElementById('sourcegraphPanel').getBoundingClientRect();
+        return sg.top >= local.bottom - 1 && Math.abs(sg.left - local.left) < 2;""")
+    ui.check("Code Search columns stack on a phone", stacked)
+    no_hscroll("Code Search with code, why panel and Sourcegraph")
+    ui.js("window.scrollTo(0, 0)")
+    time.sleep(0.3)
+    shot("mobile")
+    panel = ui.find("#codeSearchResults .why-panel")
+    if panel:
+        ui.scroll_to(panel[0], "center")
+        shot("mobile-why")
+
+    for tab, label in (("chat", "History"), ("questions", "Test Dataset"), ("github", "Repository"), ("about", "About")):
+        ui.tab(tab)
+        no_hscroll(label)
+
+    ui.drv.switch_to.default_content()
+
+
+# ============================================================
+# Main
+# ============================================================
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("prefix", help="screenshot path prefix, e.g. docs/screenshots/ui")
+    parser.add_argument("--no-ask", action="store_true", help="never call the LLM")
+    args = parser.parse_args()
+
+    directory = os.path.dirname(args.prefix)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+
+    try:
+        stats = fetch_json("/api/stats")
+    except Exception as error:
+        print(f"FAIL the app at {BASE_URL} did not answer /api/stats: {error}")
+        return 1
+
+    ui = UI(args.prefix)
+    try:
+        ui.open("about:blank")
+        viewport = ui.set_viewport(*DESKTOP)
+        print(f"INFO desktop viewport {viewport[0]}x{viewport[1]}, console capture: {'BiDi' if ui.bidi else 'injected'}", flush=True)
+        ui.open(BASE_URL + "/")
+
+        check_home(ui, stats)
+        check_code_search(ui, stats, ask=not args.no_ask)
+        if args.no_ask:
+            ui.skip("ask a question, citation badge, diagram, Explain click", "--no-ask")
+        else:
+            check_ask(ui)
+        check_other_tabs(ui)
+        check_phone(ui)
+
+        time.sleep(0.5)
+        logs = [line for line in ui.page_logs() if "favicon" not in line]
+        for line in logs:
+            print("LOG", line[:300])
+        errors = [line for line in logs if line.startswith(("pageerror", "console.error", "error"))]
+        ui.check("no page errors in the console", not errors, f"{len(logs)} console lines, {len(errors)} errors")
+    except Exception as error:  # a crash is a failed run, never a silent pass
+        ui.check(f"check run finished without a crash ({type(error).__name__})", False, str(error).splitlines()[0][:200])
+    finally:
+        ui.drv.quit()
+
+    print("ALL PASS" if not ui.failed else f"{len(ui.failed)} CHECK(S) FAILED: " + "; ".join(ui.failed))
+    return 0 if not ui.failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
