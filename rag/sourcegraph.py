@@ -299,11 +299,15 @@ def formulate_query(question, repo=None, rev=None):
 
             other_words = [w for w in keywords if w not in PATH_WORDS]
 
+            # Files whose path contains the word first (routes/api.php,
+            # Modules/V5/routes/api.php ...): there are few of them, so the
+            # answer is usually in the top 10. Content search inside those
+            # paths is the fallback.
             for word in path_words:
 
-                queries.append(q(f"file:{word}", " ".join(other_words[:2])))
-
                 queries.append(q("type:path", word))
+
+                queries.append(q(f"file:{word}", " ".join(other_words[:2])))
 
     elif intent == "definition":
 
@@ -713,6 +717,9 @@ class SourcegraphClient:
             "match_count": progress.get("matchCount", len(results)),
             "duration_ms": progress.get("durationMs", round((time.perf_counter() - started) * 1000)),
             "limit_hit": any(s.get("reason") == "display" for s in progress.get("skipped", []) or []),
+            # e.g. "shard-timeout" when the server hit the timeout: filter and
+            # partial-result reasons, useful to judge a throttled public instance
+            "skipped": sorted({s.get("reason", "") for s in progress.get("skipped", []) or []} - {"display"}),
             "alerts": alerts,
             "url": f"{self.base_url}/search?{urllib.parse.urlencode({'q': query, 'patternType': pattern_type})}",
         }
@@ -796,6 +803,7 @@ def search_question(question, k=10, client=None, repo=None, rev=None, llm_comple
         "match_count": last["match_count"],
         "duration_ms": last["duration_ms"],
         "limit_hit": last["limit_hit"],
+        "skipped": last.get("skipped", []),
         "url": last["url"],
         "warning": warning,
     }

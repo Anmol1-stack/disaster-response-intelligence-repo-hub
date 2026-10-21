@@ -19,3 +19,8 @@ Thumbs.db
 
 # Tool caches
 .ruff_cache/
+
+# Phase 6 tooling output
+.ai-fix/
+reports/coverage/*.json
+htmlcov/
