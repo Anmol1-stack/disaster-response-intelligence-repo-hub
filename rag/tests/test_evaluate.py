@@ -124,3 +124,36 @@ def test_evaluate_main_passes_flags_to_the_retriever(monkeypatch, tmp_path):
     assert data["settings"] == {"store": "faiss", "candidates": 50, "rerank_top_k": 5, "query_instruction": False, "docs": False, "repo": "ushahidi"}
     assert data["llm_model"] is None
     assert data["summary"]["hybrid"]["mrr"] == 1.0
+
+
+
+def test_llm_rows_record_whether_the_rerank_happened(monkeypatch, tmp_path):
+    import json
+
+    import evaluate
+    import retrieval
+
+    hit = {"source": "src/Ushahidi/Contracts/EntityExists.php", "start_line": 1}
+    outcomes = iter([True, False])
+
+    class Flaky:
+        vector_store = "chroma"
+
+        def use_store(self, name):
+            self.vector_store = name
+
+        def search(self, question, use_llm=True, **options):
+            used = next(outcomes)
+            return {"semantic": [hit], "hybrid": [hit], "final": [hit], "llm_used": used,
+                    "llm_model": "qwen/qwen3.8-27b" if used else None, "timings": {"retrieval_ms": 1, "rerank_ms": 0}}
+
+    monkeypatch.setattr(retrieval, "get_retriever", lambda: Flaky())
+    monkeypatch.setenv("GROQ_API_KEYS", "k1")
+    output = tmp_path / "out.json"
+
+    evaluate.main(["--questions", "1,2", "--output", str(output)])
+
+    data = json.loads(output.read_text())
+    assert [row["llm_used"] for row in data["questions"]] == [True, False]
+    assert data["questions"][0]["llm_model"] == "qwen/qwen3.8-27b"
+    assert data["summary"]["llm"]["reranked"] == 1 and data["summary"]["llm"]["fallbacks"] == 1

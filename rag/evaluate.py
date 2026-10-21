@@ -270,6 +270,14 @@ def main(argv=None):
 
             row[system] = rank
 
+        if use_llm:
+
+            # A failed rerank (rate limit, model error) silently keeps the
+            # hybrid order; record it so model comparisons stay honest
+            row["llm_used"] = bool(retrieval["llm_used"])
+
+            row["llm_model"] = retrieval.get("llm_model")
+
         top = orderings[systems[-1]][0]
 
         row["top_result"] = f"{top['source']}:{top['start_line']}"
@@ -289,6 +297,13 @@ def main(argv=None):
     # --------------------------------------------------------
 
     summaries = {system: summarize(ranks[system]) for system in systems}
+
+    if use_llm:
+
+        # Questions where the LLM reranked vs. fell back to the hybrid order
+        summaries["llm"]["reranked"] = sum(1 for row in rows if row.get("llm_used"))
+
+        summaries["llm"]["fallbacks"] = sum(1 for row in rows if not row.get("llm_used"))
 
     latency = {"mean_s": sum(seconds) / len(seconds), "max_s": max(seconds)}
 
