@@ -583,7 +583,10 @@ def formulate_query_llm(question, complete, repo=None, rev=None):
 def parse_sse(text):
     """
     Parse a server-sent-events body into [(event, data_json), ...].
-    `data:` lines of one event are joined with newlines before JSON decoding.
+    `data:` lines of one event are joined with newlines before JSON decoding;
+    when the joined text is not valid JSON (for example two separate JSON
+    objects on two data lines), the raw text is returned instead of a value.
+    An event without data lines has data None.
     """
 
     events = []

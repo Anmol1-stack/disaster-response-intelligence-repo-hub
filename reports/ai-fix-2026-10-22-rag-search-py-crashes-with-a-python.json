@@ -1,0 +1,98 @@
+{
+  "when": "2026-10-22 00:58",
+  "date": "2026-10-22",
+  "slug": "rag-search-py-crashes-with-a-python",
+  "issue": "rag/search.py crashes with a Python traceback when the vector database has not been built yet (retrieval.DatabaseNotReadyError is raised by get_retriever). It should print the error message, which says how to build the database, to stderr and exit with status 1, the way the web API answers 503 with that message.",
+  "repo": "self",
+  "repo_root": "/home/vboxuser/disaster-response-intelligence-repo-hub",
+  "head": "117acf5",
+  "model": "qwen/qwen3.8-27b",
+  "dry_run": false,
+  "contexts": [
+    {
+      "file": "rag/retrieval.py",
+      "start_line": 486,
+      "end_line": 487,
+      "content": "class DatabaseNotReadyError(RuntimeError):\n    pass",
+      "origin": "definition",
+      "label": "definition of DatabaseNotReadyError",
+      "score": null,
+      "name": "DatabaseNotReadyError"
+    },
+    {
+      "file": "rag/retrieval.py",
+      "start_line": 1038,
+      "end_line": 1055,
+      "content": "def get_retriever():\n    \"\"\"\n    Load the database and model once and reuse them. The lock makes\n    concurrent first requests (and the start-up warm-up) wait for one\n    load instead of each building their own retriever.\n    \"\"\"\n\n    global _retriever\n\n    if _retriever is None:\n\n        with _retriever_lock:\n\n            if _retriever is None:\n\n                _retriever = Retriever()\n\n    return _retriever",
+      "origin": "definition",
+      "label": "definition of get_retriever",
+      "score": null,
+      "name": "get_retriever"
+    },
+    {
+      "file": "rag/tests/test_app.py",
+      "start_line": 17,
+      "end_line": 18,
+      "content": "class DatabaseNotReadyError(RuntimeError):\n    pass",
+      "origin": "definition",
+      "label": "definition of DatabaseNotReadyError",
+      "score": null,
+      "name": "DatabaseNotReadyError"
+    },
+    {
+      "file": "rag/search.py",
+      "start_line": 21,
+      "end_line": 70,
+      "content": "def main(argv=None):\n\n    parser = argparse.ArgumentParser(\n        description=f\"Search the indexed code (default repository: {config.DEFAULT_REPO}).\",\n    )\n\n    parser.add_argument(\"question\", nargs=\"*\", help=\"question to ask\")\n\n    parser.add_argument(\"--no-llm\", action=\"store_true\", help=\"skip the LLM reranker\")\n\n    parser.add_argument(\"-k\", type=int, default=5, help=\"number of results to show\")\n\n    parser.add_argument(\"--repo\", default=None,\n                        help=f\"repository to search (default: config.DEFAULT_REPO = {config.DEFAULT_REPO}; \"\n                             f\"'{retrieval.ALL_REPOS}' = every repository)\")\n\n    args = parser.parse_args(argv)\n\n    repo = repo_option(parser, args.repo)\n\n    question = \" \".join(args.question) or input(\"\\nEnter your question: \")\n\n    result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)\n\n    print(\n        \"\\nRanking:\",\n        \"semantic + hybrid + LLM rerank\" if result[\"llm_used\"] else \"semantic + hybrid\",\n        f\"| repository: {repo or 'all repositories'}\",\n    )\n\n    for final_rank, item in enumerate(result[\"final\"][:args.k], 1):\n\n        print(\"\\n\" + \"=\" * 70)\n        print(f\"Final Rank: {final_rank}   (semantic rank: {item['semantic_rank']})\")\n        print(f\"Source: {item['repo']}:{item['source']}:{item['start_line']}-{item['end_line']}\")\n        print(\"Namespace:\", item[\"namespace\"])\n        print(\"Class:\", item[\"class\"], f\"({item['class_kind']})\" if item[\"class_kind\"] else \"\")\n        print(\"Method:\", item[\"method\"])\n        print(\"Type:\", item[\"type\"])\n        print(f\"Score: {item['score']:.4f}   similarity: {item['similarity']:.4f}\")\n        print(\"Identifier matches:\", item[\"identifier_matches\"])\n        print(\"Code matches:\", item[\"code_matches\"])\n        print(\"Structural matches:\", item[\"structural_matches\"])\n        print(\"-\" * 70)\n        print(item[\"content\"])\n\n    print(\"\\nYour question:\")\n    print(question)\n\n    return result",
+      "origin": "api",
+      "label": "main",
+      "score": 0.9706,
+      "name": "main"
+    },
+    {
+      "file": "rag/search.py",
+      "start_line": 1,
+      "end_line": 18,
+      "content": "\"\"\"\nCommand-line semantic code search.\n\nUsage:\n    python search.py \"where is incoming SMS report parsed\"\n    python search.py --no-llm \"where is the map pin logic\"\n    python search.py --repo self --no-llm \"how are legacy chunks tagged\"\n    python search.py --repo all \"where are the repositories configured\"\n\nSearches config.DEFAULT_REPO by default, the repository the API searches\nwhen a request names none (\"all\" = every indexed repository).\n\"\"\"\n\nimport argparse\n\nimport config\nimport retrieval\nfrom evaluate import repo_option",
+      "origin": "api",
+      "label": "module",
+      "score": 0.8779,
+      "name": null
+    },
+    {
+      "file": "rag/search.py",
+      "start_line": 73,
+      "end_line": 75,
+      "content": "if __name__ == \"__main__\":\n\n    main()",
+      "origin": "api",
+      "label": "module",
+      "score": 0.7889,
+      "name": null
+    }
+  ],
+  "retrieval": "definitions at HEAD (DatabaseNotReadyError, get_retriever, DatabaseNotReadyError) + GET http://localhost:8080/api/search (repo=self, k=5; chunks re-read at HEAD)",
+  "uncommitted": [],
+  "prompt": "You are an automated maintainer (in the style of Sweep.dev) for the repository \"self\". A developer filed the issue below; retrieval found the code shown after it. Write the fix.\n\nISSUE:\nrag/search.py crashes with a Python traceback when the vector database has not been built yet (retrieval.DatabaseNotReadyError is raised by get_retriever). It should print the error message, which says how to build the database, to stderr and exit with status 1, the way the web API answers 503 with that message.\n\nRELEVANT CODE (retrieved for this issue; every path is relative to the repository root, line numbers are real):\n----- rag/retrieval.py (lines 486-487) definition of DatabaseNotReadyError -----\nclass DatabaseNotReadyError(RuntimeError):\n    pass\n\n----- rag/retrieval.py (lines 1038-1055) definition of get_retriever -----\ndef get_retriever():\n    \"\"\"\n    Load the database and model once and reuse them. The lock makes\n    concurrent first requests (and the start-up warm-up) wait for one\n    load instead of each building their own retriever.\n    \"\"\"\n\n    global _retriever\n\n    if _retriever is None:\n\n        with _retriever_lock:\n\n            if _retriever is None:\n\n                _retriever = Retriever()\n\n    return _retriever\n\n----- rag/tests/test_app.py (lines 17-18) definition of DatabaseNotReadyError -----\nclass DatabaseNotReadyError(RuntimeError):\n    pass\n\n----- rag/search.py (lines 21-70) main -----\ndef main(argv=None):\n\n    parser = argparse.ArgumentParser(\n        description=f\"Search the indexed code (default repository: {config.DEFAULT_REPO}).\",\n    )\n\n    parser.add_argument(\"question\", nargs=\"*\", help=\"question to ask\")\n\n    parser.add_argument(\"--no-llm\", action=\"store_true\", help=\"skip the LLM reranker\")\n\n    parser.add_argument(\"-k\", type=int, default=5, help=\"number of results to show\")\n\n    parser.add_argument(\"--repo\", default=None,\n                        help=f\"repository to search (default: config.DEFAULT_REPO = {config.DEFAULT_REPO}; \"\n                             f\"'{retrieval.ALL_REPOS}' = every repository)\")\n\n    args = parser.parse_args(argv)\n\n    repo = repo_option(parser, args.repo)\n\n    question = \" \".join(args.question) or input(\"\\nEnter your question: \")\n\n    result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)\n\n    print(\n        \"\\nRanking:\",\n        \"semantic + hybrid + LLM rerank\" if result[\"llm_used\"] else \"semantic + hybrid\",\n        f\"| repository: {repo or 'all repositories'}\",\n    )\n\n    for final_rank, item in enumerate(result[\"final\"][:args.k], 1):\n\n        print(\"\\n\" + \"=\" * 70)\n        print(f\"Final Rank: {final_rank}   (semantic rank: {item['semantic_rank']})\")\n        print(f\"Source: {item['repo']}:{item['source']}:{item['start_line']}-{item['end_line']}\")\n        print(\"Namespace:\", item[\"namespace\"])\n        print(\"Class:\", item[\"class\"], f\"({item['class_kind']})\" if item[\"class_kind\"] else \"\")\n        print(\"Method:\", item[\"method\"])\n        print(\"Type:\", item[\"type\"])\n        print(f\"Score: {item['score']:.4f}   similarity: {item['similarity']:.4f}\")\n        print(\"Identifier matches:\", item[\"identifier_matches\"])\n        print(\"Code matches:\", item[\"code_matches\"])\n        print(\"Structural matches:\", item[\"structural_matches\"])\n        print(\"-\" * 70)\n        print(item[\"content\"])\n\n    print(\"\\nYour question:\")\n    print(question)\n\n    return result\n\n----- rag/search.py (lines 1-18) module -----\n\"\"\"\nCommand-line semantic code search.\n\nUsage:\n    python search.py \"where is incoming SMS report parsed\"\n    python search.py --no-llm \"where is the map pin logic\"\n    python search.py --repo self --no-llm \"how are legacy chunks tagged\"\n    python search.py --repo all \"where are the repositories configured\"\n\nSearches config.DEFAULT_REPO by default, the repository the API searches\nwhen a request names none (\"all\" = every indexed repository).\n\"\"\"\n\nimport argparse\n\nimport config\nimport retrieval\nfrom evaluate import repo_option\n\n----- rag/search.py (lines 73-75) module -----\nif __name__ == \"__main__\":\n\n    main()\n\n\nRules:\n1. Fix the issue with the smallest change a reviewer would accept. Touch at most 2 files, and only files shown above (you may add a test to a shown test file).\n2. Output ONE unified diff and nothing else: no prose, no markdown fences, no JSON. Begin with \"--- a/<path>\" and \"+++ b/<path>\" for each file, then hunks whose \"@@ -start,count +start,count @@\" headers use the real line numbers shown above. Copy context lines exactly, indentation included, from the code above.\n3. Keep the file's existing style (blank lines between statements, docstrings) and do not rename public functions.\n4. If the issue cannot be fixed from the code shown, output exactly one line: NO-PATCH: <what is missing>.\n",
+  "generation_ms": 2203,
+  "llm_model": "qwen/qwen3.8-27b",
+  "raw_reply": "--- a/rag/search.py\n+++ b/rag/search.py\n@@ -1,18 +1,20 @@\n \"\"\"\n Command-line semantic code search.\n \n Usage:\n     python search.py \"where is incoming SMS report parsed\"\n     python search.py --no-llm \"where is the map pin logic\"\n     python search.py --repo self --no-llm \"how are legacy chunks tagged\"\n     python search.py --repo all \"where are the repositories configured\"\n \n Searches config.DEFAULT_REPO by default, the repository the API searches\n when a request names none (\"all\" = every indexed repository).\n \"\"\"\n \n import argparse\n+import sys\n \n import config\n import retrieval\n from evaluate import repo_option\n@@ -38,7 +40,12 @@\n \n     question = \" \".join(args.question) or input(\"\\nEnter your question: \")\n \n-    result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)\n+    try:\n+        result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)\n+    except retrieval.DatabaseNotReadyError as e:\n+        print(str(e), file=sys.stderr)\n+        sys.exit(1)\n \n     print(\n         \"\\nRanking:\",",
+  "diff": "diff --git a/rag/search.py b/rag/search.py\n--- a/rag/search.py\n+++ b/rag/search.py\n@@ -1,18 +1,20 @@\n \"\"\"\n Command-line semantic code search.\n \n Usage:\n     python search.py \"where is incoming SMS report parsed\"\n     python search.py --no-llm \"where is the map pin logic\"\n     python search.py --repo self --no-llm \"how are legacy chunks tagged\"\n     python search.py --repo all \"where are the repositories configured\"\n \n Searches config.DEFAULT_REPO by default, the repository the API searches\n when a request names none (\"all\" = every indexed repository).\n \"\"\"\n \n import argparse\n+import sys\n \n import config\n import retrieval\n from evaluate import repo_option\n@@ -38,7 +40,12 @@\n \n     question = \" \".join(args.question) or input(\"\\nEnter your question: \")\n \n-    result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)\n+    try:\n+        result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)\n+    except retrieval.DatabaseNotReadyError as e:\n+        print(str(e), file=sys.stderr)\n+        sys.exit(1)\n \n     print(\n         \"\\nRanking:\",\n",
+  "diff_reason": null,
+  "diff_problems": [],
+  "worktree": "/home/vboxuser/disaster-response-intelligence-repo-hub/.ai-fix/rag-search-py-crashes-with-a-python",
+  "branch": "ai-fix/rag-search-py-crashes-with-a-python",
+  "apply": {
+    "applied": true,
+    "method": "git apply --recount",
+    "output": "git apply --recount --check: ok"
+  },
+  "changed_files": [
+    "rag/search.py"
+  ],
+  "tests": {
+    "ok": true,
+    "returncode": 0,
+    "summary": "728 passed, 1 skipped, 19 deselected in 11.94s",
+    "output": "........................................................................ [  9%]\n........................................................................ [ 19%]\n........................................................................ [ 29%]\n........................................................................ [ 39%]\n..................................s..................................... [ 49%]\n........................................................................ [ 59%]\n........................................................................ [ 69%]\n........................................................................ [ 79%]\n........................................................................ [ 88%]\n........................................................................ [ 98%]\n.........                                                                [100%]\n728 passed, 1 skipped, 19 deselected in 11.94s"
+  }
+}

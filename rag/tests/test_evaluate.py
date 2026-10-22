@@ -232,3 +232,23 @@ def test_search_cli_searches_the_api_default_repo(monkeypatch, capsys):
 
     with pytest.raises(SystemExit):
         search.main(["--repo", "nope", "x"])
+
+
+def test_search_cli_without_a_database_prints_the_reason_and_exits_1(monkeypatch, capsys):
+    # Patch proposed by tools/ai_fix.py (reports/ai-fix-2026-10-22-rag-search-py-crashes-with-a-python.md),
+    # reviewed and merged by hand; this test pins it
+    import retrieval
+    import search
+
+    def missing():
+        raise retrieval.DatabaseNotReadyError("Vector database not found: build it with python ingestion.py")
+
+    monkeypatch.setattr(retrieval, "get_retriever", missing)
+
+    with pytest.raises(SystemExit) as exit_info:
+        search.main(["--no-llm", "where", "is", "sms", "parsed"])
+
+    assert exit_info.value.code == 1
+    captured = capsys.readouterr()
+    assert "build it with python ingestion.py" in captured.err
+    assert "Traceback" not in captured.err

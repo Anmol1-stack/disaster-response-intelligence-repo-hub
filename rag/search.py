@@ -12,6 +12,7 @@ when a request names none ("all" = every indexed repository).
 """
 
 import argparse
+import sys
 
 import config
 import retrieval
@@ -40,7 +41,11 @@ def main(argv=None):
 
     question = " ".join(args.question) or input("\nEnter your question: ")
 
-    result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)
+    try:
+        result = retrieval.get_retriever().search(question, use_llm=not args.no_llm, repo=repo)
+    except retrieval.DatabaseNotReadyError as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
 
     print(
         "\nRanking:",
