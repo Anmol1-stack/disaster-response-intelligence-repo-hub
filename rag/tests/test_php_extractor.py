@@ -94,3 +94,13 @@ $x = new class { public function run() { return 1; } };
 
 def test_empty_file_produces_no_units():
     assert extract_php_units("") == []
+
+
+
+def test_whole_file_unit_ends_on_the_last_line():
+    # routes/config files without functions become one "file" unit
+    with_newline = extract_php_units("<?php\n$router->get('/', 'X');\nreturn $router;\n")
+    without = extract_php_units("<?php\n$router->get('/', 'X');\nreturn $router;")
+
+    assert [(u["type"], u["start_line"], u["end_line"]) for u in with_newline] == [("file", 1, 3)]
+    assert [(u["type"], u["start_line"], u["end_line"]) for u in without] == [("file", 1, 3)]

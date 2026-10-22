@@ -270,7 +270,10 @@ def extract_php_units(code):
             "type": "file",
             "abstract": False,
             "start_line": 1,
-            "end_line": code.count("\n") + 1,
+            # A final newline ends the last line instead of opening a new one
+            # (same rule as py_extractor.line_count; count("\n") + 1 put the
+            # end one past the file before 2026-10-22)
+            "end_line": code.count("\n") + (0 if code.endswith("\n") else 1),
             "content": code,
             "calls": extract_method_calls(tree.root_node, code_bytes),
             "parameter_types": {},

@@ -80,7 +80,7 @@ Evaluation (writes to `reports/`):
 
 | command (from `rag/`) | needs |
 |---|---|
-| `python evaluate.py --no-llm --repo ushahidi --label "..."` | vector DB + embedding model (Docker image); without `--repo` it searches all repositories |
+| `python evaluate.py --no-llm --label "..."` | vector DB + embedding model (Docker image); searches the API's default repository (`ushahidi`) unless `--repo all` or another name is given |
 | `python tools/rag_ablation.py` | same |
 | `python tools/sourcegraph_eval.py --questions 1,8,31` | network (sourcegraph.com); no LLM |
 | `python tools/compare_models.py --questions 3,8 --pause 10` | app on :8080 + Groq tokens |

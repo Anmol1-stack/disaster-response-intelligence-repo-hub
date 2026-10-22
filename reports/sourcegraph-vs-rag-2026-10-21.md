@@ -1,5 +1,10 @@
 # Sourcegraph vs RAG retrieval — 2026-10-21 21:24
 
+> **Note (2026-10-22):** "partial results (server-side skips: shard-match-limit)" below is the
+> client's own `count:10` limit being reached, not missing results: Sourcegraph reports that limit as
+> `shard-match-limit`. The client and this report's generator now report it separately as
+> "limit reached" (`rag/sourcegraph.py`, `rag/tools/sourcegraph_eval.py`); the measurements are unchanged.
+
 33 benchmark questions, top 10, Ushahidi `78f81b4b`.
 Sourcegraph instance: `https://sourcegraph.com` (search API, queries pinned to the commit; scope `file:^(app|bootstrap|config|docs|routes|src)/`). RAG ranks from: `2026-10-07-nollm-quietcpu.json`.
 
