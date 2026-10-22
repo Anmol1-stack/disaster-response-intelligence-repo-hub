@@ -29,13 +29,29 @@ class UnknownModelError(LLMRequestError, ValueError):
     """
     A request named a model id that is not in config.LLM_MODELS. Both an
     LLMRequestError (so generator turns it into a GenerationError with the
-    same text) and a ValueError (so an API layer can answer 422).
+    same text) and a ValueError (so an API layer can answer 422). Base
+    class of every "the client picked a model it cannot use" error.
+    """
+
+
+class ModelNotAllowedError(UnknownModelError):
+    """
+    A configured model id that this particular call cannot use: the local
+    CPU model for Suggest refactor (a diff outlasts OLLAMA_TIMEOUT). A
+    subclass of UnknownModelError, so the API answers 422 for both - the
+    client chose the model, nothing failed on the server (it used to be a
+    GenerationError, i.e. a misleading 502).
     """
 
 
 # ============================================================
 # Error classification
 # ============================================================
+# LLMClient._try_keys asks is_rate_limit BEFORE is_bad_key. Groq's 429
+# text quotes token counts ("Limit 6000, Used 401, Requested 403"), and
+# the old bad-key pattern (a bare 401/403 anywhere) read those as an
+# authentication failure and dropped a working key for the rest of the
+# process (review finding, 2026-10-21).
 
 def is_rate_limit(message):
 
@@ -43,8 +59,53 @@ def is_rate_limit(message):
 
 
 def is_bad_key(message):
+    """
+    A real authentication failure: the SDK's status line ("Error code:
+    401" / "Error code: 403") or Groq's wording ("Invalid API Key",
+    "invalid_api_key", authentication). A bare 401 or 403 elsewhere in the
+    text - a token count in a rate-limit message - is not one.
+    """
 
-    return re.search(r"\b401\b|\b403\b|invalid.?api.?key|authentication", message, re.IGNORECASE) is not None
+    return re.search(
+        r"(?:error|status) code:?\s*40[13]\b|invalid.?api.?key|authentication", message, re.IGNORECASE,
+    ) is not None
+
+
+def describe_key_failures(errors, rejected, keys):
+    """
+    Why the Groq keys did not answer, for the note on an answer the local
+    model wrote instead: "No Groq key is configured", or "No Groq key
+    could answer (rate-limited or rejected)" naming only what actually
+    happened. `errors` are the last pass's "key N: message" strings,
+    `rejected` the number of keys skipped as dead, `keys` the key count.
+    The old note said "rate-limited" even when every key was rejected.
+    """
+
+    if not keys:
+
+        return "No Groq key is configured"
+
+    kinds = []
+
+    if any(is_rate_limit(e) for e in errors):
+
+        kinds.append("rate-limited")
+
+    if rejected:
+
+        kinds.append("rejected")
+
+    if any(not is_rate_limit(e) and not is_bad_key(e) for e in errors):
+
+        kinds.append("failing")
+
+    if not kinds:
+
+        return "No Groq key could answer"
+
+    joined = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " or " + kinds[-1]
+
+    return f"No Groq key could answer ({joined})"
 
 
 def is_model_not_found(message):
@@ -201,6 +262,9 @@ class LLMClient:
         # Groq model id for every key of this client (None = config.GROQ_MODEL)
         self.model = None if is_local_model(model) else (model or config.GROQ_MODEL)
 
+        # The request picked the local model by name: it is the provider, not a fallback
+        self.local_only = is_local_model(model)
+
         self.clients = [None] * len(self.api_keys)   # built lazily
 
         with _dead_keys_lock:
@@ -211,6 +275,9 @@ class LLMClient:
 
         # Model id that wrote the last reply: the Groq id, or "ollama:<name>"
         self.last_model = None
+
+        # Why the last reply came from the local fallback (describe_key_failures), else None
+        self.fallback_reason = None
 
     def _client(self, index):
 
@@ -264,18 +331,7 @@ class LLMClient:
                         f"[{message[:160]}]"
                     ) from error
 
-                if is_bad_key(message):
-
-                    self.dead.add(index)
-
-                    with _dead_keys_lock:
-
-                        _DEAD_KEYS.add(self.api_keys[index])
-
-                    print(f"Groq key {index + 1} rejected ({message[:80]}); skipping it from now on.")
-
-                    continue
-
+                # Rate limit first: a 429 quotes token counts that may read "401"/"403"
                 if is_rate_limit(message):
 
                     hint = retry_after_seconds(message)
@@ -288,6 +344,18 @@ class LLMClient:
 
                     continue
 
+                if is_bad_key(message):
+
+                    self.dead.add(index)
+
+                    with _dead_keys_lock:
+
+                        _DEAD_KEYS.add(self.api_keys[index])
+
+                    print(f"Groq key {index + 1} rejected ({message[:80]}); skipping it from now on.")
+
+                    continue
+
                 print(f"Groq key {index + 1} failed ({message[:80]}); trying the next key.")
 
         return None, shortest_wait, errors
@@ -296,8 +364,12 @@ class LLMClient:
         """
         Text reply for `prompt`. When every key is exhausted and `fallback`
         is allowed, the local model gets `local_prompt` (a smaller prompt
-        suited to a slow CPU model) or, if none is given, `prompt`.
+        suited to a slow CPU model) or, if none is given, `prompt`; then
+        `fallback_reason` says why Groq did not answer (None when Groq
+        answered or the local model was picked by name).
         """
+
+        self.fallback_reason = None
 
         if not self.api_keys and not (fallback and self.ollama_model):
 
@@ -335,7 +407,11 @@ class LLMClient:
 
         if fallback and self.ollama_model:
 
-            print(f"All Groq keys exhausted; answering with local {self.ollama_model} (slow).")
+            if not self.local_only:
+
+                self.fallback_reason = describe_key_failures(errors, len(self.dead), len(self.api_keys))
+
+                print(f"{self.fallback_reason}; answering with local {self.ollama_model} (slow).")
 
             text = ollama_complete(local_prompt or prompt, local_max_tokens or self.max_tokens, self.ollama_model)
 
@@ -373,6 +449,17 @@ def last_model():
     """Model id that wrote this thread's most recent completion (Groq id or "ollama:<name>")."""
 
     return getattr(_LAST_PROVIDER, "model", None)
+
+
+def last_fallback_reason():
+    """
+    Why this thread's most recent completion came from the local model
+    instead of Groq ("No Groq key could answer (rate-limited)", ...), or
+    None when Groq answered or the local model was picked by name. Lets
+    the API word its note from the key chain's actual errors.
+    """
+
+    return getattr(_LAST_PROVIDER, "fallback_reason", None)
 
 
 def get_llm(max_tokens=None, model=None):
@@ -428,6 +515,8 @@ def invoke_with_retry(llm, prompt, attempts=4, max_wait=65, fallback=True, local
 
         _LAST_PROVIDER.model = getattr(llm, "last_model", None)
 
+        _LAST_PROVIDER.fallback_reason = getattr(llm, "fallback_reason", None)
+
         return text
 
     last_error = ""
@@ -441,6 +530,8 @@ def invoke_with_retry(llm, prompt, attempts=4, max_wait=65, fallback=True, local
             _LAST_PROVIDER.name = "groq#1"
 
             _LAST_PROVIDER.model = getattr(llm, "model_name", None) or config.GROQ_MODEL
+
+            _LAST_PROVIDER.fallback_reason = None
 
             return text
 
@@ -540,10 +631,16 @@ Code:
     return "".join(blocks)
 
 
-def build_rerank_prompt(question, results):
-    """Render prompts "rerank" (default version); the text is unchanged since 2026-10-07."""
+def build_rerank_prompt(question, results, version=None):
+    """
+    Render prompts "rerank" at `version` (default v1, text unchanged since
+    2026-10-07). v2 names the candidates' repository and language
+    (prompts.repository_fields); v1 ignores those fields.
+    """
 
-    text, _ = prompts.render("rerank", question=question, results=format_rerank_results(results))
+    text, _ = prompts.render(
+        "rerank", version, question=question, results=format_rerank_results(results), **prompts.repository_fields(results),
+    )
 
     return text
 

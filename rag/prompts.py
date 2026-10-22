@@ -11,9 +11,13 @@ Templates use str.format placeholders: `{question}`, `{context}`, ...
 A literal brace inside a template is doubled (`{{` / `}}`), which is how
 the JSON schemas in the "answer" and "refactor" templates are written.
 Field VALUES are inserted verbatim (str.format does not re-parse them),
-so braces inside code or questions are safe.
+so braces inside code or questions are safe. Fields a version does not
+use are ignored, so one call can render every version of a prompt.
 """
 
+from pathlib import PurePosixPath
+
+import config
 from sourcegraph import QUERY_COOKBOOK
 
 
@@ -66,8 +70,39 @@ REPOSITORY CONTEXT:
     "\n\nCRITICAL:",
 )
 
+# v3 (the default since 2026-10-21) = v2 with the code base named from the
+# shown chunks instead of "the Ushahidi PHP repository": the same prompt
+# now answers for repo=self (this project's Python code) and repo=all.
+# {repository} / {language} come from repository_fields(). One template
+# serves questions with and without history ({history} is "" or the
+# block), so rule 6 is worded for both cases. Unit-tested only so far:
+# no live measurement yet (Groq keys are kept for the combined LLM pass).
+_ANSWER_HEAD_V3 = """
+You are a codebase assistant for {repository} ({language}).
+
+Answer the user's question using ONLY the provided repository context.
+
+USER QUESTION:
+{question}
+"""
+
+ANSWER_V3 = _ANSWER_HEAD_V3 + """{history}
+REPOSITORY CONTEXT:
+{context}""" + _ANSWER_TAIL.replace(
+    "\n\nCRITICAL:",
+    "\n6. If a PREVIOUS CONVERSATION is shown, it only tells you what words like \"it\" or \"that method\" refer to. "
+    "Evidence must still come from the REPOSITORY CONTEXT above; never cite the conversation as a SOURCE."
+    "\n\nCRITICAL:",
+)
+
 
 # ---- rerank ----------------------------------------------------------------
+# v1 stays the default although it says "a PHP repository" for every
+# repository: the benchmark numbers (MRR@10 0.853 with qwen/qwen3.8-27b
+# over the top 25, reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json)
+# were measured with exactly this text, and the benchmark is Ushahidi-only.
+# v2 names the repository; it becomes the default only after it is
+# measured against those numbers.
 
 RERANK_V1 = """
 You are a code-retrieval reranker for a PHP repository.
@@ -92,11 +127,30 @@ Return ONLY the result numbers in order, separated by commas, on a single line.
 Example: 4, 1, 7
 """
 
+# Only the role line differs from v1 (a test checks it)
+RERANK_V2 = RERANK_V1.replace(
+    "You are a code-retrieval reranker for a PHP repository.",
+    "You are a code-retrieval reranker for {repository} ({language}).",
+)
+
 
 # ---- local_answer (slow CPU fallback model) --------------------------------
+# v2 (the default since 2026-10-21) only names the code base like answer
+# v3; v1 is the 2026-10-07 text the local model was measured with.
 
 LOCAL_ANSWER_V1 = (
     "You are a codebase assistant for the Ushahidi PHP repository.\n"
+    "Answer the question in 3 to 5 short sentences of plain text, using ONLY the code below.\n"
+    "Name the file and the class or method that answer it. No JSON, no code blocks, no lists.\n"
+    "\n"
+    "QUESTION: {question}\n"
+    "\n"
+    "{code_blocks}"
+    "ANSWER:"
+)
+
+LOCAL_ANSWER_V2 = (
+    "You are a codebase assistant for {repository} ({language}).\n"
     "Answer the question in 3 to 5 short sentences of plain text, using ONLY the code below.\n"
     "Name the file and the class or method that answer it. No JSON, no code blocks, no lists.\n"
     "\n"
@@ -171,7 +225,8 @@ QUERY_FORMULATION_V1 = (
 # ============================================================
 # "technique" names the prompt-engineering devices the version relies on,
 # so the course write-up can point at them; "since" is the date the
-# version first produced measured results.
+# version entered the registry (and, for the versions measured live, first
+# produced measured results; the comment above each template says which).
 
 PROMPTS = {
     "answer": {
@@ -190,15 +245,35 @@ PROMPTS = {
                          "so the citation rule and the grounding contract are unchanged and answers stay comparable with v1",
             "since": "2026-10-21",
         },
+        "v3": {
+            "template": ANSWER_V3,
+            "purpose": "Default answer prompt: v2 with the code base and its language named from the shown chunks "
+                       "({repository}, {language}), so one prompt serves repo=ushahidi (PHP), repo=self (Python) and "
+                       "repo=all; the PREVIOUS CONVERSATION block is optional.",
+            "technique": "everything in v2; role line filled from the chunks' repository metadata "
+                         "(prompts.repository_fields) instead of a hard-coded 'Ushahidi PHP repository'; rule 6 worded "
+                         "for questions with and without history, so one template serves both",
+            "since": "2026-10-21",
+        },
     },
     "rerank": {
         "v1": {
             "template": RERANK_V1,
-            "purpose": "Reorder the hybrid top-25 candidates by relevance to the question (listwise reranking).",
+            "purpose": "Reorder the hybrid top-25 candidates by relevance to the question (listwise reranking). "
+                       "Says 'a PHP repository' even for repo=self (Python) and repo=all; kept as the default because "
+                       "MRR@10 0.853 (qwen/qwen3.8-27b, top 25, 2026-10-21, "
+                       "reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json) was measured with exactly this text.",
             "technique": "role prompt; listwise ranking over numbered, truncated previews (320 chars each, measured 2026-10-07); "
                          "six ranking heuristics for code questions (definition over caller, contract over implementation); "
                          "single-line output format with a one-shot example; parser reads the last line only",
             "since": "2026-10-07",
+        },
+        "v2": {
+            "template": RERANK_V2,
+            "purpose": "rerank v1 with the candidates' repository and language named instead of 'a PHP repository'. "
+                       "Registered, not the default: not yet measured against v1's MRR@10 0.853.",
+            "technique": "everything in v1; role line filled from the candidates' repository metadata (prompts.repository_fields)",
+            "since": "2026-10-21",
         },
     },
     "local_answer": {
@@ -208,6 +283,13 @@ PROMPTS = {
             "technique": "role prompt; plain-text output instead of JSON (small models break schemas); hard length limit "
                          "(3-5 sentences); minimal context to cut CPU prompt-reading time",
             "since": "2026-10-07",
+        },
+        "v2": {
+            "template": LOCAL_ANSWER_V2,
+            "purpose": "Default local prompt: v1 with the code base and its language named from the shown chunks, so the "
+                       "local model is not told 'Ushahidi PHP' when it answers for repo=self or repo=all.",
+            "technique": "everything in v1; role line filled from the chunks' repository metadata (prompts.repository_fields)",
+            "since": "2026-10-21",
         },
     },
     "explain": {
@@ -242,9 +324,9 @@ PROMPTS = {
 }
 
 DEFAULTS = {
-    "answer": "v1",
+    "answer": "v3",
     "rerank": "v1",
-    "local_answer": "v1",
+    "local_answer": "v2",
     "explain": "v1",
     "refactor": "v1",
     "query_formulation": "v1",
@@ -252,7 +334,93 @@ DEFAULTS = {
 
 
 # ============================================================
-# 3. API
+# 3. Repository fields ({repository}, {language})
+# ============================================================
+# answer v3, local_answer v2 and rerank v2 name the code base the shown
+# chunks come from. The names are written for the model; the languages
+# come from config.REPOS ("markdown" is left out: every repository has
+# its docs indexed next to the code).
+
+REPOSITORY_NAMES = {
+    "ushahidi": "the Ushahidi crisis-mapping platform",
+    "self": "this project's own code",
+}
+
+LANGUAGE_NAMES = {
+    "php": "PHP", "python": "Python", "javascript": "JavaScript", "typescript": "TypeScript", "markdown": "Markdown",
+}
+
+# For chunks of a repository config.REPOS does not describe
+EXTENSION_LANGUAGES = {".php": "php", ".py": "python", ".js": "javascript", ".ts": "typescript", ".md": "markdown"}
+
+
+def _join(names):
+    """"A", "A and B", "A, B and C"."""
+
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def repository_fields(results):
+    """
+    {"repository": ..., "language": ...} for the shown chunks: the
+    repositories they come from (their "repo" metadata, in order of first
+    appearance; a legacy row without one belongs to config.DEFAULT_REPO)
+    and those repositories' languages. No chunks -> config.DEFAULT_REPO.
+    E.g. {"repository": "the Ushahidi crisis-mapping platform", "language": "PHP"}.
+    """
+
+    default = getattr(config, "DEFAULT_REPO", "ushahidi")
+
+    results = list(results or [])
+
+    repos = []
+
+    for r in results:
+
+        repo = r.get("repo") or default
+
+        if repo not in repos:
+
+            repos.append(repo)
+
+    repos = repos or [default]
+
+    configured = getattr(config, "REPOS", None) or {}
+
+    found = []
+
+    for repo in repos:
+
+        languages = list((configured.get(repo) or {}).get("languages") or [])
+
+        if not languages:
+
+            # Not described in config.REPOS: infer from the chunks' file names
+            languages = [
+                EXTENSION_LANGUAGES.get(PurePosixPath(str(r.get("source") or "")).suffix.lower())
+                for r in results if (r.get("repo") or default) == repo
+            ]
+
+        for language in languages:
+
+            if language and language not in found:
+
+                found.append(language)
+
+    code = [LANGUAGE_NAMES.get(name, name) for name in found if name != "markdown"]
+
+    if not code:
+
+        code = ["Markdown"] if "markdown" in found else ["source code"]
+
+    return {
+        "repository": _join([REPOSITORY_NAMES.get(repo, f"the {repo} repository") for repo in repos]),
+        "language": _join(code),
+    }
+
+
+# ============================================================
+# 4. API
 # ============================================================
 
 def get(name, version=None):

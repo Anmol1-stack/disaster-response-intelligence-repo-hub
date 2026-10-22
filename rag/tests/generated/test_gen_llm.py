@@ -2,6 +2,14 @@
 # on 2026-10-07 with qwen/qwen3.8-27b. Regression safety net:
 # every test here passed against the code at generation time.
 # Review before trusting; regenerate after intentional behaviour changes.
+#
+# hand-corrected 2026-10-21 (test review, mutation testing): the
+# "removes_unterminated" test had no <think> tag in its input, so it only
+# checked that plain text is returned unchanged; and the "x" * 601 check
+# was left over from the 600-char previews - it now pins the measured
+# 320-char default (config.RERANK_PREVIEW_CHARS, 2026-10-07; no .env,
+# CI or compose file overrides it). No os/environ here: generated tests
+# stay inside tools/generate_tests.py's sandbox rules.
 
 import llm as m
 
@@ -9,6 +17,12 @@ import llm as m
 
 
 def test_strip_reasoning_removes_unterminated():
+    # A reply cut off inside its <think> block has no answer yet
+    assert m.strip_reasoning("<think>result 7 looks best, then 2") == ""
+    assert m.strip_reasoning("2, 1\n<think>wait, maybe 4") == "2, 1"
+
+
+def test_strip_reasoning_keeps_plain_text():
     assert m.strip_reasoning("think\nmore") == "think\nmore"
 
 
@@ -28,13 +42,17 @@ def test_parse_rerank_order_empty():
     assert m.parse_rerank_order("") == []
 
 
+def test_rerank_preview_default_is_the_measured_320_chars():
+    assert m.RERANK_PREVIEW_CHARS == 320
+
+
 def test_build_rerank_prompt_truncates():
     r = {"content": "x" * 700, "source": "s", "namespace": "n",
          "class": "c", "method": "m", "type": "t"}
     p = m.build_rerank_prompt("q", [r])
     # preview length is configurable (RERANK_PREVIEW_CHARS); updated 2026-10-07 when the default changed from 600 to 320
     assert "x" * m.RERANK_PREVIEW_CHARS in p
-    assert "x" * 601 not in p
+    assert "x" * (m.RERANK_PREVIEW_CHARS + 1) not in p
     assert "\n..." in p
 
 
