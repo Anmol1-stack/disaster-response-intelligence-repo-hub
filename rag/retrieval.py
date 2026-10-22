@@ -27,8 +27,16 @@ STOPWORDS = {
 }
 
 # Weights of the hybrid score. Semantic similarity (0..1) is the
-# base; lexical evidence adds a bonus on top of it. Tuned on the
-# evaluation set in evaluate.py - re-run it after changing these.
+# base; lexical evidence adds a bonus on top of it. Measured on the
+# 33-question benchmark (evaluate.py): with these weights hybrid MRR@10
+# is 0.614 vs 0.587 semantic-only (2026-10-07, reports/eval/2026-10-07-
+# 1712-semantic-hybrid.json; the same on 2026-10-21 with repo=ushahidi,
+# 2026-10-21-2140-semantic-hybrid.json). Five variants were tried on
+# 2026-10-07 (deduplicated file/class bonus, down-weighted one-word
+# identifiers, exact_identifier 0.08 / 0.15): none improved without
+# pushing another question down (best +0.007 MRR, but "V5 API routes"
+# fell from rank 3 to 10), so the weights stayed; table in
+# reports/session-2026-10-07/README.md. Re-run evaluate.py after a change.
 WEIGHTS = {
     "exact_identifier": 0.10,
     "identifier": 0.03,
@@ -48,6 +56,19 @@ RERANK_TOP_K = config.RERANK_TOP_K
 # Source-file extensions the question analysis understands. The scorer
 # strips them from filenames and detect_filename() recognises them.
 CODE_EXTENSIONS = ("php", "py", "md", "js")
+
+# Chunk types that are an implementation (a body that does the work) and
+# earn WEIGHTS["implementation"] unless declared abstract. Declarations of
+# a whole file or of the code between definitions ("file", "module",
+# "class" bodies: imports, settings, attributes) and docs get no bonus:
+# the bonus exists to rank a concrete method above its interface
+# declaration (2026-10-07), not to rank code above configuration.
+IMPLEMENTATION_TYPES = ("method", "function")
+
+# --repo / "repo" value that means "every repository" (no filter); the
+# API (rag_api.effective_repo), evaluate.py, search.py and
+# tools/sourcegraph_eval.py share this rule so they measure one pipeline.
+ALL_REPOS = "all"
 
 
 # ============================================================
@@ -98,6 +119,22 @@ def detect_filename(question):
     match = re.search(pattern, question, re.IGNORECASE)
 
     return match.group(0) if match else None
+
+
+def resolve_repo(name):
+    """
+    Repository filter for a search: None or "" -> config.DEFAULT_REPO
+    (what the API searches when a request names none), "all" -> None
+    (every repository), anything else unchanged.
+    """
+
+    if name is None or not str(name).strip():
+
+        return config.DEFAULT_REPO
+
+    name = str(name).strip()
+
+    return None if name.lower() == ALL_REPOS else name
 
 
 def strip_extension(filename):
@@ -175,7 +212,7 @@ def score_candidate(question_words, document, metadata, distance):
 
     implementation_score = (
         1
-        if metadata.get("type") in ("method", "function")
+        if metadata.get("type") in IMPLEMENTATION_TYPES
         and metadata.get("abstract") is False
         else 0
     )
@@ -208,7 +245,9 @@ def build_result(document, metadata, distance, semantic_rank, question_words):
 
     result = {
         "semantic_rank": semantic_rank,
-        "repo": metadata.get("repo", "") or config.DEFAULT_REPO,
+        # Rows without the key predate it (2026-10-21) and are Ushahidi
+        # chunks; Retriever.connect() tags them, this covers the moment before
+        "repo": metadata.get("repo", "") or config.LEGACY_REPO,
         "source": metadata.get("source", ""),
         "filename": metadata.get("filename", ""),
         "namespace": metadata.get("namespace", ""),
@@ -321,6 +360,12 @@ def result_from_row(chunk_id, document, metadata):
 # question and goes through the same hybrid scoring, so nothing is
 # ever ranked by keywords alone.
 
+# Measured 2026-10-07 on the 33-question benchmark with these values:
+# 15 BM25 candidates per question moved hybrid MRR@10 from 0.614 to 0.605
+# (q24 9 -> missing, q27 3 -> 4, q29 3 -> 4; reports/eval/recall-after-
+# lexical-run.log, reports/status-2026-10-07.md), so the live path keeps
+# the index off (config.LEXICAL_CANDIDATES = 0). k1 = 1.2 and b = 0.75
+# are the standard Okapi BM25 defaults, not tuned here.
 LEXICAL_CANDIDATES = 15   # default k for LexicalIndex.search; the live path uses config.LEXICAL_CANDIDATES
 
 BM25_K1 = 1.2
@@ -445,16 +490,19 @@ class DatabaseNotReadyError(RuntimeError):
 def repo_stats(metadatas):
     """
     Per-repository counts from one metadata pass. Legacy rows without
-    a "repo" key count towards config.DEFAULT_REPO (they are Ushahidi
-    chunks built before the key existed). url / languages / path come
-    from config.REPOS; the commit is what the chunks actually carry.
+    a "repo" key count towards config.LEGACY_REPO (they are Ushahidi
+    chunks built before the key existed - not DEFAULT_REPO, which an
+    environment variable can point elsewhere). url / languages come from
+    config.REPOS; the commit is what the chunks actually carry. The
+    checkout path is left out on purpose: /api/stats is public and a
+    server filesystem path is nothing a visitor needs (2026-10-22).
     """
 
     repos = {}
 
     for item in metadatas:
 
-        name = (item or {}).get("repo") or config.DEFAULT_REPO
+        name = (item or {}).get("repo") or config.LEGACY_REPO
 
         entry = repos.setdefault(name, {"chunks": 0, "commit": ""})
 
@@ -471,8 +519,6 @@ def repo_stats(metadatas):
         entry["url"] = configured.get("url", "")
 
         entry["languages"] = list(configured.get("languages", []))
-
-        entry["path"] = str(configured.get("path", ""))
 
         if not entry["commit"]:
 
@@ -537,6 +583,11 @@ class Retriever:
         return self
 
     def connect(self):
+        """
+        Open the collection (again after a rebuild): DatabaseNotReadyError
+        when it is missing or empty, legacy rows tagged, cached stats and
+        a FAISS index of the previous handle dropped / rebuilt.
+        """
 
         try:
 
@@ -554,6 +605,8 @@ class Retriever:
             raise DatabaseNotReadyError(
                 "Vector database is empty. Build it with: python ingestion.py"
             )
+
+        self.tag_legacy_rows()
 
         # A FAISS index built from the old collection is stale after a reconnect
         self._faiss = None
@@ -579,6 +632,44 @@ class Retriever:
             except Exception as error:
 
                 print(f"Lexical index unavailable ({error}); using vector search only.")
+
+    def tag_legacy_rows(self):
+        """
+        Give chunks without a "repo" key (a collection built before
+        2026-10-21) the key they would have today, config.LEGACY_REPO
+        (done here since 2026-10-22). Chroma's where-filter never matches
+        a missing key, so on such a database every default search
+        (repo=config.DEFAULT_REPO) found nothing. Metadata only
+        (tools/tag_repo.py: collection.update in batches, seconds for ~6K
+        rows) and a no-op on a tagged collection, so it runs on every
+        (re)connect. A failure (read-only volume, ...) is logged instead
+        of raised: the retriever still answers unfiltered searches and
+        build_result reports such rows as LEGACY_REPO. Returns the
+        number of rows tagged.
+        """
+
+        from tools.tag_repo import tag_legacy_rows
+
+        started = time.perf_counter()
+
+        try:
+
+            result = tag_legacy_rows(self.collection, progress=lambda *_: None)
+
+        except Exception as error:
+
+            print(f"Could not tag legacy chunks with repo={config.LEGACY_REPO!r} ({error}); repository filters will miss them.")
+
+            return 0
+
+        if result["updated"]:
+
+            print(
+                f"Tagged {result['updated']} legacy chunk(s) without a 'repo' key as repo={config.LEGACY_REPO!r} "
+                f"(metadata only, {round((time.perf_counter() - started) * 1000)} ms)."
+            )
+
+        return result["updated"]
 
     def query(self, **kwargs):
         """
@@ -818,7 +909,7 @@ class Retriever:
         return results
 
     def search(self, question, use_llm=True, repo=None, model=None, candidates=None, rerank_top_k=None,
-               use_query_instruction=None, include_docs=True):
+               use_query_instruction=None, include_docs=True, context=None):
         """
         Full pipeline. Returns all three orderings so the evaluation
         can compare them:
@@ -832,6 +923,14 @@ class Retriever:
         rerank_top_k - how many hybrid results the LLM sees (default config.RERANK_TOP_K)
         use_query_instruction - BGE query prefix on/off (default on)
         include_docs - False leaves markdown chunks out
+        context      - conversation context of a follow-up question (e.g. the
+                       previous turn): ONLY the question embedding uses
+                       question + " " + context, so "and where is it called?"
+                       lands near the earlier topic. Identifier/word
+                       extraction, filename detection, the keyword index and
+                       the LLM reranker keep the question as asked, so words
+                       of an earlier turn never earn identifier bonuses or
+                       pin the search to a file named in that turn.
         """
 
         started = time.perf_counter()
@@ -844,14 +943,18 @@ class Retriever:
 
             rerank_top_k = config.RERANK_TOP_K
 
+        context = str(context or "").strip()
+
+        embed_text = f"{question} {context}" if context else question
+
         # The kwarg is only passed when set, so tests' one-argument fakes keep working
         if use_query_instruction is None:
 
-            embedding = self.embed_question(question)
+            embedding = self.embed_question(embed_text)
 
         else:
 
-            embedding = self.embed_question(question, use_query_instruction=use_query_instruction)
+            embedding = self.embed_question(embed_text, use_query_instruction=use_query_instruction)
 
         embed_ms = round((time.perf_counter() - started) * 1000)
 

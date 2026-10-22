@@ -106,7 +106,8 @@ def test_ingest_repo_adds_one_repo_and_is_idempotent(py_repo_config):
     assert sorted(collection.rows)[0] == "self:0"
     metadatas = collection.get(include=["metadatas"])["metadatas"]
     assert {m["repo"] for m in metadatas} == {"self"} and {m["commit"] for m in metadatas} == {"deadbee"}
-    assert {m["type"] for m in metadatas} == {"method", "function", "file", "doc"}
+    # module = code between definitions, class = class bodies outside methods (2026-10-22)
+    assert {m["type"] for m in metadatas} == {"method", "function", "file", "doc", "module", "class"}
     assert "README.md" in {m["source"] for m in metadatas}
     assert not any("generated" in m["source"] for m in metadatas)
     # Embeddings come from the embedding text (with the File:/Namespace: header), documents are the raw content
@@ -249,7 +250,135 @@ def test_tag_legacy_rows_batches_of_500_by_default():
     result = tag_repo.tag_legacy_rows(collection, progress=lambda *_: None)
 
     assert result["updated"] == 1200 and [len(batch) for batch in collection.updates] == [500, 500, 200]
-    assert {m["repo"] for m in collection.get(include=["metadatas"])["metadatas"]} == {config.DEFAULT_REPO}
+    assert {m["repo"] for m in collection.get(include=["metadatas"])["metadatas"]} == {config.LEGACY_REPO}
+
+
+def test_tag_legacy_rows_stamps_the_legacy_repo_not_the_api_default(monkeypatch):
+    """With DEFAULT_REPO=self a backfill must still call the old Ushahidi rows "ushahidi"."""
+    monkeypatch.setattr(config, "DEFAULT_REPO", "self")
+    collection = FakeCollection(make_rows())
+
+    tag_repo.tag_legacy_rows(collection, progress=lambda *_: None)
+
+    assert config.LEGACY_REPO == "ushahidi"
+    assert collection.get(ids=["0"])["metadatas"][0]["repo"] == "ushahidi"
+    assert collection.get(ids=["0"])["metadatas"][0]["commit"] == config.USHAHIDI_COMMIT
+
+
+def test_tag_legacy_rows_on_a_tagged_collection_reads_once_and_writes_nothing():
+    rows = [r for r in make_rows() if r["metadata"].get("repo")]
+    collection = FakeCollection(rows)
+    reads = []
+    original_get = collection.get
+
+    def counting_get(**kwargs):
+        reads.append(kwargs)
+        return original_get(**kwargs)
+
+    collection.get = counting_get
+
+    result = tag_repo.tag_legacy_rows(collection, progress=lambda *_: None)
+
+    assert result == {"total": 5, "untagged_before": 0, "updated": 0, "untagged_after": 0}
+    assert len(reads) == 1 and collection.updates == []
+
+
+# ---- legacy collections without "repo" keys (2026-10-22) ---------------------------
+
+def legacy_rows():
+    """A collection as built before 2026-10-21: plain numeric ids, no "repo" / "commit" keys."""
+    rows = []
+    for index, source in enumerate(["src/Ushahidi/Contracts/EntityExists.php", "routes/api.php", "src/Ushahidi/DataSource/data-flows.md"]):
+        rows.append({"id": str(index), "document": f"legacy {source}", "embedding": [1.0, 0.0, 0.0],
+                     "metadata": {"source": source, "filename": source.rsplit("/", 1)[-1], "type": "method",
+                                  "abstract": False, "start_line": 1, "end_line": 2}})
+    return rows
+
+
+def test_where_filter_never_matches_a_missing_repo_key():
+    """The Chroma rule behind the bug: the FakeCollection evaluates where-clauses like Chroma."""
+    collection = FakeCollection(legacy_rows())
+
+    assert collection.get(where={"repo": "ushahidi"}, include=[])["ids"] == []
+    assert collection.count() == 3
+
+
+def test_reingesting_ushahidi_replaces_untagged_legacy_rows_instead_of_duplicating(py_repo_config):
+    client = FakeClient(FakeCollection(legacy_rows()))
+    messages = []
+
+    summary = ingestion.ingest_repo("ushahidi", client=client, model=FakeModel(), progress=messages.append)
+
+    rows = client.collection.rows
+    assert summary["legacy_tagged"] == 3 and summary["replaced"] == 3
+    assert not {"0", "1", "2"} & set(rows)                                   # old rows gone
+    assert all(chunk_id.startswith("ushahidi:") for chunk_id in rows)
+    assert len(rows) == summary["chunks"] == summary["total"]                 # no duplicates
+    assert any("Tagged 3 legacy chunk(s)" in message for message in messages)
+
+    again = ingestion.ingest_repo("ushahidi", client=client, model=FakeModel(), progress=lambda *_: None)
+    assert again["legacy_tagged"] == 0 and again["replaced"] == summary["chunks"] and client.collection.count() == summary["chunks"]
+
+
+def test_ingesting_another_repo_tags_and_keeps_the_legacy_rows(py_repo_config):
+    client = FakeClient(FakeCollection(legacy_rows()))
+
+    summary = ingestion.ingest_repo("self", client=client, model=FakeModel(), progress=lambda *_: None)
+
+    assert summary["legacy_tagged"] == 3 and summary["replaced"] == 0
+    tagged = client.collection.get(where={"repo": config.LEGACY_REPO}, include=["metadatas"])
+    assert tagged["ids"] == ["0", "1", "2"]
+    assert {m["commit"] for m in tagged["metadatas"]} == {config.USHAHIDI_COMMIT}
+    assert client.collection.count() == 3 + summary["chunks"]
+
+
+def test_delete_repo_rows_lets_a_failing_lookup_stop_the_ingestion(py_repo_config):
+    """A swallowed lookup error skipped the delete and re-added the same <repo>:<n> ids."""
+
+    class BrokenLookup(FakeCollection):
+        def get(self, ids=None, where=None, include=None, limit=None, offset=0):
+            if where is not None:
+                raise RuntimeError("database is locked")
+            return super().get(ids=ids, where=where, include=include, limit=limit, offset=offset)
+
+    collection = BrokenLookup([{**row, "metadata": {**row["metadata"], "repo": "self"}} for row in legacy_rows()])
+    client = FakeClient(collection)
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        ingestion.ingest_repo("self", client=client, model=FakeModel(), progress=lambda *_: None)
+
+    assert sorted(collection.rows) == ["0", "1", "2"] and collection.deleted == []   # nothing added or removed
+    assert ingestion.delete_repo_rows(FakeCollection([]), "self") == 0                # nothing to delete is fine
+
+
+def test_main_all_flag_and_its_conflict_with_repo(py_repo_config, monkeypatch, tmp_path, capsys):
+    client = FakeClient()
+    monkeypatch.setattr(ingestion, "get_client", lambda: client)
+    monkeypatch.setattr(ingestion, "get_model", FakeModel)
+
+    assert [s["repo"] for s in ingestion.main(["--all"])] == ["self", "ushahidi"]
+
+    with pytest.raises(SystemExit) as exit_info:
+        ingestion.main(["--all", "--repo", "self"])
+    assert exit_info.value.code == 2
+
+    config.REPOS["ushahidi"]["path"] = tmp_path / "missing"
+    capsys.readouterr()
+    assert [s["repo"] for s in ingestion.main(["--all"])] == ["self"]
+    assert "Not on disk, skipped: ushahidi" in capsys.readouterr().out
+
+
+def test_main_without_any_repository_on_disk_does_not_depend_on_default_repo(py_repo_config, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(config, "DEFAULT_REPO", "not-configured")
+    for repo in config.REPOS.values():
+        repo["path"] = tmp_path / "missing"
+
+    with pytest.raises(SystemExit) as exit_info:
+        ingestion.main([])
+
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert "No configured repository found on disk" in out and "self:" in out and "ushahidi:" in out
 
 
 # ---- check_db -------------------------------------------------------------------

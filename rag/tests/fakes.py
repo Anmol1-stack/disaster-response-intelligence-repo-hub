@@ -75,6 +75,24 @@ class FakeCollection:
             self.rows.pop(chunk_id, None)
 
 
+class FakeChromaClient:
+    """
+    Stand-in for chromadb.PersistentClient as the Retriever uses it:
+    get_collection(name) raises like Chroma ("... does not exist") for an
+    unknown name. `collections` can be swapped to simulate a rebuild.
+    """
+
+    def __init__(self, collections=None):
+        self.collections = dict(collections or {})
+        self.calls = 0
+
+    def get_collection(self, name):
+        self.calls += 1
+        if name not in self.collections:
+            raise ValueError(f"Collection [{name}] does not exist")
+        return self.collections[name]
+
+
 def make_rows():
     """Six chunks over two repos: PHP code, a doc, Python code."""
     return [

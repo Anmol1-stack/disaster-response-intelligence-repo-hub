@@ -21,7 +21,12 @@ Usage:
     python evaluate.py --no-llm      # skip the LLM even if a key is set
     python evaluate.py --output path/to/results.json
     python evaluate.py --no-llm --store faiss --candidates 50 --no-docs --label "ablation"
+    python evaluate.py --no-llm --repo all     # search every indexed repository
 
+--repo defaults to config.DEFAULT_REPO, the repository the API searches
+when a request names none, so the benchmark measures what users get
+("all" = no filter; until 2026-10-22 the default was every repository,
+which mixed this project's own reports into the Ushahidi candidates).
 Retrieval settings (--store, --candidates, --rerank-top-k,
 --no-query-instruction, --no-docs, --repo) and --label are recorded in
 the JSON ("settings", "label") so ablation runs can be told apart.
@@ -34,6 +39,7 @@ import time
 from pathlib import Path
 
 import config
+from retrieval import ALL_REPOS, resolve_repo
 
 
 K = 10
@@ -89,6 +95,22 @@ def load_questions(path=QUESTIONS_FILE):
     with open(path, encoding="utf-8") as file:
 
         return json.load(file)["questions"]
+
+
+def repo_option(parser, value):
+    """
+    The retriever's repo argument for a --repo value (None/omitted ->
+    config.DEFAULT_REPO, "all" -> None = no filter); an unknown name is a
+    usage error instead of a run that silently finds nothing.
+    """
+
+    repo = resolve_repo(value)
+
+    if repo is not None and repo not in config.REPOS:
+
+        parser.error(f"unknown repository {repo!r} (configured: {', '.join(config.REPOS)}, or '{ALL_REPOS}')")
+
+    return repo
 
 
 def describe_settings(settings):
@@ -179,13 +201,17 @@ def main(argv=None):
 
     parser.add_argument("--no-docs", action="store_true", help="leave markdown chunks out of the candidates")
 
-    parser.add_argument("--repo", default=None, help="only chunks of this repository (default: all)")
+    parser.add_argument("--repo", default=None,
+                        help=f"only chunks of this repository (default: config.DEFAULT_REPO = {config.DEFAULT_REPO}, "
+                             f"like the API; '{ALL_REPOS}' = every repository)")
 
     parser.add_argument("--label", default=None, help="free text stored with the results (e.g. 'phase6 baseline')")
 
     parser.add_argument("--model", default=None, help="LLM model id for the reranker (default: config.GROQ_MODEL)")
 
     args = parser.parse_args(argv)
+
+    repo = repo_option(parser, args.repo)
 
     from retrieval import get_retriever
 
@@ -201,11 +227,11 @@ def main(argv=None):
         "rerank_top_k": args.rerank_top_k,
         "query_instruction": not args.no_query_instruction,
         "docs": not args.no_docs,
-        "repo": args.repo,
+        "repo": repo or ALL_REPOS,
     }
 
     search_options = {
-        "repo": args.repo,
+        "repo": repo,
         "candidates": args.candidates,
         "rerank_top_k": args.rerank_top_k,
         "use_query_instruction": False if args.no_query_instruction else None,

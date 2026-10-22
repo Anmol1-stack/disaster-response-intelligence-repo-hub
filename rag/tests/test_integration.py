@@ -84,6 +84,25 @@ def test_database_contains_both_repositories(retriever):
     assert all(":" in chunk_id for chunk_id in ids)
     assert len(ids) == len(set(ids)) == sum(counts.values())
 
+    # Python code outside functions is indexed too (2026-10-22): module-level
+    # statements and class bodies, next to methods, whole files and docs
+    assert {"module", "class", "method", "function", "file", "doc"} <= {m["type"] for m in metadata if m["repo"] == "self"}
+
+
+def test_chunks_end_on_the_last_line_of_their_file(retriever):
+    """A final newline is no extra line (2026-10-22): 3-line, 7-line and 13-line fixture files."""
+    init = retriever.find_chunk("self", "pkg/__init__.py", 1)
+    assert (init["type"], init["start_line"], init["end_line"]) == ("file", 1, 3)
+
+    routes = retriever.find_chunk("ushahidi", "routes/api.php", 1)
+    assert (routes["type"], routes["end_line"]) == ("file", 7)
+
+    last_section = retriever.find_chunk("ushahidi", "src/Ushahidi/DataSource/data-flows.md", 13)
+    assert (last_section["start_line"], last_section["end_line"]) == (11, 13)
+
+    module = retriever.find_chunk("self", "pkg/dispatcher.py", 1)
+    assert (module["type"], module["start_line"], module["end_line"]) == ("module", 1, 3)
+
 
 def test_stats_report_both_repos(retriever):
     stats = retriever.stats()
@@ -95,6 +114,7 @@ def test_stats_report_both_repos(retriever):
     assert stats["vector_store"] == "chroma"
     assert stats["default_repo"] == config.DEFAULT_REPO
     assert stats["weights"]["exact_identifier"] > 0
+    assert all("path" not in info for info in stats["repos"].values())       # /api/stats is public
 
 
 def test_repo_filter_limits_results_to_one_repository(retriever):
@@ -151,6 +171,58 @@ def test_rebuild_does_not_break_running_server(retriever):
 
     assert results["final"]
     assert retriever.collection.count() == before
+
+
+def build_legacy_collection(path, model, fixtures):
+    """A collection as built before 2026-10-21: ids "0".."n-1", no "repo" / "commit" metadata."""
+    import chromadb
+
+    import chunking
+    import ingestion
+
+    client = chromadb.PersistentClient(path=str(path))
+    collection = client.create_collection(name=config.COLLECTION_NAME, metadata=ingestion.collection_metadata())
+    _, _, chunks = chunking.collect_chunks(fixtures / "sample_repo", {"src", "routes"}, {"src"})
+    embeddings = ingestion.embed_chunks(model, chunks, show_progress_bar=False)
+    collection.add(
+        ids=[str(i) for i in range(len(chunks))],
+        embeddings=[list(map(float, vector)) for vector in embeddings],
+        documents=[chunk["content"] for chunk in chunks],
+        metadatas=[{k: v for k, v in chunking.build_metadata(chunk).items() if k not in ("repo", "commit")} for chunk in chunks],
+    )
+    return client, collection, len(chunks)
+
+
+def test_legacy_collection_is_tagged_on_connect_and_found_by_the_default_search(retriever, tmp_path, request, capsys):
+    import retrieval
+
+    fixtures = request.config.rootpath / "tests" / "fixtures"
+    client, collection, total = build_legacy_collection(tmp_path / "legacy", retriever.model, fixtures)
+
+    # Real Chroma: a where-filter never matches the missing key (the reported bug)
+    assert collection.get(where={"repo": config.LEGACY_REPO}, include=[])["ids"] == []
+
+    legacy = retrieval.Retriever.__new__(retrieval.Retriever)
+    legacy.client, legacy.model, legacy.store, legacy.vector_store, legacy._faiss = client, retriever.model, None, "chroma", None
+    legacy.connect()
+
+    assert f"Tagged {total} legacy chunk(s)" in capsys.readouterr().out
+    assert len(collection.get(where={"repo": config.LEGACY_REPO}, include=[])["ids"]) == total
+    result = legacy.search("Where is the EntityExists contract defined?", use_llm=False, repo=config.LEGACY_REPO)
+    assert result["final"][0]["source"] == "src/Ushahidi/Contracts/EntityExists.php"
+
+
+def test_reingesting_a_legacy_collection_replaces_instead_of_duplicating(retriever, tmp_path, request):
+    import ingestion
+
+    fixtures = request.config.rootpath / "tests" / "fixtures"
+    client, collection, total = build_legacy_collection(tmp_path / "legacy-ingest", retriever.model, fixtures)
+
+    summary = ingestion.ingest_repo("ushahidi", client=client, model=retriever.model, progress=lambda *_: None)
+
+    assert summary["legacy_tagged"] == total and summary["replaced"] == total
+    assert collection.count() == summary["chunks"] == summary["total"]
+    assert all(chunk_id.startswith("ushahidi:") for chunk_id in collection.get(include=[])["ids"])
 
 
 @pytest.mark.parametrize("question, expected_source", QUESTIONS)

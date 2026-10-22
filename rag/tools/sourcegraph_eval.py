@@ -13,12 +13,22 @@ results. The RAG ranks come from a saved evaluate.py run in reports/eval/
 so the comparison costs no LLM tokens; --live-rag recomputes the
 semantic / hybrid ranks instead (needs the vector database).
 
+Which RAG ranks: --repo (default config.DEFAULT_REPO, like the API and
+evaluate.py; "all" = every indexed repository) is the repository the
+live run searches, and the saved run chosen is the newest one that has
+ranks for EVERY evaluated question and searched that repository (a newer
+run of another scope is only the fallback, and the report says so).
+Sourcegraph always searches config.SOURCEGRAPH_REPO (Ushahidi), so the
+report only calls the two corpora the same when the RAG side searched
+that repository too.
+
 Usage (from rag/):
-    python tools/sourcegraph_eval.py                       # rule-based queries, newest saved RAG run
+    python tools/sourcegraph_eval.py                       # rule-based queries, newest complete saved RAG run
     python tools/sourcegraph_eval.py --rag-results ../reports/eval/2026-10-07-full-rerank25.json
     python tools/sourcegraph_eval.py --questions 1,8,31    # subset
     python tools/sourcegraph_eval.py --llm                 # also LLM query formulation (Groq tokens)
     python tools/sourcegraph_eval.py --live-rag            # recompute RAG ranks (vector DB needed)
+    python tools/sourcegraph_eval.py --live-rag --repo all # RAG over every indexed repository
 """
 
 import argparse
@@ -37,7 +47,8 @@ sys.path.insert(0, str(RAG_DIR))
 
 import config  # noqa: E402
 import sourcegraph  # noqa: E402
-from evaluate import HIT_LEVELS, K, first_relevant_rank, load_questions, summarize  # noqa: E402
+from evaluate import HIT_LEVELS, K, first_relevant_rank, load_questions, repo_option, summarize  # noqa: E402
+from retrieval import ALL_REPOS  # noqa: E402
 
 
 REPORTS_DIR = config.PROJECT_DIR / "reports"
@@ -46,17 +57,46 @@ EVAL_DIR = REPORTS_DIR / "eval"
 
 RAG_SYSTEMS = ("semantic", "hybrid", "llm")
 
+# Skip reasons that mean "Sourcegraph stopped at the requested number of
+# matches", not "results are missing" (the rule of sourcegraph.
+# limit_and_skipped): "display" always; "shard-match-limit" /
+# "document-match-limit" when at least the requested count matched - the
+# client's own `count:` limit. Since 2026-10-22 the client reports that as
+# limit_hit=True and leaves it out of "skipped"; results recorded before
+# listed it among the skips (30 of 33 rows of the first 2026-10-21 report
+# were called "partial" for it), so both shapes are classified here.
+DISPLAY_LIMIT_REASONS = frozenset({"display"})
+
+COUNT_LIMIT_REASONS = frozenset({"shard-match-limit", "document-match-limit"})
+
 
 # ============================================================
 # Saved RAG results
 # ============================================================
 
-def latest_rag_results(eval_dir=EVAL_DIR):
-    """Newest evaluate.py JSON that has per-question ranks, or None."""
+def run_repo(data):
+    """
+    The repository a saved evaluate.py run searched: settings.repo, "all"
+    when it used no filter (settings.repo None or "all"), and
+    config.LEGACY_REPO for runs from before the setting was recorded
+    (2026-10-07, when the collection held nothing but Ushahidi).
+    """
 
-    candidates = []
+    settings = data.get("settings")
 
-    for path in sorted(eval_dir.glob("*.json")):
+    if not isinstance(settings, dict):
+
+        return config.LEGACY_REPO
+
+    return settings.get("repo") or ALL_REPOS
+
+
+def saved_runs(eval_dir=EVAL_DIR):
+    """Every evaluate.py JSON with per-question ranks: [{"path", "when", "repo", "questions" (set of texts)}]."""
+
+    runs = []
+
+    for path in sorted(Path(eval_dir).glob("*.json")):
 
         try:
 
@@ -66,17 +106,63 @@ def latest_rag_results(eval_dir=EVAL_DIR):
 
             continue
 
-        rows = data.get("questions") or []
+        if not isinstance(data, dict):
 
-        if rows and "hybrid" in rows[0]:
+            continue
 
-            candidates.append((data.get("when", ""), path))
+        rows = [row for row in data.get("questions") or [] if isinstance(row, dict) and "question" in row and "hybrid" in row]
 
-    if not candidates:
+        if rows:
+
+            runs.append({
+                "path": path,
+                "when": data.get("when") or "",
+                "repo": run_repo(data),
+                "questions": {row["question"] for row in rows},
+            })
+
+    return runs
+
+
+def latest_rag_results(eval_dir=EVAL_DIR, questions=None, repo=None):
+    """
+    Path of the newest saved run to compare against, or None.
+
+    questions - only runs with ranks for every one of these questions
+                (dicts with "question" or plain texts) qualify: the
+                7-question rerank25-subset.json used to be picked as
+                "newest", counted the other 26 questions as misses and
+                crashed the head-to-head (found 2026-10-21)
+    repo      - runs that searched this repository ("all" = no filter)
+                win over newer runs of another scope, which are only the
+                fallback
+    """
+
+    runs = saved_runs(eval_dir)
+
+    if questions is not None:
+
+        wanted = {item["question"] if isinstance(item, dict) else item for item in questions}
+
+        runs = [run for run in runs if wanted <= run["questions"]]
+
+    if not runs:
 
         return None
 
-    return max(candidates)[1]
+    def newest(candidates):
+
+        return max(candidates, key=lambda run: (run["when"], run["path"].name))["path"]
+
+    if repo is not None:
+
+        matching = [run for run in runs if run["repo"] == repo]
+
+        if matching:
+
+            return newest(matching)
+
+    return newest(runs)
 
 
 def rag_ranks_from_file(path):
@@ -97,8 +183,12 @@ def rag_ranks_from_file(path):
     return ranks
 
 
-def live_rag_ranks(questions, k=K):
-    """Recompute semantic + hybrid ranks with the local retriever (no LLM)."""
+def live_rag_ranks(questions, k=K, repo=None):
+    """
+    Recompute semantic + hybrid ranks with the local retriever (no LLM).
+    repo: the retriever's filter (None = every repository); main() passes
+    the --repo choice, config.DEFAULT_REPO unless told otherwise.
+    """
 
     from retrieval import get_retriever
 
@@ -108,7 +198,7 @@ def live_rag_ranks(questions, k=K):
 
     for item in questions:
 
-        retrieval = retriever.search(item["question"], use_llm=False)
+        retrieval = retriever.search(item["question"], use_llm=False, repo=repo)
 
         ranks[item["question"]] = {
             "semantic": first_relevant_rank(retrieval["semantic"], item["relevant"], k),
@@ -122,11 +212,38 @@ def live_rag_ranks(questions, k=K):
 # Sourcegraph run
 # ============================================================
 
+def skip_state(skipped, limit_hit, match_count, k):
+    """
+    (limit_reached, partial_reasons) of one Sourcegraph result, for the
+    current shape (count limit folded into limit_hit) and the older one
+    (count limit listed in skipped). Only partial_reasons mean that
+    results may be missing (shard-timeout, ...).
+    """
+
+    limit = bool(limit_hit)
+
+    partial = set()
+
+    for reason in skipped or []:
+
+        if reason in DISPLAY_LIMIT_REASONS or (reason in COUNT_LIMIT_REASONS and (match_count or 0) >= k):
+
+            limit = True
+
+        else:
+
+            partial.add(reason)
+
+    return limit, sorted(partial)
+
+
 def evaluate_sourcegraph(questions, client=None, k=K, pause=0.5, llm_complete=None, progress=print):
     """
     One row per question: the query that produced results, how many
-    queries were tried, the rank of the first correct file, timing.
-    A failing request is recorded as an error and the run continues.
+    queries were tried, the rank of the first correct file, timing,
+    whether the requested match count was reached (limit_hit) and the
+    reasons of real partial results (partial). A failing request is
+    recorded as an error and the run continues.
     """
 
     rows = []
@@ -143,6 +260,8 @@ def evaluate_sourcegraph(questions, client=None, k=K, pause=0.5, llm_complete=No
             "match_count": 0,
             "duration_ms": None,
             "skipped": [],
+            "limit_hit": False,
+            "partial": [],
             "sourcegraph": None,
             "top_result": None,
             "error": None,
@@ -162,6 +281,8 @@ def evaluate_sourcegraph(questions, client=None, k=K, pause=0.5, llm_complete=No
 
         else:
 
+            limit_hit, partial = skip_state(result.get("skipped"), result.get("limit_hit"), result["match_count"], k)
+
             row.update({
                 "intent": result["formulation"]["intent"],
                 "query": result["query"],
@@ -169,6 +290,8 @@ def evaluate_sourcegraph(questions, client=None, k=K, pause=0.5, llm_complete=No
                 "match_count": result["match_count"],
                 "duration_ms": result["duration_ms"],
                 "skipped": result.get("skipped", []),
+                "limit_hit": limit_hit,
+                "partial": partial,
                 "sourcegraph": first_relevant_rank(
                     [{"source": r["file"]} for r in result["results"]], item["relevant"], k,
                 ),
@@ -199,28 +322,84 @@ def evaluate_sourcegraph(questions, client=None, k=K, pause=0.5, llm_complete=No
 # Report
 # ============================================================
 
+def covered_rows(rows, rag_ranks):
+    """Rows whose question has RAG ranks (all of them for a complete run)."""
+
+    return [row for row in rows if rag_ranks.get(row["question"])]
+
+
 def build_summaries(rows, rag_ranks):
+    """
+    (systems, summaries). When the RAG ranks cover only some questions
+    (an explicit --rag-results subset run), every system - Sourcegraph
+    included - is scored on those questions only, so the table compares
+    like with like instead of counting the uncovered ones as RAG misses.
+    """
+
+    covered = covered_rows(rows, rag_ranks)
+
+    scored = covered or rows
 
     systems = ["sourcegraph"]
 
-    summaries = {"sourcegraph": summarize([row["sourcegraph"] for row in rows])}
+    summaries = {"sourcegraph": summarize([row["sourcegraph"] for row in scored])}
 
     for system in RAG_SYSTEMS:
 
-        ranks = [rag_ranks.get(row["question"], {}).get(system, None) for row in rows]
-
-        if any(row["question"] in rag_ranks and system in rag_ranks[row["question"]] for row in rows):
+        if covered and all(system in rag_ranks[row["question"]] for row in covered):
 
             systems.append(system)
 
-            summaries[system] = summarize(ranks)
+            summaries[system] = summarize([rag_ranks[row["question"]][system] for row in covered])
 
     return systems, summaries
 
 
-def render_markdown(rows, rag_ranks, when, instance, rag_source):
+def sourcegraph_repo_name():
+    """The config.REPOS name of the repository Sourcegraph searches (config.SOURCEGRAPH_REPO), e.g. "ushahidi"."""
+
+    target = config.SOURCEGRAPH_REPO.lower().strip("/")
+
+    for name, repo in config.REPOS.items():
+
+        url = str(repo.get("url", "")).lower().split("://", 1)[-1].strip("/")
+
+        if url and (url == target or url.endswith("/" + target) or target.endswith(url)):
+
+            return name
+
+    return None
+
+
+def corpus_note(rag_repo):
+    """The "same corpus?" sentence for the report, true for the RAG repository actually used."""
+
+    if rag_repo is None:
+
+        return None
+
+    same = sourcegraph_repo_name()
+
+    if rag_repo == same:
+
+        return ("- Both search the same code (Ushahidi at the same commit, the directories the vector database "
+                "indexes) against the same ground truth, so the ranks are directly comparable.")
+
+    if rag_repo == ALL_REPOS:
+
+        return (f"- The RAG ranks come from a search over every indexed repository, while Sourcegraph searches only "
+                f"`{config.SOURCEGRAPH_REPO}`: chunks of the other repositories compete for the RAG top 10, so the "
+                f"corpora differ and the comparison is not like for like.")
+
+    return (f"- The RAG ranks come from repository `{rag_repo}`, not the `{config.SOURCEGRAPH_REPO}` code that "
+            f"Sourcegraph searches and the benchmark asks about, so the two rankings are not comparable.")
+
+
+def render_markdown(rows, rag_ranks, when, instance, rag_source, k=K, rag_repo=None):
 
     systems, summaries = build_summaries(rows, rag_ranks)
+
+    covered = covered_rows(rows, rag_ranks)
 
     errors = [row for row in rows if row["error"]]
 
@@ -231,13 +410,28 @@ def render_markdown(rows, rag_ranks, when, instance, rag_source):
     lines = [
         f"# Sourcegraph vs RAG retrieval — {when}",
         "",
-        f"{len(rows)} benchmark questions, top {K}, Ushahidi `{config.USHAHIDI_COMMIT[:8]}`.",
+        f"{len(rows)} benchmark questions, top {k}, Ushahidi `{config.USHAHIDI_COMMIT[:8]}`.",
         f"Sourcegraph instance: `{instance}` (search API, queries pinned to the commit; "
         f"scope `{sourcegraph.scope_filter()}`). "
         f"RAG ranks from: {rag_source}.",
         "",
-        "Rank = position of the first correct file in the top 10; `-` = not found.",
+        f"Rank = position of the first correct file in the top {k}; `-` = not found"
+        + ("; `n/a` = no RAG rank for this question." if rag_ranks and len(covered) < len(rows) else "."),
         "",
+    ]
+
+    if covered and len(covered) < len(rows):
+
+        everything = summarize([row["sourcegraph"] for row in rows])
+
+        lines += [
+            f"The RAG ranks cover {len(covered)} of the {len(rows)} questions, so every system in this table and "
+            f"the head-to-head is scored on those {len(covered)} (Sourcegraph on all {len(rows)}: MRR@10 "
+            f"{everything['mrr']:.3f}, Hit@1 {everything['hit@1']:.1f}%).",
+            "",
+        ]
+
+    lines += [
         "| system | MRR@10 | " + " | ".join(f"Hit@{n}" for n in HIT_LEVELS) + " |",
         "|---|---|" + "---|" * len(HIT_LEVELS),
     ]
@@ -251,13 +445,16 @@ def render_markdown(rows, rag_ranks, when, instance, rag_source):
             + " | ".join(f"{s[f'hit@{n}']:.1f}%" for n in HIT_LEVELS) + " |"
         )
 
-    partial = [row for row in rows if row.get("skipped")]
+    states = [skip_state(row.get("skipped"), row.get("limit_hit"), row.get("match_count"), k) for row in rows]
+
+    partial_reasons = sorted({reason for _, reasons in states for reason in reasons})
 
     lines += [
         "",
         f"Sourcegraph: {len(empty)} question(s) with no match at all, {len(errors)} request error(s), "
-        f"{len(partial)} with partial results (server-side skips: "
-        + (", ".join(sorted({r for row in partial for r in row['skipped']})) or "none") + "), "
+        f"{sum(1 for _, reasons in states if reasons)} with partial results (server-side skips: "
+        + (", ".join(partial_reasons) or "none") + "), "
+        f"{sum(1 for limit, _ in states if limit)} with the limit reached (only the first {k} matches requested), "
         + (f"server time per query mean {sum(durations) / len(durations):.0f} ms, max {max(durations)} ms."
            if durations else "no timings."),
         "",
@@ -283,12 +480,16 @@ def render_markdown(rows, rag_ranks, when, instance, rag_source):
 
         lines.append(f"| {intent} | {len(ranks)} | {s['mrr']:.3f} | {s['hit@1']:.1f}% |")
 
-    # Head-to-head against the hybrid RAG ranking
+    # Head-to-head against the hybrid RAG ranking, on the questions both have
     if "hybrid" in systems:
 
-        wins = [r for r in rows if _better(r["sourcegraph"], rag_ranks[r["question"]].get("hybrid"))]
+        def hybrid(row):
 
-        losses = [r for r in rows if _better(rag_ranks[r["question"]].get("hybrid"), r["sourcegraph"])]
+            return rag_ranks.get(row["question"], {}).get("hybrid")
+
+        wins = [r for r in covered if _better(r["sourcegraph"], hybrid(r))]
+
+        losses = [r for r in covered if _better(hybrid(r), r["sourcegraph"])]
 
         lines += [
             "",
@@ -298,7 +499,8 @@ def render_markdown(rows, rag_ranks, when, instance, rag_source):
             + (": " + ", ".join(f"#{r['number']}" for r in wins) if wins else "") + ".",
             f"- RAG hybrid ranks it higher on **{len(losses)}** question(s)"
             + (": " + ", ".join(f"#{r['number']}" for r in losses) if losses else "") + ".",
-            f"- Tie on {len(rows) - len(wins) - len(losses)}.",
+            f"- Tie on {len(covered) - len(wins) - len(losses)}"
+            + (f" (of the {len(covered)} questions with RAG ranks)." if len(covered) < len(rows) else "."),
         ]
 
     lines += [
@@ -315,7 +517,9 @@ def render_markdown(rows, rag_ranks, when, instance, rag_source):
 
         for system in systems[1:]:
 
-            cells.append(str(rag_ranks.get(row["question"], {}).get(system) or "-"))
+            ranks = rag_ranks.get(row["question"])
+
+            cells.append(str(ranks.get(system) or "-") if ranks else "n/a")
 
         query = (row["query"] or row["error"] or "").split(sourcegraph.scope_filter() + " ", 1)[-1]
 
@@ -335,10 +539,15 @@ def render_markdown(rows, rag_ranks, when, instance, rag_source):
         "cannot rank by meaning, so paraphrased questions depend entirely on query formulation.",
         "- The RAG retrieval embeds the question, so wording that never appears in the code "
         "can still find the right chunk, at the cost of occasionally ranking look-alike code first.",
-        "- Both see the same corpus (the directories the vector database indexes), the same commit "
-        "and the same ground truth, so the ranks are directly comparable.",
-        "",
     ]
+
+    note = corpus_note(rag_repo)
+
+    if note:
+
+        lines.append(note)
+
+    lines.append("")
 
     return "\n".join(lines)
 
@@ -368,12 +577,45 @@ def parse_subset(text, questions):
     return [q for n, q in enumerate(questions, 1) if n in wanted]
 
 
-def main():
+def choose_rag_ranks(questions, rag_results=None, live=False, repo=None, k=K, eval_dir=None):
+    """
+    (rag_ranks, rag_source text, repository the RAG ranks searched or None).
+    repo is the retriever's filter (None = every repository); eval_dir
+    defaults to EVAL_DIR (reports/eval).
+    """
+
+    scope = repo or ALL_REPOS
+
+    if live:
+
+        return live_rag_ranks(questions, k, repo=repo), f"live retrieval run (no LLM, repo={scope})", scope
+
+    path = Path(rag_results) if rag_results else latest_rag_results(eval_dir or EVAL_DIR, questions=questions, repo=scope)
+
+    if path is None:
+
+        return {}, "none found (no saved run has ranks for every question; use --live-rag)", None
+
+    used = run_repo(json.loads(path.read_text(encoding="utf-8")))
+
+    source = f"`{path.name}` (repo={used})"
+
+    if not rag_results and used != scope:
+
+        source += f"; no complete saved run searched repo={scope}"
+
+    return rag_ranks_from_file(path), source, used
+
+
+def main(argv=None):
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
-    parser.add_argument("--rag-results", help="evaluate.py JSON with per-question ranks (default: newest in reports/eval)")
+    parser.add_argument("--rag-results", help="evaluate.py JSON with per-question ranks (default: newest complete run of --repo in reports/eval)")
     parser.add_argument("--live-rag", action="store_true", help="recompute semantic/hybrid ranks with the local vector DB")
+    parser.add_argument("--repo", default=None,
+                        help=f"repository of the RAG side (default: config.DEFAULT_REPO = {config.DEFAULT_REPO}, like the API; "
+                             f"'{ALL_REPOS}' = every repository)")
     parser.add_argument("--llm", action="store_true", help="try an LLM-formulated query before the rule-based ones")
     parser.add_argument("--questions", help="comma-separated question numbers, e.g. 1,8,31")
     parser.add_argument("--k", type=int, default=K, help=f"results per query (default {K})")
@@ -381,7 +623,9 @@ def main():
     parser.add_argument("--instance", help="Sourcegraph base URL (default SOURCEGRAPH_URL)")
     parser.add_argument("--output", help="markdown report path (default reports/sourcegraph-vs-rag-<date>.md)")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    rag_repo = repo_option(parser, args.repo)
 
     questions = load_questions()
 
@@ -424,21 +668,12 @@ def main():
 
     rows = evaluate_sourcegraph(questions, client=client, k=args.k, pause=args.pause, llm_complete=llm_complete)
 
-    if args.live_rag:
+    rag_ranks, rag_source, rag_run_repo = choose_rag_ranks(
+        questions, rag_results=args.rag_results, live=args.live_rag, repo=rag_repo, k=args.k,
+    )
 
-        rag_ranks = live_rag_ranks(questions, args.k)
-
-        rag_source = "live retrieval run (no LLM)"
-
-    else:
-
-        path = Path(args.rag_results) if args.rag_results else latest_rag_results()
-
-        rag_ranks = rag_ranks_from_file(path) if path else {}
-
-        rag_source = f"`{Path(path).name}`" if path else "none found"
-
-    report = render_markdown(rows, rag_ranks, when, args.instance or config.SOURCEGRAPH_URL, rag_source)
+    report = render_markdown(rows, rag_ranks, when, args.instance or config.SOURCEGRAPH_URL, rag_source,
+                             k=args.k, rag_repo=rag_run_repo)
 
     stamp = datetime.datetime.now().strftime("%Y-%m-%d")
 
@@ -456,6 +691,9 @@ def main():
         "ushahidi_commit": config.USHAHIDI_COMMIT,
         "llm_formulation": args.llm,
         "rag_source": rag_source,
+        "rag_repo": rag_run_repo,
+        "rag_coverage": {"covered": len(covered_rows(rows, rag_ranks)), "questions": len(rows)},
+        "k": args.k,
         "summary": summaries,
         "questions": [{**row, **{s: rag_ranks.get(row["question"], {}).get(s) for s in systems[1:]}} for row in rows],
     }, indent=2), encoding="utf-8")
@@ -465,6 +703,8 @@ def main():
     print("\n".join(report.split("\n## Per question")[0].splitlines()[6:]))
 
     print(f"\nReport written to {output} (+ .json)")
+
+    return report
 
 
 if __name__ == "__main__":

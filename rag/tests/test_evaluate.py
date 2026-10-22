@@ -157,3 +157,78 @@ def test_llm_rows_record_whether_the_rerank_happened(monkeypatch, tmp_path):
     assert [row["llm_used"] for row in data["questions"]] == [True, False]
     assert data["questions"][0]["llm_model"] == "qwen/qwen3.8-27b"
     assert data["summary"]["llm"]["reranked"] == 1 and data["summary"]["llm"]["fallbacks"] == 1
+
+
+# ---- repository default of the entry points (2026-10-22) ------------------------
+
+class RepoRecorder:
+    """Retriever stand-in that records the repo of every search."""
+    vector_store = "chroma"
+
+    def __init__(self):
+        self.repos = []
+
+    def use_store(self, name):
+        self.vector_store = name
+
+    def search(self, question, use_llm=True, repo="unset", **options):
+        self.repos.append(repo)
+        hit = {"repo": repo or "ushahidi", "source": "src/Ushahidi/Contracts/EntityExists.php", "start_line": 1, "end_line": 9,
+               "semantic_rank": 1, "namespace": "", "class": "", "class_kind": "", "method": "", "type": "method",
+               "score": 1.0, "similarity": 1.0, "identifier_matches": [], "code_matches": [], "structural_matches": [],
+               "content": "..."}
+        return {"semantic": [hit], "hybrid": [hit], "final": [hit], "llm_used": False, "llm_model": None,
+                "timings": {"retrieval_ms": 1, "rerank_ms": 0}}
+
+
+def test_evaluate_main_searches_the_api_default_repo_unless_told_all(monkeypatch, tmp_path):
+    import json
+
+    import evaluate
+    import retrieval
+
+    recorder = RepoRecorder()
+    monkeypatch.setattr(retrieval, "get_retriever", lambda: recorder)
+    monkeypatch.setattr(config, "DEFAULT_REPO", "ushahidi")
+    output = tmp_path / "out.json"
+
+    evaluate.main(["--no-llm", "--questions", "1", "--output", str(output)])
+    assert recorder.repos == ["ushahidi"]
+    assert json.loads(output.read_text())["settings"]["repo"] == "ushahidi"
+
+    evaluate.main(["--no-llm", "--questions", "1", "--repo", "all", "--output", str(output)])
+    assert recorder.repos[-1] is None                                          # no filter
+    assert json.loads(output.read_text())["settings"]["repo"] == "all"         # recorded, not None
+
+    # It follows the configured default, it does not hard-code Ushahidi
+    monkeypatch.setattr(config, "DEFAULT_REPO", "self")
+    evaluate.main(["--no-llm", "--questions", "1", "--output", str(output)])
+    assert recorder.repos[-1] == "self"
+
+    with pytest.raises(SystemExit) as exit_info:
+        evaluate.main(["--no-llm", "--questions", "1", "--repo", "nope", "--output", str(output)])
+    assert exit_info.value.code == 2
+
+
+def test_search_cli_searches_the_api_default_repo(monkeypatch, capsys):
+    import retrieval
+    import search
+
+    recorder = RepoRecorder()
+    monkeypatch.setattr(retrieval, "get_retriever", lambda: recorder)
+    monkeypatch.setattr(config, "DEFAULT_REPO", "ushahidi")
+
+    search.main(["--no-llm", "where", "is", "sms", "parsed"])
+    assert recorder.repos == ["ushahidi"]
+    out = capsys.readouterr().out
+    assert "repository: ushahidi" in out and "Source: ushahidi:src/Ushahidi/Contracts/EntityExists.php:1-9" in out
+    assert "where is sms parsed" in out
+
+    search.main(["--no-llm", "--repo", "all", "x"])
+    assert recorder.repos[-1] is None and "repository: all repositories" in capsys.readouterr().out
+
+    search.main(["--no-llm", "--repo", "self", "x"])
+    assert recorder.repos[-1] == "self"
+
+    with pytest.raises(SystemExit):
+        search.main(["--repo", "nope", "x"])
