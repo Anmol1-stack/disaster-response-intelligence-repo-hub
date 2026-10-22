@@ -11,7 +11,9 @@ status column says otherwise.
 
 Repository: `github.com/Anmol1-stack/disaster-response-intelligence-repo-hub`.
 Indexed code: Ushahidi at the pinned commit `78f81b4` (5,698 chunks) and this project's own
-code (663 chunks), 6,361 chunks in total.
+code (1,821 chunks since the 2026-10-22 re-index), 7,519 chunks in total. The retrieval
+measurements below were taken on 2026-10-21 with the earlier 663-chunk index of this project;
+the Ushahidi part, which every benchmark question targets, is unchanged.
 
 ## 1. Course outcomes
 

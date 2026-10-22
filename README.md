@@ -19,7 +19,7 @@ maps every handout topic and course outcome to the code and the saved measuremen
 | **Code Search** | Local semantic + identifier search (about 0.1 s, no LLM) next to a **Sourcegraph** panel that turns the question into an exact keyword / symbol / path query on sourcegraph.com. |
 | **Explain / Suggest refactor** | On every evidence item: an LLM explanation of the chunk, or one small refactor as a unified diff. Model and prompt version are shown with the result. |
 | **Why this result** | Per-result score breakdown: semantic similarity, identifier / code / structural matches, implementation bonus, semantic → hybrid → final rank, and whether the LLM reranker moved it. |
-| **Two repositories** | Ushahidi (PHP, 5,698 chunks) and this project's own code (Python, 663 chunks), with a repository filter everywhere. |
+| **Two repositories** | Ushahidi (PHP, 5,698 chunks) and this project's own code (Python, 1,821 chunks), with a repository filter everywhere. |
 | **Never goes dark** | Groq keys are tried in order, then a local Ollama model; with no LLM at all the app still returns search results with a clear warning. |
 | **AI DevOps tools** | `ai_review.py` (AI code review), `generate_tests.py` (test generation, coverage-guided), `doc_tests.py` (tests from documentation), `ai_fix.py` (issue → patch on a scratch branch → tests), `compare_models.py` (LLM comparison). |
 | **Measured, not claimed** | A 33-question ground-truth benchmark, retrieval ablations, Sourcegraph vs RAG, model comparison and coverage reports, all saved under `reports/`. |
@@ -45,7 +45,7 @@ Ushahidi @78f81b4 (PHP + docs)        this project (Python + docs)
         └────────────┬──────────────────────┘
                      │  chunking.py: 60-line windows, markdown by heading, repo + commit metadata
                      ▼
-   ingestion.py --repo NAME ──► BGE embeddings ──► ChromaDB (6,361 chunks, cosine)
+   ingestion.py --repo NAME ──► BGE embeddings ──► ChromaDB (7,519 chunks, cosine)
                                                     └─ vectorstore.py: FAISS view for analysis
 
 Question ──► retrieval.py   (repo filter, default: ushahidi)
