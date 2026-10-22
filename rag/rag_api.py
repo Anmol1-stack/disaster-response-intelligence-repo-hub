@@ -27,23 +27,54 @@ SEARCH_MAX_K = 30
 # ------------------------------------------------------------
 # A follow-up like "where is it validated?" embeds badly on its own, so
 # the previous user turn (cut to this many chars, BGE reads ~512 tokens)
-# is appended to the retrieval query. Rule, not LLM: costs nothing.
-FOLLOWUP_MAX_WORDS = 4
-
+# goes to the retriever as `context=`, which it appends to the question
+# for the EMBEDDING only. Identifier extraction, filename detection and
+# the LLM reranker keep the question itself. Found in review on
+# 2026-10-21: the old rewrite passed "question + previous turn" as the
+# question, so after "What does UpdateUsecase.php do?" the standalone
+# "Where is an incoming SMS report parsed?" inherited a hard filename
+# filter and returned 10 chunks of UpdateUsecase.php. Rule, not LLM.
 FOLLOWUP_CONTEXT_CHARS = 300
 
-# Words that carry no retrieval signal when counting "significant" words
-_STOPWORDS = {
-    "a", "an", "the", "is", "are", "was", "were", "be", "do", "does", "did", "how", "what", "where", "which", "who",
-    "why", "when", "in", "on", "of", "to", "for", "and", "or", "it", "its", "this", "that", "they", "those", "these",
-    "them", "there", "here", "then", "about", "with", "from", "can", "could", "would", "should", "i", "we", "you",
-    "me", "my", "please", "explain", "show", "tell", "again", "more",
+# Words that can point back to an earlier turn ("where is IT validated?",
+# "who calls THAT method?", "what happens THERE?")
+_REFERRING = {"it", "its", "this", "that", "these", "those", "they", "them", "their", "there", "here"}
+
+_AUXILIARIES = {
+    "is", "are", "was", "were", "be", "been", "being", "do", "does", "did", "has", "have", "had",
+    "can", "could", "will", "would", "should", "shall", "may", "might", "must",
 }
 
-_PRONOUNS = {"it", "this", "that", "they", "those", "these", "them", "its"}
+# After these, "that" is still the pointing word: "is that", "how does that", "about that", "and that"
+_BEFORE_POINTING_THAT = _AUXILIARIES | {
+    "what", "where", "when", "why", "how", "who", "which", "whose",
+    "about", "of", "for", "from", "with", "without", "in", "on", "at", "by", "to", "into", "like", "than",
+    "after", "before", "and", "or", "but", "then", "also",
+}
 
-# Something that looks like code: CamelCase, snake_case, Class::method, $var, a file name
-_IDENTIFIER = re.compile(r"[a-z][a-z0-9]*[A-Z]\w*|[A-Z][a-z0-9]+[A-Z]\w*|\w+_\w+|\w+::\w+|->\w+|\$\w+|\w+\.(?:php|py|js|json|md)\b")
+# First words of a clause: "verify that AN entity was loaded", "check that THE user ..."
+_CLAUSE_STARTERS = {
+    "the", "a", "an", "i", "we", "you", "he", "she", "it", "they", "there", "this", "these", "those",
+    "its", "their", "our", "my", "your", "each", "every", "all", "no", "any", "some", "only",
+}
+
+# "is there a test ...", "there are two ...": existential, points nowhere
+# ("t" is what is left of "isn't" / "aren't" after splitting into words)
+_BEFORE_EXISTENTIAL_THERE = {"is", "are", "was", "were", "be", "been", "t"}
+
+_AFTER_EXISTENTIAL_THERE = _AUXILIARIES | {"s", "seem", "seems", "exist", "exists"}
+
+# "this project", "this repo": the indexed code base itself, not an earlier answer
+_SELF_NOUNS = {"project", "repo", "repository", "codebase", "app", "application", "platform", "hub", "tool"}
+
+# Singular nouns ending in "s" that follow a pointing "that" ("who parses that SMS?")
+_S_NOUNS = {"sms", "mms", "news", "series", "analytics", "statistics", "https", "cors", "dns", "aws", "js"}
+
+# Something that looks like code: CamelCase, snake_case, Class::method, $var, name(), `code`, a file name
+_IDENTIFIER = re.compile(
+    r"[a-z][a-z0-9]*[A-Z]\w*|[A-Z][a-z0-9]+[A-Z]\w*|\w+_\w+|\w+::\w+|->\w+|\$\w+|\w+\(\)|`[^`]+`"
+    r"|\w+\.(?:php|py|js|json|md)\b"
+)
 
 
 class ChunkNotFoundError(LookupError):
@@ -167,29 +198,78 @@ def sources_with_why(retrieval, k):
 # 2. Follow-up questions
 # ============================================================
 
+def _looks_like_verb(word):
+    """"validates", "parsed", "is": a word that can follow a relative "that" as its verb."""
+
+    if word in _AUXILIARIES or (len(word) > 4 and word.endswith("ed")):
+
+        return True
+
+    # "calls", "returns" - but not "class", "status", "alias", "this", "sms", nor "feed" above
+    return word.endswith("s") and not word.endswith(("ss", "us", "as", "is")) and word not in _S_NOUNS
+
+
+def referring_words(question):
+    """
+    The words of `question` that point outside it, to an earlier turn:
+    it, its, this, that, these, those, they, them, their, there, here -
+    except where the word demonstrably does not refer back:
+      - "that" opening a clause after a noun or a verb ("the code that
+        validates ...", "verify that an entity ...");
+      - existential "there" ("is there a test ...", "there are ...");
+      - "this project" / "this repo" (the indexed code base itself).
+    Two of the 33 standalone benchmark questions contain a clause "that";
+    counting it made them follow-ups.
+    """
+
+    words = re.findall(r"[a-z]+", (question or "").lower())
+
+    found = []
+
+    for i, word in enumerate(words):
+
+        if word not in _REFERRING:
+
+            continue
+
+        before = words[i - 1] if i > 0 else None
+
+        after = words[i + 1] if i + 1 < len(words) else None
+
+        if word == "there" and (before in _BEFORE_EXISTENTIAL_THERE or after in _AFTER_EXISTENTIAL_THERE):
+
+            continue
+
+        if word in ("this", "these") and after in _SELF_NOUNS:
+
+            continue
+
+        if (word == "that" and before is not None and before not in _BEFORE_POINTING_THAT
+                and after is not None and (after in _CLAUSE_STARTERS or _looks_like_verb(after))):
+
+            continue
+
+        found.append(word)
+
+    return found
+
+
 def needs_conversation_context(question):
     """
-    True when the question cannot stand alone for retrieval: at most
-    FOLLOWUP_MAX_WORDS significant words, or a pronoun (it/this/that/
-    they/those/these) with nothing to anchor it. A code identifier
-    (CamelCase, snake_case, Class::method, $var, a file name) always
-    anchors the question: the exact-identifier scoring finds it without
-    help, and appending an older turn would only dilute the embedding.
+    True when the question refers back to the conversation: it contains
+    a referring word (referring_words) AND names no code of its own. A
+    code identifier (CamelCase, snake_case, Class::method, $var, name(),
+    `code`, a file name) always anchors the question: the exact-identifier
+    scoring finds it without help. A short question without a referring
+    word ("Where is SMS parsed?") stands alone too - the old "at most 4
+    significant words" rule treated it as a follow-up.
     """
 
     if _IDENTIFIER.search(question or ""):
 
         return False
 
-    words = re.findall(r"[A-Za-z_$][\w$:>-]*", question or "")
-
-    significant = [w for w in words if w.lower() not in _STOPWORDS]
-
-    if len(significant) <= FOLLOWUP_MAX_WORDS:
-
-        return True
-
-    return any(w.lower() in _PRONOUNS for w in words)
+    return bool(referring_words(question))
 
 
 def last_user_turn(history):
@@ -204,20 +284,23 @@ def last_user_turn(history):
     return ""
 
 
-def build_retrieval_query(question, history):
+def retrieval_context(question, history):
     """
-    The text that is embedded for retrieval: the question itself, or
-    question + previous user turn for a follow-up that cannot stand
-    alone. The original question still goes to the generator.
+    The conversation text that helps embed a follow-up, or None: the
+    previous user turn (cut to FOLLOWUP_CONTEXT_CHARS) when the question
+    refers back to it. The retriever adds it to the question for the
+    embedding only (Retriever.search(..., context=)); the question itself
+    still drives identifier, filename and rerank matching and goes to the
+    generator unchanged.
     """
 
     previous = last_user_turn(history)
 
-    if previous and previous != question.strip() and needs_conversation_context(question):
+    if not previous or previous == (question or "").strip() or not needs_conversation_context(question):
 
-        return f"{question.strip()} {previous[:FOLLOWUP_CONTEXT_CHARS]}"
+        return None
 
-    return question
+    return previous[:FOLLOWUP_CONTEXT_CHARS]
 
 
 # ============================================================
@@ -249,15 +332,14 @@ def effective_repo(repo):
     return str(repo).strip()
 
 
-def retriever_search(query, **options):
+def search_options(retriever, **options):
     """
-    get_retriever().search with repo/model forwarded only when set and
-    only when the retriever accepts them, so the call also works against
-    a retriever that predates those keyword arguments (the FakeRetriever
-    in older tests, a not-yet-updated image).
+    The keyword arguments retriever.search actually gets: options that
+    are None are dropped, and so is any option the retriever's signature
+    does not accept, so a call also works against a retriever that
+    predates repo / model / context (the FakeRetriever in older tests, a
+    not-yet-updated image).
     """
-
-    retriever = get_retriever()
 
     options = {k: v for k, v in options.items() if v is not None}
 
@@ -273,7 +355,41 @@ def retriever_search(query, **options):
 
         pass
 
-    return retriever.search(query, **options)
+    return options
+
+
+def retriever_search(query, **options):
+    """get_retriever().search(query) with the options it accepts (search_options)."""
+
+    retriever = get_retriever()
+
+    return retriever.search(query, **search_options(retriever, **options))
+
+
+def local_model_note(provider, model):
+    """
+    The note shown with an answer the local model wrote. Neutral when the
+    request picked that model by name; otherwise it says why Groq did not
+    answer, worded from the key chain's actual errors
+    (llm.last_fallback_reason()) - it used to say "Every Groq key is
+    rate-limited" even for rejected keys or an explicit local choice.
+    """
+
+    name = provider.split(":", 1)[1] if ":" in provider else provider
+
+    if llm.is_local_model(model):
+
+        return (
+            f"Answered by the local {name} model as requested: slower and shorter than a Groq model. "
+            "The diagram is built from the retrieved code."
+        )
+
+    reason = llm.last_fallback_reason() or "No Groq key could answer"
+
+    return (
+        f"{reason}, so the local {name} model wrote this short answer (slower and less precise). "
+        "The diagram is built from the retrieved code."
+    )
 
 
 def get_rag_answer(question, history=None, repo=None, model=None):
@@ -281,21 +397,29 @@ def get_rag_answer(question, history=None, repo=None, model=None):
     Run retrieval + generation for one question.
 
     Returns a dict:
-      answer          - parsed LLM answer (or None when no LLM is configured,
-                        in which case the response is search results only);
-                        answer["citations"] checks its SOURCE numbers against
-                        the shown sources (generator.check_citations)
-      sources         - the chunks that were ACTUALLY retrieved and given to
-                        the LLM (never taken from the LLM's own output), each
-                        with a "why" score breakdown
-      llm_used        - whether the LLM reranked/answered
-      llm_provider    - groq#N / ollama:<name>
-      llm_model       - model id that wrote the answer
-      prompt_version  - "answer@v1" / "answer@v2" (with history) / local_answer@v1
-      retrieval_query - the text that was embedded (question + previous user
-                        turn for a short follow-up)
-      warning         - why the LLM was not used, if it was not
-      timings         - milliseconds spent in retrieval, reranking, generation
+      answer            - parsed LLM answer, or None (no LLM configured, or
+                          it failed: the response is search results only);
+                          answer["citations"] checks its SOURCE numbers
+                          against the chunks in the prompt
+                          (generator.check_citations)
+      sources           - the top EVIDENCE_K (5) chunks retrieval returned
+                          (never taken from the LLM's own output), each with a
+                          "why" score breakdown and "in_prompt": True for the
+                          chunks the model read - the first ANSWER_CONTEXT_K
+                          (3); the first generator.LOCAL_CONTEXT_CHUNKS (2)
+                          when the local model answered; none without an answer
+      llm_used          - whether an LLM wrote the answer
+      llm_provider      - groq#N / ollama:<name>
+      llm_model         - model id that wrote the answer
+      prompt_version    - "answer@v3" (default) / "local_answer@v2"
+      retrieval_query   - the question the retriever matched: always the
+                          user's question unchanged
+      retrieval_context - the previous user turn the retriever added to the
+                          question EMBEDDING for a follow-up that refers back
+                          to it ("where is it validated?"), else None
+      warning           - why the LLM was not used, or a note on a local answer
+      repo              - the repository searched ("all" = every repository)
+      timings           - milliseconds spent in retrieval, reranking, generation
 
     `history` is [{role, content}, ...] (newest last), `repo` filters by
     repository, `model` picks one id from config.LLM_MODELS (an unknown
@@ -308,13 +432,16 @@ def get_rag_answer(question, history=None, repo=None, model=None):
 
     model = llm.validate_model(model)
 
-    retrieval_query = build_retrieval_query(question, history)
-
     repo = effective_repo(repo)
 
-    retrieval = retriever_search(retrieval_query, repo=repo, model=model)
+    retriever = get_retriever()
 
-    results = retrieval["final"]
+    # The question stays the question: only the embedding sees the context
+    options = search_options(retriever, context=retrieval_context(question, history), repo=repo, model=model)
+
+    retrieval = retriever.search(question, **options)
+
+    shown = retrieval["final"][:ANSWER_CONTEXT_K]
 
     warning = None
 
@@ -322,7 +449,7 @@ def get_rag_answer(question, history=None, repo=None, model=None):
 
     try:
 
-        answer = generate_answer(question, results[:ANSWER_CONTEXT_K], history=history, model=model)
+        answer = generate_answer(question, shown, history=history, model=model)
 
     except GenerationError as error:
 
@@ -338,36 +465,44 @@ def get_rag_answer(question, history=None, repo=None, model=None):
 
         # Backup diagram built from the retrieved code. The page uses it
         # when the LLM skipped the diagram or its Mermaid code fails to render.
-        answer["fallback_diagram_code"] = build_fallback_diagram(results[:ANSWER_CONTEXT_K])
+        answer["fallback_diagram_code"] = build_fallback_diagram(shown)
 
         if not answer.get("diagram_code"):
 
             answer["diagram_type"] = "mermaid"
             answer["diagram_code"] = answer["fallback_diagram_code"]
 
-        answer["citations"] = check_citations(answer, results[:ANSWER_CONTEXT_K])
+        answer["citations"] = check_citations(answer, shown)
 
     provider = llm.last_provider() if answer is not None else None
 
-    if provider and provider.startswith("ollama") and warning is None:
+    local = bool(provider) and provider.startswith("ollama")
 
-        warning = (
-            f"Every Groq key is rate-limited right now, so the local {provider.split(':', 1)[1]} model wrote "
-            "this short answer (slower and less precise). The diagram is built from the retrieved code."
-        )
+    if local and warning is None:
+
+        warning = local_model_note(provider, model)
 
     if answer is None and warning is None:
 
         warning = "No LLM configured (GROQ_API_KEY / GROQ_API_KEYS or OLLAMA_MODEL): showing search results only."
 
+    sources = sources_with_why(retrieval, EVIDENCE_K)
+
+    read = generator.chunks_in_prompt(shown, local=local) if answer is not None else 0
+
+    for position, source in enumerate(sources):
+
+        source["in_prompt"] = position < read
+
     return {
         "answer": answer,
-        "sources": sources_with_why(retrieval, EVIDENCE_K),
+        "sources": sources,
         "llm_used": answer is not None,
         "llm_provider": provider,
         "llm_model": llm.last_model() if answer is not None else None,
         "prompt_version": generator.last_prompt_version() if answer is not None else None,
-        "retrieval_query": retrieval_query,
+        "retrieval_query": question,
+        "retrieval_context": options.get("context"),
         "warning": warning,
         "repo": repo or ALL_REPOS,
         "timings": {
@@ -431,10 +566,11 @@ def repo_file_allowed(relative, info):
     """
     True when a repo-relative path lies where that repository is indexed:
     its first directory is one of include_dirs / doc_dirs ("." = files at
-    the root), no component is hidden (.git, .env, ...) and no excluded
-    directory (vendor, chroma_db, tests/generated ...) is on the path.
-    Keeps explain/refactor from reading - and sending to the LLM - files the
-    index deliberately leaves out.
+    the root), so vendor/, storage/ or tests/ of the Ushahidi checkout are
+    refused because they are not indexed directories; no component is
+    hidden (.git, .env, ...); and no exclude_dirs entry (chroma_db,
+    tests/generated, __pycache__ ...) is on the path. Keeps explain/refactor
+    from reading - and sending to the LLM - files the index leaves out.
     """
 
     from chunking import is_excluded
@@ -513,7 +649,19 @@ def resolve_chunk(chunk_id=None, file=None, start_line=None, end_line=None, repo
     The chunk a tool request points at: by id through the retriever, else
     by (file, start_line) through the retriever, else the raw lines from
     the repository checkout. Raises ChunkNotFoundError when nothing matches.
+
+    repo="all" (any case) is the UI's search scope, not a repository: the
+    index lookup then covers every repository (find_chunk(None, ...)) and
+    the checkout fallback reads config.DEFAULT_REPO. Passing "all" through
+    made every explain/refactor by file and line answer 404 (review
+    finding, 2026-10-21).
     """
+
+    index_repo = checkout_repo = repo
+
+    if repo is not None and str(repo).strip().lower() == ALL_REPOS:
+
+        index_repo, checkout_repo = None, getattr(config, "DEFAULT_REPO", "ushahidi")
 
     retriever = get_retriever()
 
@@ -537,11 +685,11 @@ def resolve_chunk(chunk_id=None, file=None, start_line=None, end_line=None, repo
 
     if finder is not None:
 
-        chunk = finder(repo, file, int(start_line))
+        chunk = finder(index_repo, file, int(start_line))
 
     if chunk is None:
 
-        chunk = read_repo_span(file, start_line, end_line, repo=repo)
+        chunk = read_repo_span(file, start_line, end_line, repo=checkout_repo)
 
     if chunk is None:
 
@@ -581,8 +729,9 @@ def refactor_source(chunk_id=None, goal=None, model=None, file=None, start_line=
     """
     Propose one small refactor for a chunk as a unified diff. Returns
     {"chunk", "diff", "rationale", "prompt_version", "llm_model", "timings"}.
-    Errors as for explain_source, plus GenerationError when the model did
-    not return a unified diff for the chunk's file.
+    Errors as for explain_source, plus llm.ModelNotAllowedError (an
+    UnknownModelError) for the local model, and GenerationError when the
+    model did not return a unified diff for the chunk's file.
     """
 
     model = llm.validate_model(model)

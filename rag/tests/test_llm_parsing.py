@@ -474,3 +474,155 @@ def test_rerank_with_unknown_model_keeps_hybrid_order(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEYS", "k1")
 
     assert llm.rerank("q", [RESULT], model="bogus") is None
+
+
+# ---- rate limit vs rejected key (review finding 2026-10-21) ---------------
+# Groq's 429 text quotes token counts. The bad-key check used to match a
+# bare 401/403 anywhere and ran first, so these messages killed a working
+# key for the whole process (_DEAD_KEYS).
+
+LIMITED_USED_401 = (
+    "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` on tokens per minute "
+    "(TPM): Limit 6000, Used 401, Requested 5800. Please try again in 2.5s.', 'code': 'rate_limit_exceeded'}}"
+)
+
+LIMITED_REQUESTED_403 = (
+    "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` on tokens per minute "
+    "(TPM): Limit 6000, Used 5700, Requested 403. Please try again in 1.2s.', 'code': 'rate_limit_exceeded'}}"
+)
+
+
+@pytest.mark.parametrize("message", [LIMITED_USED_401, LIMITED_REQUESTED_403])
+def test_a_rate_limit_quoting_401_or_403_never_kills_the_key(monkeypatch, message):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    k1, k2 = _Key(message), _Key(answer="two")
+    client = make_client(k1, k2)
+
+    assert llm.is_rate_limit(message) and not llm.is_bad_key(message)
+    assert client.complete("p") == "two"
+    assert client.dead == set() and llm._DEAD_KEYS == set()
+
+    # the next request starts at key 1 again
+    k1.error = None
+    k1.answer = "one"
+    assert make_client(k1, k2).complete("p") == "one" and k1.calls == 2
+
+
+def test_rate_limit_is_checked_before_the_bad_key_test():
+    # Defence in depth: should a 429 ever also read like an auth failure, it is only a rate limit
+    both = "Error code: 429 - rate_limit_exceeded on the authentication service. Please try again in 1s"
+    k1, k2 = _Key(both), _Key(answer="two")
+    client = make_client(k1, k2)
+
+    assert llm.is_rate_limit(both) and llm.is_bad_key(both)
+    assert client.complete("p") == "two"
+    assert client.dead == set() and llm._DEAD_KEYS == set()
+
+
+@pytest.mark.parametrize("message, bad", [
+    ("Error code: 401 - {'error': {'message': 'Invalid API Key', 'code': 'invalid_api_key'}}", True),
+    ("Error code: 403 - {'error': {'message': 'Forbidden'}}", True),
+    ("Invalid API Key", True),
+    ("AuthenticationError: authentication failed", True),
+    (LIMITED_USED_401, False),
+    (LIMITED_REQUESTED_403, False),
+    ("Connection error: 401 bytes read before reset", False),
+])
+def test_is_bad_key_matches_real_auth_failures_only(message, bad):
+    assert llm.is_bad_key(message) is bad
+
+
+# ---- "never goes dark": every LLM failure degrades, nothing raises ----------
+
+class _Failing:
+    """get_llm() stand-in whose every completion fails the way LLMClient does."""
+
+    api_keys, ollama_model = ["k1"], ""
+
+    def complete(self, prompt, **kwargs):
+        raise llm.LLMRequestError("Groq request failed on all 1 key(s). [key 1: timeout]")
+
+
+class _Replying:
+    api_keys, ollama_model, last_provider, last_model = ["k1"], "", "groq#1", "qwen/qwen3.8-27b"
+
+    def __init__(self, text):
+        self.text = text
+
+    def complete(self, prompt, **kwargs):
+        return self.text
+
+
+def test_rerank_keeps_the_hybrid_order_when_the_llm_fails(monkeypatch):
+    monkeypatch.setattr(llm, "get_llm", lambda max_tokens=None, model=None: _Failing())
+
+    assert llm.rerank("q", [RESULT, RESULT]) is None
+
+
+@pytest.mark.parametrize("reply", ["I cannot rank these results.", "", "<think>4, 1</think>"])
+def test_rerank_reply_without_numbers_is_none_not_an_empty_order(monkeypatch, reply):
+    # [] would make the retriever report llm_used=True for an unchanged order
+    monkeypatch.setattr(llm, "get_llm", lambda max_tokens=None, model=None: _Replying(reply))
+
+    assert llm.rerank("q", [RESULT, RESULT]) is None
+
+
+def test_ollama_unreachable_is_an_llm_request_error(monkeypatch):
+    def refuse(request, timeout=None):
+        raise llm.urllib.error.URLError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", refuse)
+
+    with pytest.raises(llm.LLMRequestError, match="Local model llama3.2:3b unavailable"):
+        llm.ollama_complete("p", model="llama3.2:3b", host="http://127.0.0.1:9")
+
+
+def test_prompt_too_large_stops_the_whole_chain(monkeypatch):
+    # A 413 for one prompt over the per-minute budget fails the same way on every key and is not worth minutes of CPU
+    monkeypatch.setattr(llm, "ollama_complete", lambda *a, **k: pytest.fail("the local model must not be asked"))
+    too_large = ("Error code: 413 - {'error': {'message': 'Request too large for model `qwen/qwen3.8-27b` on tokens per "
+                 "minute (TPM): Limit 6000, Requested 9000, please reduce your message size and try again.'}}")
+    k1, k2 = _Key(too_large), _Key(answer="never")
+    client = make_client(k1, k2, ollama="llama3.2:3b")
+
+    with pytest.raises(llm.LLMRequestError, match="larger than the model's per-minute token budget"):
+        client.complete("p")
+
+    assert (k1.calls, k2.calls) == (1, 0) and client.dead == set()
+
+
+# ---- why the local model answered (review finding 2026-10-21) --------------
+
+def test_describe_key_failures_names_only_what_happened():
+    limited, rejected = "key 1: " + RATE_LIMITED, "key 2: Error code: 401 - invalid_api_key"
+
+    assert llm.describe_key_failures([], 0, 0) == "No Groq key is configured"
+    assert llm.describe_key_failures([limited], 0, 1) == "No Groq key could answer (rate-limited)"
+    assert llm.describe_key_failures([rejected], 1, 1) == "No Groq key could answer (rejected)"
+    assert llm.describe_key_failures([limited, rejected], 1, 2) == "No Groq key could answer (rate-limited or rejected)"
+    assert llm.describe_key_failures(["key 1: timeout", limited], 2, 4) == \
+        "No Groq key could answer (rate-limited, rejected or failing)"
+    assert llm.describe_key_failures([], 2, 2) == "No Groq key could answer (rejected)"     # dead since an earlier request
+
+
+def test_fallback_reason_reports_rejected_keys_not_a_rate_limit(monkeypatch):
+    monkeypatch.setattr(llm, "ollama_complete", lambda *a, **k: "local")
+    client = make_client(_Key("Error code: 401 - invalid_api_key"), _Key("Error code: 403 - forbidden"), ollama="llama3.2:3b")
+
+    assert llm.invoke_with_retry(client, "p", attempts=1) == "local"
+    assert llm.last_provider() == "ollama:llama3.2:3b"
+    assert llm.last_fallback_reason() == "No Groq key could answer (rejected)"
+
+
+def test_fallback_reason_is_none_when_groq_answers_or_the_local_model_was_chosen(monkeypatch):
+    monkeypatch.setattr(llm, "ollama_complete", lambda *a, **k: "local")
+
+    llm.invoke_with_retry(make_client(_Key(answer="groq")), "p")
+    assert llm.last_fallback_reason() is None
+
+    chosen = llm.LLMClient([], ollama_model="llama3.2:3b", model="ollama:llama3.2:3b")
+    assert llm.invoke_with_retry(chosen, "p") == "local" and llm.last_fallback_reason() is None
+
+    configured_without_keys = llm.LLMClient([], ollama_model="llama3.2:3b")
+    llm.invoke_with_retry(configured_without_keys, "p")
+    assert llm.last_fallback_reason() == "No Groq key is configured"

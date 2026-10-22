@@ -3,6 +3,7 @@ import pytest
 import config
 import generator
 import llm
+import prompts
 import rag_api
 from rag_api import build_fallback_diagram, mermaid_label, search_code
 
@@ -24,14 +25,20 @@ A, B, C, D = (hit("src/A.php", 1), hit("src/B.php", 10, similarity=0.7, semantic
 
 
 class FakeRetriever:
-    """Implements the retrieval contract (search / get_chunk / find_chunk / stats) without a database."""
+    """
+    Implements the retrieval contract (search / get_chunk / find_chunk /
+    stats) without a database. search(..., context=) is the 2026-10-21
+    contract: the context feeds the question EMBEDDING only, so the fake
+    records the question and the context separately.
+    """
 
     def __init__(self, llm_used=False):
         self.calls = []
+        self.found = []
         self.llm_used = llm_used
 
-    def search(self, question, use_llm=True, repo=None, model=None, **kwargs):
-        self.calls.append({"question": question, "use_llm": use_llm, "repo": repo, "model": model})
+    def search(self, question, use_llm=True, repo=None, model=None, context=None, **kwargs):
+        self.calls.append({"question": question, "use_llm": use_llm, "repo": repo, "model": model, "context": context})
         # the reranker moved C from hybrid #3 to final #1
         return {"semantic": [A, B, C, D], "hybrid": [A, B, C, D], "final": [C, A, B, D] if self.llm_used else [A, B, C, D],
                 "llm_used": self.llm_used, "timings": {"retrieval_ms": 12, "rerank_ms": 0}}
@@ -40,6 +47,7 @@ class FakeRetriever:
         return {A["id"]: A, B["id"]: B}.get(chunk_id)
 
     def find_chunk(self, repo, file, start_line):
+        self.found.append(repo)
         return next((r for r in (A, B, C, D) if r["source"] == file and r["start_line"] == start_line), None)
 
     def stats(self):
@@ -58,7 +66,9 @@ def retriever(monkeypatch):
 def test_search_code_skips_llm_and_limits_results(retriever):
     out = search_code("where is sms parsed", k=2)
 
-    assert retriever.calls == [{"question": "where is sms parsed", "use_llm": False, "repo": config.DEFAULT_REPO, "model": None}]
+    assert retriever.calls == [
+        {"question": "where is sms parsed", "use_llm": False, "repo": config.DEFAULT_REPO, "model": None, "context": None},
+    ]
     assert len(out["results"]) == 2
     assert out["results"][0]["file"] == "src/A.php"
     assert out["results"][0]["id"] == "src/A.php:1" and out["results"][0]["repo"] == "ushahidi"
@@ -117,33 +127,132 @@ def test_mermaid_label_removes_characters_that_break_quoted_labels():
     assert mermaid_label(None) == ""
 
 
-# ---- follow-up retrieval query -------------------------------------------------
+# ---- follow-up questions (retrieval context) -------------------------------------
+# Review finding 2026-10-21: a follow-up used to be rewritten into
+# "question + previous turn" and passed AS the question, so the previous
+# turn's file name became a hard filename filter. Now the question stays
+# the question and the previous turn goes to the embedding only (context=).
 
 @pytest.mark.parametrize("question, expected", [
-    ("where is it validated?", True),                     # pronoun, no identifier
-    ("and the tests?", True),                              # <= 4 significant words
-    ("show me more", True),
+    ("where is it validated?", True),                     # referring pronoun, no identifier
+    ("who calls that method?", True),                     # referring determiner
+    ("Does that return null?", True),
+    ("Explain that again", True),
+    ("what happens there?", True),
+    ("and where are its tests?", True),
+    ("Where are they stored?", True),
+    ("Is there a test for it?", True),                    # existential "there" ignored, "it" still refers back
+    ("Is there a test that covers that?", True),          # the clause "that" ignored, the final "that" refers back
+    ("Who uses that class?", True),                       # "class" is a noun, not a clause verb
+    ("Who parses that SMS?", True),
+    ("Who reads that feed?", True),
+    ("Where is an incoming SMS report parsed?", False),   # the confirmed failing input: no referring word
+    ("Where is SMS parsed?", False),                      # short and standalone (the old 4-word rule said follow-up)
+    ("and the tests?", False),                            # no referring word: nothing to resolve
+    ("show me more", False),
+    ("Is there a rate limit on SMS sending?", False),     # existential "there"
+    ("Show me the code that validates user permissions.", False),               # relative "that" (benchmark question)
+    ("How does the system verify that an entity was actually loaded?", False),  # complement "that" (benchmark question)
+    ("How does this project rerank results?", False),     # "this project" = the indexed code base
     ("Where does SMSSyncController validate it?", False),  # pronoun but anchored by an identifier
-    ("Where is the incoming SMS webhook payload parsed and stored", False),
     ("how does this relate to verifyEntityLoaded", False),
+    ("where is `incoming` called from there?", False),    # a backticked name is the user's own code reference
+    ("Where is the incoming SMS webhook payload parsed and stored", False),
 ])
 def test_needs_conversation_context(question, expected):
     assert rag_api.needs_conversation_context(question) is expected
 
 
-def test_build_retrieval_query_appends_the_previous_user_turn_only_for_followups():
+def test_no_standalone_benchmark_question_is_treated_as_a_follow_up():
+    import json
+    from pathlib import Path
+
+    questions = json.loads((Path(rag_api.__file__).parent / "eval" / "questions.json").read_text(encoding="utf-8"))
+
+    assert [q["question"] for q in questions["questions"] if rag_api.needs_conversation_context(q["question"])] == []
+
+
+def test_retrieval_context_is_the_previous_user_turn_only_for_followups():
     history = [{"role": "user", "content": "Where is the SMS webhook parsed? " + "y" * 500},
                {"role": "assistant", "content": "SMSSyncController"}]
 
-    query = rag_api.build_retrieval_query("where is it validated?", history)
+    context = rag_api.retrieval_context("where is it validated?", history)
 
-    assert query.startswith("where is it validated? Where is the SMS webhook parsed?")
-    assert len(query) <= len("where is it validated? ") + rag_api.FOLLOWUP_CONTEXT_CHARS
+    assert context.startswith("Where is the SMS webhook parsed?") and len(context) == rag_api.FOLLOWUP_CONTEXT_CHARS
 
-    long = "Where is the incoming SMS webhook payload parsed and stored"
-    assert rag_api.build_retrieval_query(long, history) == long
-    assert rag_api.build_retrieval_query("where is it?", None) == "where is it?"
-    assert rag_api.build_retrieval_query("same again", [{"role": "user", "content": "same again"}]) == "same again"
+    assert rag_api.retrieval_context("Where is the incoming SMS webhook payload parsed and stored", history) is None
+    assert rag_api.retrieval_context("where is it?", None) is None
+    assert rag_api.retrieval_context("where is it?", [{"role": "user", "content": "where is it?"}]) is None
+
+
+def test_standalone_question_after_a_file_question_keeps_its_own_retrieval(retriever, fake_generation):
+    # Confirmed live 2026-10-21: all 10 results came from UpdateUsecase.php
+    history = [{"role": "user", "content": "What does UpdateUsecase.php do?"},
+               {"role": "assistant", "content": "It updates an entity."}]
+
+    out = rag_api.get_rag_answer("Where is an incoming SMS report parsed?", history=history)
+
+    assert retriever.calls[0]["question"] == "Where is an incoming SMS report parsed?"
+    assert retriever.calls[0]["context"] is None
+    assert "UpdateUsecase" not in str(retriever.calls[0])
+    assert out["retrieval_query"] == "Where is an incoming SMS report parsed?" and out["retrieval_context"] is None
+    # the generator still gets the conversation, to resolve references in its answer
+    assert fake_generation["history"] == history
+
+
+def test_pronoun_follow_up_sends_the_previous_turn_as_embedding_context_only(retriever, fake_generation):
+    history = [{"role": "user", "content": "What does UpdateUsecase.php do?"},
+               {"role": "assistant", "content": "It updates an entity."}]
+
+    out = rag_api.get_rag_answer("where is it validated?", history=history)
+
+    # the question is never rewritten: identifiers, file names and the reranker see only the user's words
+    assert retriever.calls[0]["question"] == "where is it validated?"
+    assert retriever.calls[0]["context"] == "What does UpdateUsecase.php do?"
+    assert out["retrieval_query"] == "where is it validated?"
+    assert out["retrieval_context"] == "What does UpdateUsecase.php do?"
+    assert fake_generation["question"] == "where is it validated?"
+
+
+def test_follow_up_through_the_real_retriever_embeds_the_context_but_never_filters_by_it(fake_retriever, monkeypatch):
+    """
+    The whole chain on the real Retriever.search (conftest: fake collection, fixed
+    embedding, no model, no LLM). The previous turn names PostRepository.php; with the
+    old rewrite that name reached detect_filename() and pinned every result to it.
+    """
+    monkeypatch.setattr(rag_api, "get_retriever", lambda: fake_retriever)
+    monkeypatch.setattr(rag_api, "generate_answer", lambda *a, **k: None)
+    monkeypatch.setattr(llm, "get_llm", lambda *a, **k: None)          # no reranker either
+    history = [{"role": "user", "content": "What does PostRepository.php do?"}]
+
+    standalone = rag_api.get_rag_answer("Where are posts stored?", history=history, repo="all")
+
+    assert fake_retriever.embeddings[-1][0] == "Where are posts stored?"
+    assert {s["file"] for s in standalone["sources"]} - {"src/PostRepository.php"}
+
+    follow_up = rag_api.get_rag_answer("where is it called?", history=history, repo="all")
+
+    assert fake_retriever.embeddings[-1][0] == "where is it called? What does PostRepository.php do?"
+    assert {s["file"] for s in follow_up["sources"]} - {"src/PostRepository.php"}
+    assert follow_up["retrieval_context"] == "What does PostRepository.php do?"
+
+
+def test_follow_up_context_is_not_claimed_when_the_retriever_cannot_take_it(monkeypatch, fake_generation):
+    class Old:
+        def __init__(self):
+            self.calls = []
+
+        def search(self, question, use_llm=True, repo=None, model=None):
+            self.calls.append(question)
+            return {"semantic": [A], "hybrid": [A], "final": [A], "llm_used": False, "timings": {}}
+
+    old = Old()
+    monkeypatch.setattr(rag_api, "get_retriever", lambda: old)
+
+    out = rag_api.get_rag_answer("where is it validated?", history=[{"role": "user", "content": "Where is SMS parsed?"}])
+
+    assert old.calls == ["where is it validated?"]
+    assert out["retrieval_context"] is None
 
 
 # ---- get_rag_answer ----------------------------------------------------------
@@ -151,18 +260,30 @@ def test_build_retrieval_query_appends_the_previous_user_turn_only_for_followups
 ANSWER = {"simple": "Parsed in A::run (SOURCE 1) and (SOURCE 4).", "technical": "", "diagram_type": None, "diagram_code": None}
 
 
+GROQ_ONLY_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+
+
 @pytest.fixture
 def fake_generation(monkeypatch):
+    """
+    generate_answer stand-in that answers like a Groq key would. Tests set
+    seen["provider"] / seen["answer"] / seen["fallback_reason"] first to
+    play the local model or an answer with its own diagram.
+    """
     seen = {}
 
     def generate_answer(question, results, history=None, model=None):
         seen.update(question=question, results=results, history=history, model=model)
-        generator._LAST_PROMPT.version = "answer@v2" if history else "answer@v1"
-        llm._LAST_PROVIDER.name = "groq#1"
+        local = str(seen.get("provider", "")).startswith("ollama")
+        generator._LAST_PROMPT.version = "local_answer@v2" if local else "answer@v3"
+        llm._LAST_PROVIDER.name = seen.get("provider", "groq#1")
         llm._LAST_PROVIDER.model = model or config.GROQ_MODEL
-        return dict(ANSWER)
+        llm._LAST_PROVIDER.fallback_reason = seen.get("fallback_reason")
+        return dict(seen.get("answer", ANSWER))
 
     monkeypatch.setattr(rag_api, "generate_answer", generate_answer)
+    # The model list differs per machine (.env adds "ollama:<OLLAMA_MODEL>"); pin it
+    monkeypatch.setattr(config, "LLM_MODELS", GROQ_ONLY_MODELS + ["ollama:llama3.2:3b"])
     return seen
 
 
@@ -170,17 +291,21 @@ def test_get_rag_answer_reports_model_prompt_citations_and_why(monkeypatch, fake
     fake = FakeRetriever(llm_used=True)
     monkeypatch.setattr(rag_api, "get_retriever", lambda: fake)
     history = [{"role": "user", "content": "Where is the SMS webhook parsed?"}, {"role": "assistant", "content": "A"}]
-    model = config.LLM_MODELS[0]
+    model = GROQ_ONLY_MODELS[1]
 
     out = rag_api.get_rag_answer("where is it validated?", history=history, repo="ushahidi", model=model)
 
-    # retrieval got the expanded query, the generator the original question + history + model
-    assert out["retrieval_query"] == "where is it validated? Where is the SMS webhook parsed?"
-    assert fake.calls[0] == {"question": out["retrieval_query"], "use_llm": True, "repo": "ushahidi", "model": model}
+    # retrieval got the question unchanged plus the previous turn as embedding context;
+    # the generator the original question + history + model
+    assert out["retrieval_query"] == "where is it validated?"
+    assert out["retrieval_context"] == "Where is the SMS webhook parsed?"
+    assert fake.calls[0] == {"question": "where is it validated?", "use_llm": True, "repo": "ushahidi", "model": model,
+                             "context": "Where is the SMS webhook parsed?"}
     assert fake_generation["question"] == "where is it validated?" and fake_generation["history"] == history
     assert fake_generation["model"] == model and len(fake_generation["results"]) == rag_api.ANSWER_CONTEXT_K
 
-    assert out["llm_used"] is True and out["llm_model"] == model and out["prompt_version"] == "answer@v2"
+    assert out["llm_used"] is True and out["llm_model"] == model and out["prompt_version"] == "answer@v3"
+    assert out["warning"] is None
     assert out["answer"]["citations"] == {
         "cited": [1, 4], "invalid": [4], "cited_files": ["src/C.php"], "uncited_sources": [2, 3], "grounded": False,
     }
@@ -197,14 +322,57 @@ def test_get_rag_answer_reports_model_prompt_citations_and_why(monkeypatch, fake
     assert [s["why"]["final_rank"] for s in out["sources"]] == [1, 2, 3, 4]
     assert out["timings"]["retrieval_ms"] == 12 and "total_ms" in out["timings"]
 
+    # sources are the top EVIDENCE_K; only the first ANSWER_CONTEXT_K were in the prompt
+    assert [s["in_prompt"] for s in out["sources"]] == [True, True, True, False]
+    assert [s["file"] for s in out["sources"] if s["in_prompt"]] == [r["source"] for r in fake_generation["results"]]
+
 
 def test_get_rag_answer_without_history_or_model(retriever, fake_generation):
     out = rag_api.get_rag_answer("Where is the SMS webhook parsed?")
 
-    assert out["retrieval_query"] == "Where is the SMS webhook parsed?"
-    assert retriever.calls[0] == {"question": out["retrieval_query"], "use_llm": True, "repo": config.DEFAULT_REPO, "model": None}
-    assert out["prompt_version"] == "answer@v1" and out["llm_model"] == config.GROQ_MODEL
+    assert out["retrieval_query"] == "Where is the SMS webhook parsed?" and out["retrieval_context"] is None
+    assert retriever.calls[0] == {"question": out["retrieval_query"], "use_llm": True, "repo": config.DEFAULT_REPO,
+                                  "model": None, "context": None}
+    assert out["prompt_version"] == "answer@v3" and out["llm_model"] == config.GROQ_MODEL
     assert out["sources"][0]["why"]["reranked_by_llm"] is False and out["warning"] is None
+
+
+def test_get_rag_answer_keeps_the_diagram_the_llm_wrote(retriever, fake_generation):
+    own = "graph TD\n    A[\"SMSSyncController::incoming\"] --> B[\"Message\"]"
+    fake_generation["answer"] = {**ANSWER, "diagram_type": "mermaid", "diagram_code": own}
+
+    answer = rag_api.get_rag_answer("Where is the SMS webhook parsed?")["answer"]
+
+    assert answer["diagram_code"] == own and answer["diagram_type"] == "mermaid"
+    # the backup built from the retrieved code is still sent for a diagram that fails to render
+    assert answer["fallback_diagram_code"].startswith("graph TD") and answer["fallback_diagram_code"] != own
+
+
+def test_explicitly_chosen_local_model_gets_a_neutral_note(retriever, fake_generation):
+    fake_generation["provider"] = "ollama:llama3.2:3b"
+
+    out = rag_api.get_rag_answer("Where is SMS parsed?", model="ollama:llama3.2:3b")
+
+    assert out["warning"].startswith("Answered by the local llama3.2:3b model as requested")
+    assert "rate-limited" not in out["warning"] and "Groq" in out["warning"]
+    assert out["llm_provider"] == "ollama:llama3.2:3b" and out["prompt_version"] == "local_answer@v2"
+    # the compact local prompt holds only LOCAL_CONTEXT_CHUNKS chunks
+    assert [s["in_prompt"] for s in out["sources"]] == [True] * generator.LOCAL_CONTEXT_CHUNKS + [False, False]
+
+
+@pytest.mark.parametrize("reason", [
+    "No Groq key could answer (rejected)",
+    "No Groq key could answer (rate-limited or rejected)",
+    "No Groq key is configured",
+])
+def test_local_fallback_note_is_worded_from_the_actual_key_errors(retriever, fake_generation, reason):
+    fake_generation["provider"] = "ollama:llama3.2:3b"
+    fake_generation["fallback_reason"] = reason
+
+    warning = rag_api.get_rag_answer("Where is SMS parsed?")["warning"]
+
+    assert warning.startswith(reason + ", so the local llama3.2:3b model wrote this short answer")
+    assert "Every Groq key is rate-limited" not in warning
 
 
 def test_get_rag_answer_no_llm_keeps_sources_and_sets_nulls(retriever, monkeypatch):
@@ -215,6 +383,7 @@ def test_get_rag_answer_no_llm_keeps_sources_and_sets_nulls(retriever, monkeypat
     assert out["answer"] is None and out["llm_used"] is False
     assert out["llm_model"] is None and out["prompt_version"] is None
     assert "No LLM configured" in out["warning"] and len(out["sources"]) == 4
+    assert not any(s["in_prompt"] for s in out["sources"])
 
 
 def test_get_rag_answer_generation_error_becomes_warning(retriever, monkeypatch):
@@ -226,6 +395,25 @@ def test_get_rag_answer_generation_error_becomes_warning(retriever, monkeypatch)
     out = rag_api.get_rag_answer("q")
 
     assert out["answer"] is None and out["warning"] == "Groq request failed on all 4 key(s)."
+
+
+def test_get_rag_answer_never_goes_dark_with_the_real_generator(retriever, monkeypatch):
+    """The real generate_answer, a client whose every call fails: search results plus the reason, no exception."""
+
+    class Failing:
+        api_keys, ollama_model = ["k1"], ""
+
+        def complete(self, prompt, **kwargs):
+            raise llm.LLMRequestError("Groq rate limit reached on all 4 key(s) (HTTP 429). Wait a minute and try again.")
+
+    monkeypatch.setattr(generator, "get_llm", lambda *a, **k: Failing())
+
+    out = rag_api.get_rag_answer("Where is SMS parsed?")
+
+    assert out["answer"] is None and out["llm_used"] is False and out["llm_provider"] is None
+    assert out["warning"].startswith("Groq rate limit reached on all 4 key(s)")
+    assert [s["file"] for s in out["sources"]] == ["src/A.php", "src/B.php", "src/C.php", "src/D.php"]
+    assert not any(s["in_prompt"] for s in out["sources"])
 
 
 def test_get_rag_answer_rejects_unknown_model_before_retrieval(retriever):
@@ -243,6 +431,20 @@ def test_score_breakdown_tolerates_legacy_rows():
     assert why["reranked_by_llm"] is True
 
 
+def test_only_the_hybrid_top_rerank_top_k_count_as_reranked(monkeypatch):
+    # The reranker sees hybrid ranks 1..RERANK_TOP_K (25, measured 2026-10-07); rank 26 kept its place
+    monkeypatch.setattr(config, "RERANK_TOP_K", 25)
+    ranks = {"semantic": {}, "hybrid": {("last", 1): 25, ("next", 1): 26}, "final": {}}
+
+    def reranked(source, llm_used=True):
+        return rag_api.score_breakdown({"source": source, "start_line": 1}, ranks, llm_used=llm_used)["reranked_by_llm"]
+
+    assert reranked("last") is True
+    assert reranked("next") is False
+    assert reranked("last", llm_used=False) is False
+    assert reranked("not ranked") is False
+
+
 # ---- stats ---------------------------------------------------------------------
 
 def test_get_stats_lists_models_and_prompt_versions(retriever, monkeypatch):
@@ -252,7 +454,10 @@ def test_get_stats_lists_models_and_prompt_versions(retriever, monkeypatch):
 
     assert stats["chunks"] == 4 and stats["llm_keys"] == 2 and stats["llm_configured"] is True
     assert stats["models"] == config.LLM_MODELS and stats["default_model"] == config.GROQ_MODEL
-    assert stats["prompt_versions"]["answer"]["versions"] == ["v1", "v2"]
+    assert stats["prompt_versions"]["answer"] == {
+        "default": "v3", "versions": ["v1", "v2", "v3"], "purpose": prompts.PROMPTS["answer"]["v3"]["purpose"],
+    }
+    assert stats["prompt_versions"]["rerank"]["default"] == "v1"
     assert stats["prompt_versions"]["refactor"]["default"] == "v1"
 
 
@@ -312,6 +517,52 @@ def test_resolve_chunk_falls_back_to_the_repository_checkout(retriever, monkeypa
 
     # paths outside the checkout are refused
     assert rag_api.read_repo_span("../etc/passwd", 1, 2) is None
+
+
+@pytest.mark.parametrize("scope", ["all", "ALL", " All "])
+def test_explain_with_repo_all_looks_in_every_repository(retriever, monkeypatch, scope):
+    # Review finding 2026-10-21: "all" reached find_chunk as a repository name and every request answered 404
+    monkeypatch.setattr(rag_api, "explain_chunk", lambda chunk, question=None, model=None: {
+        "explanation": chunk["source"], "prompt_version": "explain@v1"})
+
+    out = rag_api.explain_source(file="src/C.php", start_line=20, repo=scope)
+
+    assert retriever.found == [None]               # None = every repository for find_chunk
+    assert out["chunk"]["file"] == "src/C.php" and out["explanation"] == "src/C.php"
+
+
+def test_repo_all_reads_an_unindexed_span_from_the_default_checkout(retriever, monkeypatch, tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "New.php").write_text("<?php\nline2\nline3\n", encoding="utf-8")
+    monkeypatch.setattr(config, "REPOS", {**config.REPOS, config.DEFAULT_REPO: {**config.REPOS[config.DEFAULT_REPO], "path": tmp_path}})
+    seen = []
+    monkeypatch.setattr(rag_api, "suggest_refactor", lambda chunk, goal=None, model=None: seen.append(chunk) or {
+        "diff": "--- a/src/New.php\n+++ b/src/New.php\n@@ -2 +2 @@\n-line2\n+line two\n", "rationale": "r",
+        "prompt_version": "refactor@v1"})
+
+    out = rag_api.refactor_source(file="src/New.php", start_line=2, end_line=3, repo="all")
+
+    assert retriever.found == [None]
+    assert seen[0]["content"] == "line2\nline3" and seen[0]["repo"] == config.DEFAULT_REPO
+    assert out["chunk"]["repo"] == config.DEFAULT_REPO and out["diff"].startswith("--- a/src/New.php")
+
+
+def test_named_repo_is_still_passed_through(retriever):
+    rag_api.resolve_chunk(file="src/C.php", start_line=20, repo="self")
+    rag_api.resolve_chunk(file="src/C.php", start_line=20)
+
+    assert retriever.found == ["self", None]
+
+
+def test_refactor_with_the_local_model_is_a_model_choice_error(retriever, monkeypatch):
+    # 422 in app.py (UnknownModelError is a ValueError), not a 502 GenerationError
+    monkeypatch.setattr(config, "LLM_MODELS", GROQ_ONLY_MODELS + ["ollama:llama3.2:3b"])
+
+    with pytest.raises(llm.UnknownModelError, match="pick a Groq model for Suggest refactor") as info:
+        rag_api.refactor_source(chunk_id="src/A.php:1", model="ollama:llama3.2:3b")
+
+    assert isinstance(info.value, llm.ModelNotAllowedError) and isinstance(info.value, ValueError)
+    assert not isinstance(info.value, generator.GenerationError)
 
 
 def test_explain_source_without_llm_raises_generation_error(retriever, monkeypatch):

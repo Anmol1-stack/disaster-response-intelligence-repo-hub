@@ -165,7 +165,18 @@ def test_format_history_block():
     assert format_history([]) == ""
 
 
-def test_generate_answer_with_history_uses_v2_and_counts_it_in_the_prompt(fake_llm):
+HISTORY_BLOCK = "PREVIOUS CONVERSATION (oldest first; for reference resolution only):"
+
+
+@pytest.fixture
+def pinned_repos(monkeypatch):
+    """config.REPOS languages as configured on 2026-10-21, pinned so the role-line checks do not follow config edits."""
+    monkeypatch.setattr(config, "REPOS", {"ushahidi": {"languages": ["php", "markdown"]},
+                                          "self": {"languages": ["python", "markdown"]}})
+    monkeypatch.setattr(config, "DEFAULT_REPO", "ushahidi")
+
+
+def test_generate_answer_uses_v3_with_the_history_block_only_when_given(fake_llm, pinned_repos):
     fake_llm["client"] = FakeClient(VALID)
     history = [{"role": "user", "content": "Where is SMS parsed?"}, {"role": "assistant", "content": "SMSSyncController"}]
 
@@ -173,22 +184,86 @@ def test_generate_answer_with_history_uses_v2_and_counts_it_in_the_prompt(fake_l
 
     assert answer["simple"] == "S"
     prompt = fake_llm["client"].calls[0][0]
-    assert "PREVIOUS CONVERSATION" in prompt and "User: Where is SMS parsed?" in prompt
-    assert generator.last_prompt_version() == "answer@v2"
+    assert HISTORY_BLOCK in prompt and "User: Where is SMS parsed?" in prompt
+    assert prompt.startswith("\nYou are a codebase assistant for the Ushahidi crisis-mapping platform (PHP).")
+    assert generator.last_prompt_version() == "answer@v3"
 
     generator.generate_answer("q", [CHUNK])
-    assert generator.last_prompt_version() == "answer@v1"
+    assert HISTORY_BLOCK not in fake_llm["client"].calls[1][0]
+    assert generator.last_prompt_version() == "answer@v3"
+
+
+def test_generate_answer_names_this_projects_python_code_for_repo_self(fake_llm, pinned_repos):
+    fake_llm["client"] = FakeClient(VALID)
+    own = {**CHUNK, "repo": "self", "source": "rag/retrieval.py", "namespace": "rag.retrieval",
+           "class": "Retriever", "method": "search"}
+
+    generator.generate_answer("Where is the reranker called?", [own])
+
+    prompt = fake_llm["client"].calls[0][0]
+    assert "codebase assistant for this project's own code (Python)." in prompt
+    assert "Ushahidi" not in prompt.split("USER QUESTION:")[0]
+
+
+def test_generate_answer_turns_llm_request_errors_into_generation_errors(fake_llm):
+    # "Never goes dark": the API turns a GenerationError into search results plus a warning
+    class Failing(FakeClient):
+        def complete(self, prompt, **kwargs):
+            raise llm.LLMRequestError("Groq request failed on all 4 key(s). [key 4: timeout]")
+
+    fake_llm["client"] = Failing("")
+
+    with pytest.raises(GenerationError, match="Groq request failed on all 4 key") as info:
+        generator.generate_answer("q", [CHUNK])
+
+    assert isinstance(info.value.__cause__, llm.LLMRequestError)
 
 
 # ---- model selection ------------------------------------------------------
 
-def test_generate_answer_forwards_the_model(fake_llm):
+def test_generate_answer_forwards_the_model(fake_llm, monkeypatch):
+    # Pinned: on the VM config.LLM_MODELS[-1] is "ollama:<OLLAMA_MODEL>" (.env), in CI a Groq id
+    monkeypatch.setattr(config, "LLM_MODELS", ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"])
     fake_llm["client"] = FakeClient(VALID)
-    model = config.LLM_MODELS[-1]
 
-    generator.generate_answer("q", [CHUNK], model=model)
+    generator.generate_answer("q", [CHUNK], model="openai/gpt-oss-20b")
 
-    assert fake_llm["model"] == model
+    assert fake_llm["model"] == "openai/gpt-oss-20b"
+    assert generator.last_prompt_version() == "answer@v3"
+
+
+def test_local_answer_errors_say_what_actually_happened():
+    junk = "within within within within within"
+
+    with pytest.raises(GenerationError) as chosen:
+        generator.local_answer(junk, explicit=True)
+
+    assert str(chosen.value).startswith("The local model returned unusable text")
+    assert "rate-limited" not in str(chosen.value) and "pick a Groq model" in str(chosen.value)
+
+    with pytest.raises(GenerationError) as fallback:
+        generator.local_answer(junk, reason="No Groq key could answer (rejected)")
+
+    assert str(fallback.value).startswith("No Groq key could answer (rejected), and the local fallback model")
+
+    assert generator.local_answer("SMS reports are parsed in SMSSyncController::incoming.")["simple"].startswith("SMS")
+
+
+def test_generate_answer_passes_the_fallback_reason_to_the_local_answer(monkeypatch):
+    class LocalFallback:
+        api_keys, ollama_model = ["k1"], "llama3.2:3b"
+        last_provider, last_model = "ollama:llama3.2:3b", "ollama:llama3.2:3b"
+        fallback_reason = "No Groq key could answer (rate-limited)"
+
+        def complete(self, prompt, **kwargs):
+            return "junk junk junk junk junk"
+
+    monkeypatch.setattr(generator, "get_llm", lambda *a, **k: LocalFallback())
+
+    with pytest.raises(GenerationError, match=r"^No Groq key could answer \(rate-limited\), and the local fallback"):
+        generator.generate_answer("q", [CHUNK])
+
+    assert generator.last_prompt_version() == "local_answer@v2"
 
 
 def test_generate_answer_rejects_unknown_model(monkeypatch):
@@ -289,7 +364,61 @@ def test_parse_refactor_reply_salvages_a_broken_json_wrapper():
 
     out = parse_refactor_reply(raw, CHUNK["source"])
 
-    assert out["diff"] == GOOD_DIFF and out["rationale"] == ""
+    # the raw diff is kept verbatim, and the rationale is no longer dropped
+    assert out == {"diff": GOOD_DIFF, "rationale": "unescaped newlines broke the JSON"}
+
+
+# Review finding 2026-10-21, exactly as models write it: newlines escaped
+# as \n, but the PHP namespace backslashes NOT doubled (\U, \C, \E are not
+# JSON escapes), so json.loads rejects the object. The old fallback
+# returned the still-escaped text as a one-line "diff" full of literal \n
+# that passed validation, and dropped the rationale.
+BAD_ESCAPE_REPLY = (
+    '{"diff": "--- a/src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php\\n'
+    '+++ b/src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php\\n'
+    '@@ -32,4 +32,4 @@\\n'
+    '-protected function verifyEntityLoaded(Entity $entity, $lookup)\\n'
+    '+protected function verifyEntityLoaded(\\Ushahidi\\Core\\Entity $entity, $lookup)\\n", '
+    '"rationale": "Uses the fully qualified \\Ushahidi\\Core\\Entity type so the import is not needed."}'
+)
+
+
+def test_parse_refactor_reply_decodes_undoubled_php_backslashes():
+    with pytest.raises(ValueError, match="Invalid \\\\escape"):
+        json.loads(BAD_ESCAPE_REPLY)
+
+    out = parse_refactor_reply(BAD_ESCAPE_REPLY, CHUNK["source"])
+
+    assert out["diff"] == (
+        "--- a/src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php\n"
+        "+++ b/src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php\n"
+        "@@ -32,4 +32,4 @@\n"
+        "-protected function verifyEntityLoaded(Entity $entity, $lookup)\n"
+        "+protected function verifyEntityLoaded(\\Ushahidi\\Core\\Entity $entity, $lookup)\n"
+    )
+    assert "\\n" not in out["diff"] and len(out["diff"].splitlines()) == 5
+    assert out["rationale"] == "Uses the fully qualified \\Ushahidi\\Core\\Entity type so the import is not needed."
+
+
+def test_parse_refactor_reply_salvages_the_rationale_in_either_order_and_inside_a_fence():
+    rationale_first = '```json\n{"rationale": "Says \\"why\\".", ' + BAD_ESCAPE_REPLY[1:].split(', "rationale"')[0] + "}\n```"
+
+    out = parse_refactor_reply(rationale_first, CHUNK["source"])
+
+    assert out["rationale"] == 'Says "why".'
+    assert out["diff"].startswith("--- a/src/") and out["diff"].endswith("$lookup)\n") and "\\n" not in out["diff"]
+
+
+def test_parse_refactor_reply_decodes_a_twice_escaped_diff():
+    raw = json.dumps({"diff": GOOD_DIFF.replace("\n", "\\n"), "rationale": "r"})
+
+    assert parse_refactor_reply(raw, CHUNK["source"])["diff"] == GOOD_DIFF
+
+
+def test_decode_json_string_keeps_what_is_not_a_json_escape():
+    assert generator.decode_json_string('a\\nb \\Ushahidi\\Core \\"q\\" "bare" \\\\x \\u00e9 \\u12') == \
+        'a\nb \\Ushahidi\\Core "q" "bare" \\x é \\u12'
+    assert generator.decode_json_string("ends with \\") == "ends with \\"
 
 
 def test_parse_refactor_reply_accepts_git_header_and_hunk_only_diffs():
@@ -306,6 +435,11 @@ def test_parse_refactor_reply_accepts_git_header_and_hunk_only_diffs():
     ('{"diff": "protected function x() {}", "rationale": "r"}', "no ---/\\+\\+\\+/@@ header"),
     ("--- a/src/Other.php\n+++ b/src/Other.php\n@@ -1 +1 @@\n-a\n+b\n", "never mentions it"),
     ("", "did not return a unified diff"),
+    # a header but everything on one line: nothing a reviewer could apply
+    ('{"diff": "--- a/VerifyEntityLoaded.php +++ b/VerifyEntityLoaded.php @@ -32 +32 @@ -a +b", "rationale": "r"}',
+     "single line"),
+    ('{"diff": "--- a/VerifyEntityLoaded.php +++ b/x \\Ushahidi @@ -1 +1 @@", "rationale": "bad \\escape"}',
+     "single line"),
 ])
 def test_parse_refactor_reply_rejects_non_diffs(raw, reason):
     with pytest.raises(GenerationError, match=reason):
@@ -371,5 +505,10 @@ def test_local_model_is_capped_for_explain_and_refused_for_refactor(monkeypatch)
     generator.explain_chunk(chunk, model=None)
     assert calls[-1] == {"fallback": False, "local_max_tokens": None}
 
-    with pytest.raises(generator.GenerationError, match="pick a Groq model for Suggest refactor"):
+    # A client choice, not a server failure: UnknownModelError (422 in app.py), never GenerationError (502)
+    with pytest.raises(llm.UnknownModelError, match="pick a Groq model for Suggest refactor") as info:
         generator.suggest_refactor(chunk, model="ollama:tiny")
+
+    assert isinstance(info.value, llm.ModelNotAllowedError) and isinstance(info.value, ValueError)
+    assert not isinstance(info.value, generator.GenerationError)
+    assert len(calls) == 2                     # refused before any LLM call

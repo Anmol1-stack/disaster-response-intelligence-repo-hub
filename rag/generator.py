@@ -48,13 +48,13 @@ _LAST_PROMPT = threading.local()
 
 
 def last_prompt_version():
-    """"answer@v1" / "answer@v2" / ... for the latest generate_answer on this thread, or None."""
+    """"answer@v3" / "local_answer@v2" / ... for the latest generate_answer on this thread, or None."""
 
     return getattr(_LAST_PROMPT, "version", None)
 
 
 # ============================================================
-# 1. Answer prompt (prompts "answer" v1 / v2)
+# 1. Answer prompt (prompts "answer"; v3 by default)
 # ============================================================
 
 def format_sources(results):
@@ -115,7 +115,7 @@ def normalize_history(history):
 
 
 def format_history(history):
-    """The PREVIOUS CONVERSATION block for answer@v2, or "" when there is no usable history."""
+    """The PREVIOUS CONVERSATION block for answer v2/v3, or "" when there is no usable history."""
 
     turns = normalize_history(history)
 
@@ -132,27 +132,33 @@ def format_history(history):
     return "\n".join(lines) + "\n"
 
 
-def build_answer_prompt(question, results, history=None):
+def build_answer_prompt(question, results, history=None, version=None):
     """
-    Render the answer prompt: "answer" v1 (unchanged since 2026-10-07)
-    or, when `history` holds at least one usable turn, v2 with the
-    PREVIOUS CONVERSATION block. Returns the text; the version used is
-    available through answer_prompt().
+    Render the answer prompt (default version: v3, which names the shown
+    chunks' repository and language and carries the PREVIOUS CONVERSATION
+    block when `history` holds a usable turn). Returns the text; the
+    version tag is available through answer_prompt().
     """
 
-    return answer_prompt(question, results, history)[0]
+    return answer_prompt(question, results, history, version)[0]
 
 
-def answer_prompt(question, results, history=None):
-    """(prompt text, "answer@vN") - v2 only when history is given."""
+def answer_prompt(question, results, history=None, version=None):
+    """
+    (prompt text, "answer@vN"). `version` None = prompts.DEFAULTS
+    ("v3" since 2026-10-21). "v1" / "v2" re-render the earlier templates
+    for comparisons: both say "the Ushahidi PHP repository", and v1 has
+    no history slot (a given history is not shown to the model).
+    """
 
-    block = format_history(history)
+    fields = {
+        "question": question,
+        "context": format_sources(results),
+        "history": format_history(history),
+        **prompts.repository_fields(results),
+    }
 
-    if block:
-
-        return prompts.render("answer", "v2", question=question, context=format_sources(results), history=block)
-
-    return prompts.render("answer", "v1", question=question, context=format_sources(results))
+    return prompts.render("answer", version, **fields)
 
 
 # ============================================================
@@ -325,12 +331,27 @@ def build_local_prompt(question, results):
     Compact prompt for the slow local fallback model: two code chunks,
     a plain-text answer of a few sentences (small models handle plain
     text far more reliably than a JSON schema). Rendered from prompts
-    "local_answer" (text unchanged since 2026-10-07).
+    "local_answer" (default v2: the 2026-10-07 text with the shown
+    chunks' repository and language named).
     """
 
-    text, _ = prompts.render("local_answer", question=question, code_blocks=format_local_code(results))
+    text, _ = prompts.render(
+        "local_answer", question=question, code_blocks=format_local_code(results),
+        **prompts.repository_fields(results[:LOCAL_CONTEXT_CHUNKS]),
+    )
 
     return text
+
+
+def chunks_in_prompt(results, local=False):
+    """
+    How many of `results` an answer prompt shows the model: all of them
+    (the API passes its first ANSWER_CONTEXT_K), or only the first
+    LOCAL_CONTEXT_CHUNKS when the compact local prompt was used. The API
+    marks those sources "in_prompt" so the UI can show what the model read.
+    """
+
+    return min(len(results), LOCAL_CONTEXT_CHUNKS) if local else len(results)
 
 
 def looks_degenerate(text):
@@ -369,15 +390,27 @@ def looks_degenerate(text):
     return len(words) >= 30 and len({w.lower() for w in words}) / len(words) < 0.35
 
 
-def local_answer(text):
-    """Wrap the local model's plain text as an answer (diagram comes from the backup)."""
+def local_answer(text, explicit=False, reason=None):
+    """
+    Wrap the local model's plain text as an answer (diagram comes from the
+    backup). Junk raises GenerationError worded from what happened: the
+    request picked the local model by name (`explicit`), or it stood in
+    because no Groq key could answer (`reason`, llm.last_fallback_reason()
+    - it used to claim "rate-limited" even for rejected keys).
+    """
 
     text = strip_reasoning(text).strip()
 
     if looks_degenerate(text):
 
+        if explicit:
+
+            raise GenerationError(
+                "The local model returned unusable text: showing search results only. Try again, or pick a Groq model."
+            )
+
         raise GenerationError(
-            "Every Groq key is rate-limited and the local fallback model returned unusable text: "
+            f"{reason or 'No Groq key could answer'}, and the local fallback model returned unusable text: "
             "showing search results only. Try again in a minute."
         )
 
@@ -392,9 +425,10 @@ def generate_answer(question, results, history=None, model=None):
     """
     Returns the parsed answer dict, or None when no LLM is configured.
     Raises GenerationError when the LLM call fails or `model` is not in
-    config.LLM_MODELS. `history` ([{role, content}], newest last) turns
-    the prompt into answer@v2; the version used is in
-    last_prompt_version(). An "ollama:<name>" model answers with the
+    config.LLM_MODELS. `history` ([{role, content}], newest last) adds
+    the PREVIOUS CONVERSATION block to the prompt; the version used
+    ("answer@v3", or "local_answer@v2" when the local model answered) is
+    in last_prompt_version(). An "ollama:<name>" model answers with the
     compact local prompt directly.
     """
 
@@ -434,7 +468,7 @@ def generate_answer(question, results, history=None, model=None):
 
         _LAST_PROMPT.version = "local_answer@" + prompts.DEFAULTS["local_answer"]
 
-        return local_answer(reply)
+        return local_answer(reply, explicit=is_local_model(model), reason=llm_module.last_fallback_reason())
 
     return parse_answer(reply)
 
@@ -552,15 +586,50 @@ _DIFF_START = re.compile(r"^(?:diff --git |--- |\+\+\+ |@@ )", re.MULTILINE)
 # Where a diff begins inside prose or a JSON object the model failed to escape
 _DIFF_ANYWHERE = re.compile(r'(?:^|"diff"\s*:\s*")(?=diff --git |--- |\+\+\+ |@@ )', re.MULTILINE)
 
+# The "rationale" string of a JSON object json.loads rejected (before or after "diff")
+_RATIONALE_FIELD = re.compile(r'"rationale"\s*:\s*"(.*?)"\s*(?:,\s*"diff"\s*:|\})', re.DOTALL)
+
+# Inside a JSON string: a valid escape (kept), any other backslash, a bare quote
+_JSON_STRING_TOKEN = re.compile(r'\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})|\\|"')
+
+
+def decode_json_string(body):
+    """
+    Decode the inside of a JSON string leniently: a backslash that does
+    not start a valid JSON escape stays a literal backslash, a bare quote
+    stays a quote and raw control characters are allowed. Models write
+    PHP namespaces (\\Ushahidi\\Core\\...) without doubling the
+    backslashes, which makes json.loads reject the whole reply (found in
+    review, 2026-10-21). Returns `body` unchanged if it still fails.
+    """
+
+    def repair(match):
+
+        token = match.group(0)
+
+        return {"\\": "\\\\", '"': '\\"'}.get(token, token)
+
+    try:
+
+        return json.JSONDecoder(strict=False).decode('"' + _JSON_STRING_TOKEN.sub(repair, body) + '"')
+
+    except ValueError:
+
+        return body
+
 
 def parse_refactor_reply(text, file):
     """
     {"diff", "rationale"} from the model reply. Accepts the requested
-    JSON object (also inside a fence or after a <think> block) or a
-    bare unified diff (rationale ""). Raises GenerationError when there
-    is no diff, when it does not start with a unified-diff header
-    ("--- ", "+++ ", "@@", or "diff --git") or when it never mentions
-    the chunk's file, so a hallucinated patch is never shown as a fix.
+    JSON object (also inside a fence or after a <think> block), a JSON
+    object json.loads rejects - raw newlines, or an undoubled PHP
+    backslash such as \\Ushahidi\\Core - whose diff and rationale are then
+    salvaged and decoded leniently, or a bare unified diff (rationale "").
+    Raises GenerationError when there is no diff, when it does not start
+    with a unified-diff header ("--- ", "+++ ", "@@", or "diff --git"),
+    when it is still one line (escaped newlines that could not be
+    decoded) or when it never mentions the chunk's file, so a
+    hallucinated or mangled patch is never shown as a fix.
     """
 
     text = strip_fences(strip_reasoning(text))
@@ -593,20 +662,39 @@ def parse_refactor_reply(text, file):
 
             diff = text[start.end():]
 
-            # A JSON object with unescaped newlines leaves its tail behind
-            diff = re.split(r'"\s*,\s*"rationale"\s*:', diff, maxsplit=1)[0]
+            # Inside a "diff": "..." string json.loads rejected: cut off the
+            # object's tail, and keep the rationale instead of dropping it
+            if start.group(0):
 
-            diff = re.sub(r'"\s*\}\s*$', "", diff)
+                diff = re.split(r'"\s*,\s*"rationale"\s*:', diff, maxsplit=1)[0]
+
+                diff = re.sub(r'"\s*\}\s*$', "", diff)
+
+                found = _RATIONALE_FIELD.search(text)
+
+                if found:
+
+                    rationale = decode_json_string(found.group(1)).strip()
 
     if diff is None:
 
         raise GenerationError("model did not return a unified diff")
+
+    if "\n" not in diff.strip():
+
+        # Still a JSON string body (its newlines are "\n" escapes): the
+        # strict parser gave up on a bad escape, or the model escaped twice
+        diff = decode_json_string(diff)
 
     diff = strip_fences(diff).strip("\n") + "\n"
 
     if not _DIFF_START.match(diff):
 
         raise GenerationError("model did not return a unified diff (no ---/+++/@@ header)")
+
+    if "\n" not in diff.rstrip("\n"):
+
+        raise GenerationError("model returned the diff as a single line (its newlines could not be decoded)")
 
     name = PurePosixPath(str(file or "")).name
 
@@ -621,8 +709,10 @@ def suggest_refactor(chunk, goal=None, model=None):
     """
     Propose ONE small, safe refactor or fix for a chunk as a unified diff
     against its file and line numbers. Returns {"diff", "rationale",
-    "prompt_version"}. Raises GenerationError when no LLM is configured,
-    the call fails, or the reply is not a unified diff for that file.
+    "prompt_version"}. Raises llm.ModelNotAllowedError (an
+    UnknownModelError, HTTP 422) for an "ollama:" model, GenerationError
+    when no LLM is configured, the call fails, or the reply is not a
+    unified diff for that file.
     """
 
     if is_local_model(model):
@@ -630,8 +720,9 @@ def suggest_refactor(chunk, goal=None, model=None):
         # Measured 2026-10-07 on the dev VM: the local 3B model writes
         # 0.6-1.5 tokens/s, so a 700-token diff would outlast OLLAMA_TIMEOUT,
         # and the 160-token local budget is too short to hold a diff.
-        # Refuse at once instead of failing after minutes.
-        raise GenerationError(
+        # Refuse at once instead of failing after minutes. The client chose
+        # the model, so this is a 422 (a choice error), not a 502.
+        raise llm_module.ModelNotAllowedError(
             "The local model is too slow to write a diff within the time limit; "
             "pick a Groq model for Suggest refactor."
         )

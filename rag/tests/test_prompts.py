@@ -29,8 +29,12 @@ def test_list_prompts_reports_default_and_versions():
     listing = prompts.list_prompts()
 
     assert listing["answer"] == {
-        "default": "v1", "versions": ["v1", "v2"], "purpose": prompts.PROMPTS["answer"]["v1"]["purpose"],
+        "default": "v3", "versions": ["v1", "v2", "v3"], "purpose": prompts.PROMPTS["answer"]["v3"]["purpose"],
     }
+    assert listing["local_answer"]["default"] == "v2" and listing["local_answer"]["versions"] == ["v1", "v2"]
+    # rerank v1 stays the default: MRR@10 0.853 was measured with its exact text
+    assert listing["rerank"]["default"] == "v1" and listing["rerank"]["versions"] == ["v1", "v2"]
+    assert "PHP" in listing["rerank"]["purpose"] and "0.853" in listing["rerank"]["purpose"]
     assert set(listing) == set(prompts.PROMPTS)
 
 
@@ -93,12 +97,106 @@ def test_answer_v2_adds_history_block_and_keeps_v1_rules():
             assert line in v2, line
 
 
+def test_answer_v2_grounding_rule_for_the_conversation():
+    v2 = prompts.PROMPTS["answer"]["v2"]["template"]
+
+    assert (
+        '6. The PREVIOUS CONVERSATION only tells you what words like "it" or "that method" refer to. '
+        "Evidence must still come from the REPOSITORY CONTEXT above; never cite the conversation as a SOURCE.\n"
+        "\nCRITICAL: Output ONLY valid JSON."
+    ) in v2
+
+
+def test_answer_v1_and_v2_are_kept_unchanged_for_comparability():
+    # the 2026-10-07 role line; a changed v1/v2 would make old measurements incomparable
+    for version in ("v1", "v2"):
+        template = prompts.PROMPTS["answer"][version]["template"]
+        assert template.startswith("\nYou are a codebase assistant for the Ushahidi PHP repository.\n")
+        assert "{repository}" not in template and "{language}" not in template
+    assert prompts.PROMPTS["local_answer"]["v1"]["template"].startswith(
+        "You are a codebase assistant for the Ushahidi PHP repository.\n")
+    assert prompts.PROMPTS["rerank"]["v1"]["template"].startswith(
+        "\nYou are a code-retrieval reranker for a PHP repository.\n")
+
+
+def test_answer_v3_names_the_repository_and_keeps_every_v2_rule():
+    v2 = prompts.PROMPTS["answer"]["v2"]["template"]
+    v3 = prompts.PROMPTS["answer"]["v3"]["template"]
+
+    assert v3.startswith("\nYou are a codebase assistant for {repository} ({language}).\n")
+    assert "Ushahidi PHP" not in v3 and "{history}" in v3
+    # apart from the role line and rule 6 (worded for questions with and without history) v3 is v2
+    differing = [line for line in v2.splitlines() if line not in v3.splitlines()]
+    assert differing == ["You are a codebase assistant for the Ushahidi PHP repository.",
+                         [line for line in v2.splitlines() if line.startswith("6. ")][0]]
+    assert "6. If a PREVIOUS CONVERSATION is shown, it only tells you what words like \"it\"" in v3
+    assert "never cite the conversation as a SOURCE." in v3
+
+
+def test_new_role_lines_are_the_only_change_in_rerank_v2_and_local_answer_v2():
+    for name in ("rerank", "local_answer"):
+        old = prompts.PROMPTS[name]["v1"]["template"].splitlines()
+        new = prompts.PROMPTS[name]["v2"]["template"].splitlines()
+        changed = [(a, b) for a, b in zip(old, new, strict=True) if a != b]
+        assert len(changed) == 1 and "{repository} ({language})" in changed[0][1], name
+
+
 def test_query_formulation_registers_the_sourcegraph_cookbook_verbatim():
     text, tag = prompts.render("query_formulation", base="repo:^github.com/ushahidi/platform$", question="q")
 
     assert tag == "query_formulation@v1"
     assert sourcegraph.QUERY_COOKBOOK.strip() in text
     assert text.endswith("QUESTION: q\nQUERY:")
+
+
+def test_registered_query_formulation_is_exactly_what_sourcegraph_sends():
+    sent = []
+
+    def complete(prompt):
+        sent.append(prompt)
+        return "QUERY: repo:x sms"
+
+    question = "Where is an incoming SMS {report} parsed?"
+    sourcegraph.formulate_query_llm(question, complete)
+
+    registered, _ = prompts.render("query_formulation", base=sourcegraph.repo_filter(), question=question)
+
+    assert sent == [registered]
+
+
+# ---- repository fields (answer v3, local_answer v2, rerank v2) ----------------
+
+@pytest.fixture(autouse=True)
+def two_repositories(monkeypatch):
+    """The two repositories of config.REPOS, pinned so these tests do not follow config edits."""
+    monkeypatch.setattr(prompts.config, "REPOS", {
+        "ushahidi": {"languages": ["php", "markdown"]},
+        "self": {"languages": ["python", "markdown"]},
+    })
+    monkeypatch.setattr(prompts.config, "DEFAULT_REPO", "ushahidi")
+
+
+def test_repository_fields_follow_the_chunks():
+    ushahidi = {"repo": "ushahidi", "source": "src/A.php"}
+    own = {"repo": "self", "source": "rag/llm.py"}
+
+    assert prompts.repository_fields([ushahidi]) == {"repository": "the Ushahidi crisis-mapping platform", "language": "PHP"}
+    assert prompts.repository_fields([own, own]) == {"repository": "this project's own code", "language": "Python"}
+    assert prompts.repository_fields([own, ushahidi]) == {
+        "repository": "this project's own code and the Ushahidi crisis-mapping platform", "language": "Python and PHP",
+    }
+
+
+def test_repository_fields_defaults():
+    expected = {"repository": "the Ushahidi crisis-mapping platform", "language": "PHP"}
+
+    assert prompts.repository_fields([]) == expected
+    assert prompts.repository_fields([{"source": "src/A.php"}]) == expected            # legacy row without "repo"
+    # a repository config.REPOS does not describe: named generically, language from the file names
+    assert prompts.repository_fields([{"repo": "docs-site", "source": "x/app.js"}]) == {
+        "repository": "the docs-site repository", "language": "JavaScript",
+    }
+    assert prompts.repository_fields([{"repo": "notes", "source": "README.md"}])["language"] == "Markdown"
 
 
 def test_explain_and_refactor_templates_carry_the_chunk_location():
@@ -126,12 +224,39 @@ def test_wrappers_render_from_the_registry_with_unchanged_markers():
     assert "CODE 1: src/A.php A::run" in local and local.endswith("ANSWER:")
 
 
-def test_answer_prompt_uses_v2_only_with_history():
-    assert generator.answer_prompt("q", [RESULT])[1] == "answer@v1"
-    assert generator.answer_prompt("q", [RESULT], history=[])[1] == "answer@v1"
-    assert generator.answer_prompt("q", [RESULT], history=[{"role": "user", "content": "   "}])[1] == "answer@v1"
+HISTORY_BLOCK = "PREVIOUS CONVERSATION (oldest first; for reference resolution only):"
+
+
+def test_answer_prompt_is_v3_and_shows_the_history_block_only_with_usable_history():
+    for history in (None, [], [{"role": "user", "content": "   "}]):
+        text, tag = generator.answer_prompt("q", [RESULT], history=history)
+        assert tag == "answer@v3" and HISTORY_BLOCK not in text
 
     text, tag = generator.answer_prompt("q", [RESULT], history=[{"role": "user", "content": "Where is X?"}])
-    assert tag == "answer@v2"
-    assert "PREVIOUS CONVERSATION" in text and "User: Where is X?" in text
-    assert text.index("USER QUESTION:") < text.index("PREVIOUS CONVERSATION") < text.index("REPOSITORY CONTEXT:")
+    assert tag == "answer@v3"
+    assert HISTORY_BLOCK in text and "User: Where is X?" in text
+    assert text.index("USER QUESTION:") < text.index(HISTORY_BLOCK) < text.index("REPOSITORY CONTEXT:")
+    assert text.startswith("\nYou are a codebase assistant for the Ushahidi crisis-mapping platform (PHP).\n")
+
+
+def test_answer_prompt_can_still_render_v1_and_v2_for_comparisons():
+    history = [{"role": "user", "content": "Where is X?"}]
+
+    v1, tag1 = generator.answer_prompt("q", [RESULT], version="v1")
+    v2, tag2 = generator.answer_prompt("q", [RESULT], history=history, version="v2")
+
+    assert (tag1, tag2) == ("answer@v1", "answer@v2")
+    assert v1 == prompts.ANSWER_V1.format(question="q", context=generator.format_sources([RESULT]))
+    assert "the Ushahidi PHP repository" in v2 and "User: Where is X?" in v2
+    assert generator.build_answer_prompt("q", [RESULT], version="v1") == v1
+
+
+def test_local_and_rerank_prompts_name_the_repository_of_their_chunks():
+    own = dict(RESULT, repo="self", source="rag/llm.py")
+
+    assert generator.build_local_prompt("q", [own]).startswith(
+        "You are a codebase assistant for this project's own code (Python).\n")
+    # rerank keeps v1 by default; v2 is available for a measured switch
+    assert llm.build_rerank_prompt("q", [own]).startswith("\nYou are a code-retrieval reranker for a PHP repository.\n")
+    assert llm.build_rerank_prompt("q", [own], version="v2").startswith(
+        "\nYou are a code-retrieval reranker for this project's own code (Python).\n")
