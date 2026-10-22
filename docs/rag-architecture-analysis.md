@@ -22,7 +22,8 @@ and moving one question from rank 1 to rank 2 changes MRR@10 by 0.015.
 |---|---|---|
 | index | 6,361 chunks: Ushahidi 5,698 (commit `78f81b4b`) + this project 663 (commit `a79c605`) | `GET /api/stats`, `reports/ingestion-self-2026-10-21.log` |
 | retrieval served by the API (Chroma, 30 candidates, repo filter `ushahidi`) | semantic MRR@10 0.587, **hybrid MRR@10 0.614**, Hit@1 51.5%, Hit@5 75.8%, 0.07 s per question | `reports/eval/2026-10-21-2140-semantic-hybrid.json` |
-| with LLM reranking of the top 25 (Groq `qwen/qwen3.8-27b`) | **MRR@10 0.842**, Hit@1 78.8%, Hit@3 84.8%, Hit@5 90.9% | `reports/eval/2026-10-07-full-rerank25.json` |
+| with LLM reranking of the top 25 (Groq `qwen/qwen3.8-27b`, repo filter `ushahidi`, 2026-10-21) | **MRR@10 0.853**, Hit@1 78.8%, Hit@3 87.9%, Hit@5 97.0%; 23 s per question | `reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json` |
+| other reranking models, same retrieval | `openai/gpt-oss-120b` 0.845, `openai/gpt-oss-20b` 0.840 (Hit@1 81.8% each, Hit@5 87.9% / 84.8%) | `reports/model-rerank-comparison-2026-10-21.md` |
 | exact FAISS vs approximate Chroma HNSW | hybrid MRR@10 0.571 vs 0.586 (one question moved); query 3 ms vs 5 ms; FAISS built in 583 ms | `reports/rag-ablation-2026-10-21.md` |
 | repository filter | hybrid MRR@10 0.614 filtered vs 0.586 across both repositories | same |
 | weakest area | permission questions: 3 of 10 not in the hybrid top 10 | `reports/eval/2026-10-21-2140-semantic-hybrid.json` |
@@ -62,7 +63,7 @@ flowchart TD
 | storage | `ingestion.py` | one collection, `hnsw:space = cosine`, ids `<repo>:<n>`, batches of 500 | |
 | vector search | `retrieval.Retriever.semantic_search` | `CANDIDATES = 30`, `VECTOR_STORE = chroma` | 5 ms mean query (Chroma) |
 | hybrid scoring | `retrieval.score_candidate` | `retrieval.WEIGHTS` | MRR@10 0.587 → 0.614 |
-| LLM reranking | `llm.rerank` | `RERANK_TOP_K = 25`, `RERANK_PREVIEW_CHARS = 320` | MRR@10 0.842 |
+| LLM reranking | `llm.rerank` | `RERANK_TOP_K = 25`, `RERANK_PREVIEW_CHARS = 320` | MRR@10 0.853 (2026-10-21) |
 | generation | `generator.generate_answer` | `rag_api.ANSWER_CONTEXT_K = 3`, `EVIDENCE_K = 5` | see `docs/prompt-engineering.md` |
 
 ## 3. Ingestion and chunking
@@ -284,14 +285,15 @@ repositories; the last row is what the API serves.
 | baseline: Chroma, 30 candidates, docs, instruction, all repos | chroma | 0.425 | 0.586 | 48.5% | 66.7% | 69.7% | 5 ms | 0.06 | reference |
 | store = FAISS | faiss | 0.417 | 0.571 | 45.5% | 66.7% | 69.7% | 3 ms | 0.05 | exact search moved one question (#32, 1 → 2); faster query, no end-to-end difference |
 | 10 candidates | chroma | 0.425 | 0.596 | 51.5% | 60.6% | 72.7% | 5 ms | 0.06 | MRR up (fewer far-away chunks collect bonuses), but 2 questions leave the top 10 and Hit@3 drops 6.1 pp |
-| 50 candidates | chroma | 0.425 | 0.582 | 48.5% | 66.7% | 69.7% | 11 ms | 0.07 | no gain, 3 questions slightly down: the right chunk is already within 30 whenever it is found |
+| 50 candidates | chroma | 0.425 | 0.582 | 48.5% | 66.7% | 69.7% | 11 ms | 0.07 | no gain: 3 questions moved down (q18 9 → 10, q24 9 → not found, q26 7 → 8), none up: more far-away candidates can collect identifier bonuses and overtake the right chunk |
 | no markdown chunks | chroma | 0.597 | 0.614 | 51.5% | 66.7% | 75.8% | 15 ms | 0.06 | documentation (here: this project's reports) competes with code |
 | no query instruction | chroma | 0.478 | 0.566 | 48.5% | 57.6% | 69.7% | 6 ms | 0.05 | semantic up, hybrid down: the instruction stays on |
 | repo = ushahidi (API default) | chroma | 0.587 | 0.614 | 51.5% | 66.7% | 75.8% | 17 ms | 0.07 | same five questions improve as without markdown, docs kept |
 
-Slowest single question in any configuration: 0.12 s. Accuracy, not latency,
-decides the production setting: Chroma, 30 candidates, documentation kept,
-instruction on, repository filter on by default.
+Slowest single question in any configuration: 0.12 s, far below the 60 s target,
+so the choice between these settings is made on accuracy. The project's chosen
+setting is Chroma, 30 candidates, documentation kept, instruction on, repository
+filter on by default (the `repo = ushahidi` row).
 
 ## 10. Accuracy implications in one table
 
@@ -303,7 +305,7 @@ instruction on, repository filter on by default.
 | 30 vector candidates | 10: +0.010 MRR but 2 questions lost; 50: -0.004 | 30 |
 | FAISS exact search | -0.015 MRR (one question), 2 ms faster | Chroma default, FAISS selectable |
 | repository filter | +0.028 MRR, +3.0 pp Hit@1 | on by default |
-| LLM rerank, 25 x 320 | MRR@10 0.842 vs 0.610 hybrid | on when a Groq key is available |
+| LLM rerank, 25 x 320 | MRR@10 0.853 vs 0.614 hybrid (2026-10-21; 0.842 vs 0.610 on 2026-10-07) | on when a Groq key is available |
 | BM25 candidates | -0.009 MRR | off |
 
 ## 11. Known failure modes
@@ -381,12 +383,18 @@ docker run --rm --entrypoint "" -w /app/rag --env-file .env \
 
 The same evaluation once per Groq model (identical retrieval, only the
 reranking model changes) is scripted in `scripts/model_evals.sh`, which writes
-`reports/model-rerank-comparison-<date>.md`; it has not been run yet.
+`reports/model-rerank-comparison-<date>.md`. Run on 2026-10-21 (33 questions,
+no failed reranks): `qwen/qwen3.8-27b` 0.853 (Hit@5 97.0%), `openai/gpt-oss-120b`
+0.845 (87.9%), `openai/gpt-oss-20b` 0.840 (84.8%); the GPT-OSS models put the right
+file first more often (Hit@1 81.8% vs 78.8%) but sometimes push it out of the top
+10, so `qwen/qwen3.8-27b` stays the default.
 
 `evaluate.py` flags: `--no-llm`, `--questions`, `--pause`, `--store chroma|faiss`,
 `--candidates`, `--rerank-top-k`, `--no-query-instruction`, `--no-docs`,
-`--repo`, `--model`, `--label`, `--output`. Without `--repo` it searches **all**
-repositories, which is not what the API serves.
+`--repo`, `--model`, `--label`, `--output`. Without `--repo` it searches the API's
+default repository (`config.DEFAULT_REPO`, `ushahidi`), like the API; `--repo all`
+searches every repository (since 2026-10-22; earlier runs without `--repo` searched
+all repositories and are labelled as such).
 
 ## 14. Where LangChain, ChromaDB and FAISS fit
 
