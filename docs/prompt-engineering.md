@@ -40,15 +40,17 @@ text, tag = prompts.render("explain", question_block="", language="PHP",
 
 ### Catalogue
 
-`GET /api/stats` on 2026-10-21 listed: `answer` v1 (default) and v2; `rerank`,
-`local_answer`, `explain`, `refactor` and `query_formulation` v1.
+Registry on 2026-10-22 (`GET /api/stats` → `prompt_versions`): `answer` v1, v2,
+**v3 (default)**; `rerank` **v1 (default)**, v2; `local_answer` v1, **v2 (default)**;
+`explain`, `refactor` and `query_formulation` v1.
 
 | prompt@version | used by | input | output contract | techniques |
 |---|---|---|---|---|
-| `answer@v1` | `generator.generate_answer` (`POST /api/ask` without history), `tools/compare_models.py` | question + top 3 retrieved chunks as numbered SOURCE blocks (at most 4,000 chars each, with file and lines) | one JSON object: `simple`, `technical`, `diagram_type`, `diagram_code` | role; context-only rule; fixed refusal sentence; SOURCE citations; JSON schema; Mermaid rules |
-| `answer@v2` | `generate_answer` when the request carries at least one usable history turn | v1 + PREVIOUS CONVERSATION (last 6 turns, 1,500 chars each) | same as v1 | v1 + conversation block restricted to reference resolution (rule 6) |
-| `rerank@v1` | `llm.rerank` (`/api/ask`, `search.py`, the `llm` row of `evaluate.py`) | question + 25 numbered candidates with 320-char code previews | one line of result numbers, e.g. `4, 1, 7` | role; listwise ranking; six code-specific heuristics; one-shot output example; last-line parsing |
-| `local_answer@v1` | `generate_answer` when the local Ollama model answers | question + 2 chunks of 700 chars | 3 to 5 sentences of plain text | role; plain text instead of JSON; hard length limit; minimal context |
+| `answer@v3` (default) | `generator.generate_answer` (`POST /api/ask`, with or without history), `tools/compare_models.py` | question + top 3 retrieved chunks as numbered SOURCE blocks (at most 4,000 chars each, with file and lines) + optional PREVIOUS CONVERSATION | one JSON object: `simple`, `technical`, `diagram_type`, `diagram_code` | v2 with the role naming the repository and language of the shown chunks (`{repository}`, `{language}`, from `prompts.repository_fields`) |
+| `answer@v1`, `answer@v2` | kept for comparisons: `generator.answer_prompt(..., version="v1")` | v1: question + chunks; v2: v1 + conversation | same | v1: role; context-only rule; fixed refusal sentence; SOURCE citations; JSON schema; Mermaid rules. v2: v1 + conversation block restricted to reference resolution (rule 6). Both say "the Ushahidi PHP repository" |
+| `rerank@v1` (default) | `llm.rerank` (`/api/ask`, `search.py`, the `llm` row of `evaluate.py`) | question + 25 numbered candidates with 320-char code previews | one line of result numbers, e.g. `4, 1, 7` | role; listwise ranking; six code-specific heuristics; one-shot output example; last-line parsing. Says "a PHP repository"; kept as default because MRR@10 0.853 was measured with it (`reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json`) |
+| `rerank@v2` | registered, not default (`llm.build_rerank_prompt(..., version="v2")`) | same | same | v1 with `{repository}` / `{language}`; not yet measured |
+| `local_answer@v2` (default) | `generate_answer` when the local Ollama model answers | question + 2 chunks of 700 chars | 3 to 5 sentences of plain text | role naming the repository and language; plain text instead of JSON; hard length limit; minimal context (v1: same, "Ushahidi PHP") |
 | `explain@v1` | `generator.explain_chunk` (`POST /api/explain`, Explain button) | one chunk (at most 4,000 chars) with file, lines, unit, optional focus question | Markdown with four fixed headings, under 250 words | role + audience; grounding to the chunk with a "say so" rule; section skeleton; `file:LINE` citations; word budget |
 | `refactor@v1` | `generator.suggest_refactor` (`POST /api/refactor`, Suggest refactor button) | one chunk + goal | JSON `{"diff", "rationale"}` | role; exactly one change; behaviour preservation; scope limited to the chunk's lines; unified-diff header examples; JSON schema |
 | `query_formulation@v1` | `sourcegraph.formulate_query_llm` (`tools/sourcegraph_eval.py --llm`) | question + repository filter | one Sourcegraph query on one line | task instruction; operator cookbook; mandatory prefix re-enforced in code; `QUERY:` cue |
@@ -151,9 +153,11 @@ parsers serve two purposes:
   `tools/compare_models.py`: after removing a `<think>` block and one fence, the
   whole reply must be one JSON object with `simple` and `technical`.
 
-### 2.5 Conversation history in `answer@v2`
+### 2.5 Conversation history (`answer@v2`, kept in `answer@v3`)
 
-v2 inserts the history between the question and the context and adds rule 6:
+v2 inserted the history between the question and the context and added rule 6;
+v3 keeps both (its rule 6 starts "If a PREVIOUS CONVERSATION is shown", because one
+template now serves questions with and without history):
 
 ```text
 PREVIOUS CONVERSATION (oldest first; for reference resolution only):
@@ -170,13 +174,22 @@ History is cut to the last 6 turns of 1,500 characters each
 two stay comparable.
 
 Retrieval needs the same help: a follow-up like "what exception does it throw?"
-embeds badly alone. `rag_api.build_retrieval_query` appends the previous user
-turn (300 chars) when the question has at most 4 significant words or a pronoun
-and no code identifier. This is a rule, not an LLM call. In the live check the
-retrieval query became "what exception does it throw and which use cases call
-it? Where is verifyEntityLoaded defined?" and the first chunk retrieved was the
-method itself (`VerifyEntityLoaded.php`, lines 32-53); the API returns the
-query as `retrieval_query` and the UI shows "Retrieved with: ...".
+embeds badly alone. Since 2026-10-22 a question counts as a follow-up only when it
+**refers back** (it, this, that, they, those ... — not "code that validates",
+"is there", "this project") **and names no code identifier of its own**
+(`rag_api.needs_conversation_context`, a rule, not an LLM call). The previous user
+turn (300 chars) is then passed to `Retriever.search(..., context=...)`, which adds
+it **to the embedding only**: file-name filters, identifier bonuses and the LLM
+reranker still use the question as asked. The API returns `retrieval_query` (the
+question) and `retrieval_context` (the added turn, or null).
+
+The first version (2026-10-21) appended the previous turn to the question itself
+and also treated every question of 4 words or fewer as a follow-up. The correctness
+review showed what that does: after "What does UpdateUsecase.php do?", the
+unrelated question "Where is an incoming SMS report parsed?" returned only
+`UpdateUsecase.php` chunks, because the old file name became a filename filter.
+A regression test now pins the fixed behaviour
+(`test_standalone_question_after_a_file_question_keeps_its_own_retrieval`).
 
 ### 2.6 Reranker: listwise ranking with a one-line output format
 
@@ -406,12 +419,18 @@ build); live answers that day took 2.5 to 5 s (`README.md`).
 
 One call each, on the dev VM's CPU.
 
-### 3.4 `answer@v1` → `answer@v2` (2026-10-21)
+### 3.4 `answer@v1` → `answer@v2` → `answer@v3` (2026-10-21/22)
 
 v2 adds only the `{history}` slot and rule 6 (section 2.5). One live call:
 `answer@v2`, JSON valid on the raw reply, grounded on all 3 sources, 1,622 ms.
 The benchmark has no multi-turn questions, so v1 and v2 have not been compared
 on it.
+
+v3 (2026-10-22) changes only the role line: the assistant is told which
+repository and language the shown chunks come from ("the Ushahidi crisis-mapping
+platform (PHP)", "this project's own code (Python)", or both), because the same
+prompt now answers questions about two repositories. Measured with
+`tools/compare_models.py` in the final live pass (see `reports/model-comparison-*.md`).
 
 ## 4. What is measured and what is not
 
@@ -470,7 +489,7 @@ Not measured yet, with the command that produces it:
    | prompt | selection |
    |---|---|
    | `rerank`, `explain`, `refactor`, `local_answer` | rendered without a version, so `prompts.DEFAULTS[name]` decides; changing the default switches every caller |
-   | `answer` | pinned in `generator.answer_prompt`: v1 without history, v2 with history; a v3 needs a change there |
+   | `answer` | `prompts.DEFAULTS["answer"]` (v3); `generator.answer_prompt(..., version="v1")` renders an older version for comparisons |
    | `query_formulation` | the text lives in `sourcegraph.formulate_query_llm` (which never imports `prompts`); change both and keep the sync test passing |
 
 3. **Unit-test it without an LLM:** `cd rag && python -m pytest -q tests/test_prompts.py`
@@ -499,7 +518,7 @@ Not measured yet, with the command that produces it:
    `--candidates`, `--pause`.
 
 5. **Check provenance in the running app.** `POST /api/ask` returns
-   `prompt_version` (`answer@v1`, `answer@v2` or `local_answer@v1`), `llm_model`
+   `prompt_version` (`answer@v3` or `local_answer@v2`; older versions only when requested), `llm_model`
    and `llm_provider`; `POST /api/explain` and `/api/refactor` return
    `prompt_version` and `llm_model`; `generator.last_prompt_version()` is the
    thread-local value the API reads; the UI shows the version chip on every

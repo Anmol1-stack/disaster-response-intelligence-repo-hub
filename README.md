@@ -30,6 +30,7 @@ maps every handout topic and course outcome to the code and the saved measuremen
 |---|---|---|
 | Retrieval without LLM (Ushahidi, 33 questions) | semantic MRR@10 0.587 · hybrid **0.614** (Hit@1 51.5%, Hit@5 75.8%) | `reports/eval/latest.md` |
 | + LLM reranking of the top 25 (`qwen/qwen3.8-27b`) | **MRR@10 0.853**, Hit@1 78.8%, Hit@3 87.9%, Hit@5 97.0%, no failed reranks | `reports/model-rerank-comparison-2026-10-21.md` |
+| Same rerank with other models | `openai/gpt-oss-20b` 0.840 · `openai/gpt-oss-120b` 0.845 (higher Hit@1 81.8%, but Hit@5 only 84.8–87.9%); ~21–23 s per question each | `reports/model-rerank-comparison-2026-10-21.md` |
 | Sourcegraph (sourcegraph.com) on the same questions | MRR@10 0.543 overall; 0.924 on "where is X defined", 0.265 on paraphrased questions | `reports/sourcegraph-vs-rag-2026-10-21.md` |
 | Vector store: Chroma HNSW vs FAISS exact | hybrid MRR@10 0.586 vs 0.571; 5 ms vs 3 ms per vector query | `reports/rag-ablation-2026-10-21.md` |
 | Repository filter | all repositories 0.586 → Ushahidi only 0.614 (this project's reports quote the benchmark questions) | `reports/rag-ablation-2026-10-21.md` |
@@ -105,7 +106,7 @@ On the development VM the app runs in the container `drih-app` on **port 8080**.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/ask` `{question, history?, repo?, model?}` | Answer with evidence: `answer` (simple, technical, diagram, `citations`), `sources` (file, lines, `why`), `llm_model`, `prompt_version`, `retrieval_query`, `warning`, `timings` |
+| `POST /api/ask` `{question, history?, repo?, model?}` | Answer with evidence: `answer` (simple, technical, diagram, `citations`), `sources` (file, lines, `why`, `in_prompt`), `llm_model`, `prompt_version`, `retrieval_query`, `retrieval_context` (previous turn used for a follow-up's embedding), `warning`, `timings` |
 | `GET /api/search?q=&k=&repo=&why=` | Instant search, no LLM; `why=true` adds the score breakdown |
 | `GET /api/sourcegraph?q=&k=` | Sourcegraph search with the formulated query, attempts and deep links |
 | `POST /api/explain` `{chunk_id \| file+start_line, question?, model?}` | Markdown explanation of one chunk |
