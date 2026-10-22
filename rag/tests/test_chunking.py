@@ -109,21 +109,43 @@ def test_python_chunks_have_module_namespace_and_repo(sample_py_repo):
     chunks = chunking.python_chunks_from_code(code, "pkg/dispatcher.py", "dispatcher.py", repo="self")
 
     assert [(c["class"], c["method"], c["type"]) for c in chunks] == [
+        ("", "", "module"),                                     # docstring + import
+        ("AlertDispatcher", "", "class"),                       # class header + docstring
         ("AlertDispatcher", "__init__", "method"),
         ("AlertDispatcher", "pick_responder", "method"),
         ("AlertDispatcher", "dispatch", "method"),
     ]
     assert all(c["language"] == "python" and c["repo"] == "self" and c["namespace"] == "pkg.dispatcher" for c in chunks)
-    assert chunks[2]["parameter_types"] == {"alert": "dict"}
-    assert {"object": "self.channel", "method": "send"} in chunks[2]["calls"]
+    dispatch = chunks[4]
+    assert dispatch["parameter_types"] == {"alert": "dict"}
+    assert {"object": "self.channel", "method": "send"} in dispatch["calls"]
 
-    metadata = build_metadata(chunks[2])
+    metadata = build_metadata(dispatch)
     assert metadata["repo"] == "self" and metadata["commit"] == ""
     assert "self.channel->send" in metadata["calls"]
     assert all(isinstance(v, (str, int, float, bool)) for v in metadata.values())
 
-    text = build_embedding_text(chunks[2])
+    text = build_embedding_text(dispatch)
     assert "Namespace: pkg.dispatcher" in text and "Class: AlertDispatcher" in text
+
+
+def test_module_and_class_chunks_have_chroma_metadata_and_embedding_text(sample_py_repo):
+    code = (sample_py_repo / "pkg" / "dispatcher.py").read_text(encoding="utf-8")
+    module, header = chunking.python_chunks_from_code(code, "pkg/dispatcher.py", "dispatcher.py", repo="self")[:2]
+
+    assert (module["start_line"], module["end_line"]) == (1, 3)
+    assert module["content"] == '"""Route incident alerts to responders."""\n\nfrom pkg.channels import SmsChannel'
+    assert (header["start_line"], header["end_line"]) == (6, 7)
+    assert header["content"].startswith("class AlertDispatcher:")
+
+    for chunk in (module, header):
+        metadata = build_metadata(chunk)
+        assert all(isinstance(v, (str, int, float, bool)) for v in metadata.values())
+        assert metadata["abstract"] is False and metadata["method"] == ""
+        assert metadata["type"] == chunk["type"]
+
+    assert "Type: module" in build_embedding_text(module) and "Class: \n" in build_embedding_text(module)
+    assert "Class: AlertDispatcher" in build_embedding_text(header) and "Type: class" in build_embedding_text(header)
 
 
 def test_python_module_name():
@@ -204,3 +226,118 @@ def test_collect_chunks_rejects_unknown_language(sample_repo):
 
     with pytest.raises(ValueError):
         collect_chunks(sample_repo, INCLUDE_DIRS, DOC_DIRS, languages=("cobol",))
+
+
+# ---- line numbers and long markdown sections (2026-10-22) -------------------
+
+def test_split_lines_ignores_only_the_final_newline():
+    assert chunking.split_lines("a\nb\nc\n") == ["a", "b", "c"]
+    assert chunking.split_lines("a\nb\nc") == ["a", "b", "c"]
+    assert chunking.split_lines("a\n\n") == ["a", ""]                  # the blank line 2 is real
+    assert chunking.split_lines("a\r\nb\r\n") == ["a\r", "b\r"]        # CRLF text kept, still 2 lines
+    assert chunking.split_lines("a\x0cb\n") == ["a\x0cb"]               # a form feed is no line break
+    assert chunking.split_lines("") == [""] and chunking.split_lines("\n") == [""]
+
+
+def test_window_end_line_ignores_the_trailing_newline():
+    assert split_into_windows("a\nb\nc\n", 10) == [("a\nb\nc\n", 10, 12)]
+
+    lines = [f"line {i}" for i in range(1, 101)]
+    windows = split_into_windows("\n".join(lines) + "\n", 1)
+    assert windows[-1][2] == 100 and windows[-1][0].split("\n")[-1] == "line 100"
+
+
+def test_whole_file_units_end_on_the_last_line(sample_repo):
+    code = (sample_repo / "routes" / "api.php").read_text(encoding="utf-8")
+    assert code.endswith("\n") and len(code.splitlines()) == 7
+
+    chunks = php_chunks_from_code(code, "routes/api.php", "api.php")
+
+    assert [(c["type"], c["start_line"], c["end_line"]) for c in chunks] == [("file", 1, 7)]
+
+
+def test_markdown_last_chunk_ends_on_the_last_line(read_fixture):
+    text = read_fixture("src/Ushahidi/DataSource/data-flows.md")
+    assert text.endswith("\n") and len(text.splitlines()) == 13
+
+    chunks = markdown_chunks_from_text(text, "x.md", "x.md")
+
+    assert [(c["start_line"], c["end_line"]) for c in chunks] == [(1, 4), (5, 10), (11, 13)]
+    five = markdown_chunks_from_text("# A\none\ntwo\nthree\nfour\n", "y.md", "y.md")
+    assert [(c["start_line"], c["end_line"]) for c in five] == [(1, 5)]
+
+
+def test_long_markdown_section_is_split_into_contiguous_parts():
+    body = [f"Line {i:03d} of a long section about message routing and responders." for i in range(1, 121)]
+    text = "\n".join(["# Intro", "short", "", "## Long section"] + body + ["", "## After", "tail"]) + "\n"
+    lines = text.splitlines()
+
+    chunks = markdown_chunks_from_text(text, "docs/long.md", "long.md")
+    long_parts = [c for c in chunks if c["method"] == "Long section"]
+
+    assert len(long_parts) >= 3
+    assert long_parts[0]["start_line"] == 4 and long_parts[-1]["end_line"] == 125
+    for previous, current in zip(long_parts[:-1], long_parts[1:], strict=True):
+        assert current["start_line"] == previous["end_line"] + 1                  # no gap, no overlap
+    for chunk in chunks:
+        assert chunk["content"] == "\n".join(lines[chunk["start_line"] - 1:chunk["end_line"]])
+        assert len(chunk["content"]) <= chunking.MAX_DOC_CHARS + 80               # at most one line over
+    assert [c["part"] for c in long_parts] == list(range(1, len(long_parts) + 1))
+    assert {c["parts"] for c in long_parts} == {len(long_parts)}
+    assert [(c["method"], c["part"], c["parts"]) for c in chunks if c["method"] != "Long section"] == [
+        ("Intro", 1, 1), ("After", 1, 1),
+    ]
+    assert chunks[-1]["end_line"] == len(lines)
+
+
+# ---- indexing scope: which files a repository config selects -----------------
+
+def scoped_repo(sample_repo, tmp_path):
+    """sample_repo plus files that must stay out of the Ushahidi index."""
+    import shutil
+
+    repo = tmp_path / "ushahidi"
+    shutil.copytree(sample_repo, repo)
+    for relative in ("vendor/x.php", "tests/y.php", "index.php", "src/vendor/z.php"):
+        (repo / relative).parent.mkdir(parents=True, exist_ok=True)
+        (repo / relative).write_text("<?php function outside() { return 1; }\n", encoding="utf-8")
+    (repo / "README.md").write_text("# Platform\nroot readme\n", encoding="utf-8")
+    (repo / "tests" / "notes.md").write_text("# Test notes\n", encoding="utf-8")
+    return repo
+
+
+def test_indexing_scope_follows_the_ushahidi_config(sample_repo, tmp_path):
+    import config
+
+    repo = scoped_repo(sample_repo, tmp_path)
+
+    code_files, doc_files, chunks = collect_chunks(repo, config.INCLUDE_DIRS, config.DOC_DIRS, languages=("php", "markdown"))
+
+    relative = sorted(f.relative_to(repo).as_posix() for f in code_files)
+    assert relative == [
+        "routes/api.php",
+        "src/Ushahidi/Contracts/EntityExists.php",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php",
+        "src/Ushahidi/DataSource/Twilio/TwilioController.php",
+        "src/vendor/z.php",                       # only the FIRST path component is checked
+    ]
+    assert [f.relative_to(repo).as_posix() for f in doc_files] == ["src/Ushahidi/DataSource/data-flows.md"]
+    sources = {c["source"] for c in chunks}
+    assert not sources & {"vendor/x.php", "tests/y.php", "index.php", "README.md", "tests/notes.md"}
+
+
+def test_indexing_scope_root_files_only_with_dot_and_exclusions_win(sample_repo, tmp_path):
+    import config
+
+    repo = scoped_repo(sample_repo, tmp_path)
+
+    code_files, doc_files, _ = collect_chunks(
+        repo, set(config.INCLUDE_DIRS) | {"."}, set(config.DOC_DIRS) | {"."},
+        languages=("php", "markdown"), exclude_dirs={"vendor"},
+    )
+
+    code = {f.relative_to(repo).as_posix() for f in code_files}
+    docs = {f.relative_to(repo).as_posix() for f in doc_files}
+    assert "index.php" in code and "README.md" in docs                         # "." = files in the root
+    assert not {"vendor/x.php", "tests/y.php", "src/vendor/z.php"} & code      # excluded anywhere / not included
+    assert "tests/notes.md" not in docs

@@ -220,7 +220,7 @@ def test_build_where_combines_filters_with_and():
 def test_search_repo_filter_and_include_docs(fake_retriever):
     everything = fake_retriever.search("post repository", use_llm=False)
     assert {r["repo"] for r in everything["semantic"]} == {"ushahidi", "self"}
-    assert everything["semantic"][0]["repo"] == "ushahidi"             # legacy row without key -> default repo
+    assert everything["semantic"][0]["repo"] == "ushahidi"             # legacy row without key -> LEGACY_REPO
     assert everything["llm_used"] is False and everything["llm_model"] is None
     assert {"retrieval_ms", "rerank_ms", "embed_ms", "query_ms"} <= set(everything["timings"])
 
@@ -233,7 +233,8 @@ def test_search_repo_filter_and_include_docs(fake_retriever):
     assert len(no_docs["semantic"]) == 4
 
     # Row "0" is a legacy chunk without a "repo" key: a where-filter can never
-    # match a missing key (hence tools/tag_repo.py), so only "2" qualifies here
+    # match a missing key (this fixture skips connect(), which would tag it),
+    # so only "2" qualifies here
     both = fake_retriever.search("post repository", use_llm=False, repo="ushahidi", include_docs=False)
     assert [r["id"] for r in both["semantic"]] == ["2"]
 
@@ -320,21 +321,28 @@ def test_find_chunk_prefers_the_narrowest_covering_chunk(fake_retriever):
 
 
 def test_stats_reports_repos_store_and_weights(fake_retriever, monkeypatch):
-    monkeypatch.setattr(retrieval.config, "DEFAULT_REPO", "ushahidi")
+    import json
+
+    # An API default pointing elsewhere must not re-label the legacy rows
+    monkeypatch.setattr(retrieval.config, "DEFAULT_REPO", "self")
     stats = fake_retriever.stats()
 
     assert stats["chunks"] == 6
     assert stats["vector_store"] == "chroma"
     assert stats["weights"] == retrieval.WEIGHTS
-    assert stats["default_repo"] == "ushahidi"
+    assert stats["default_repo"] == "self"
     assert stats["repos"]["ushahidi"]["chunks"] == 3                   # includes the untagged legacy row
     assert stats["repos"]["ushahidi"]["commit"] == "78f81b4b"
     assert stats["repos"]["ushahidi"]["url"] == "https://github.com/ushahidi/platform"
     assert stats["repos"]["self"] == {
         "chunks": 3, "commit": "abc1234", "url": retrieval.config.REPOS["self"]["url"],
-        "languages": ["python", "markdown"], "path": str(retrieval.config.REPOS["self"]["path"]),
+        "languages": ["python", "markdown"],
     }
     assert stats["by_type"] == {"method": 3, "doc": 2, "function": 1}
+    # /api/stats is public: no server filesystem path in it (2026-10-22)
+    text = json.dumps(stats)
+    assert all(str(repo["path"]) not in text for repo in retrieval.config.REPOS.values())
+    assert str(retrieval.config.PROJECT_DIR) not in text and "path" not in stats["repos"]["ushahidi"]
 
 
 def test_use_store_switches_to_faiss_and_back(fake_retriever):
@@ -361,7 +369,218 @@ def test_lexical_candidates_respect_repo_and_docs_filters(fake_retriever, monkey
     rows = fake_retriever.collection.get(include=["documents"])
     fake_retriever.lexical = retrieval.LexicalIndex(rows["ids"], rows["documents"])
 
-    result = fake_retriever.search("README hub", use_llm=False, repo="ushahidi", candidates=1, include_docs=False)
-    assert all(r["repo"] == "ushahidi" and r["type"] != "doc" for r in result["hybrid"])
-    extras = [r for r in result["hybrid"] if r.get("lexical")]
-    assert all(r["semantic_rank"] > 1 for r in extras)
+    def lexical_hits(**filters):
+        result = fake_retriever.search("README hub", use_llm=False, candidates=1, **filters)
+        return [(r["id"], r["semantic_rank"]) for r in result["hybrid"] if r.get("lexical")]
+
+    # Unfiltered: the keyword hit the single vector candidate missed joins the hybrid list
+    assert lexical_hits() == [("self:1", 2)]
+    # Each filter removes it: it belongs to another repository / it is a markdown chunk
+    assert lexical_hits(repo="ushahidi") == []
+    assert lexical_hits(include_docs=False) == []
+    # ...and only those: its own repository with docs allowed keeps it
+    assert lexical_hits(repo="self") == [("self:1", 2)]
+
+
+# ---- chunk types, repo defaults, conversation context (2026-10-22) --------------
+
+def test_only_concrete_methods_and_functions_earn_the_implementation_bonus():
+    words = extract_question_words("where are the settings loaded")
+
+    scores = {
+        kind: retrieval.score_candidate(words, "x = 1", metadata(type=kind, abstract=False), 0.3)["implementation_score"]
+        for kind in ("method", "function", "module", "class", "file", "doc")
+    }
+
+    assert scores == {"method": 1, "function": 1, "module": 0, "class": 0, "file": 0, "doc": 0}
+    assert retrieval.score_candidate(words, "", metadata(type="method", abstract=True), 0.3)["implementation_score"] == 0
+
+
+def test_untagged_rows_are_reported_as_the_legacy_repo_whatever_the_default(monkeypatch):
+    monkeypatch.setattr(retrieval.config, "DEFAULT_REPO", "self")
+
+    assert build_result("x", {"source": "a.php"}, 0.1, 1, set())["repo"] == retrieval.config.LEGACY_REPO == "ushahidi"
+    assert build_result("x", {"source": "a.py", "repo": "self"}, 0.1, 1, set())["repo"] == "self"
+
+
+def test_resolve_repo_default_all_and_names(monkeypatch):
+    monkeypatch.setattr(retrieval.config, "DEFAULT_REPO", "ushahidi")
+
+    assert retrieval.resolve_repo(None) == "ushahidi" and retrieval.resolve_repo("  ") == "ushahidi"
+    assert retrieval.resolve_repo("all") is None and retrieval.resolve_repo(" ALL ") is None
+    assert retrieval.resolve_repo(" self ") == "self"
+
+
+def test_context_changes_only_the_question_embedding(fake_retriever, monkeypatch):
+    import sys
+    import types
+
+    asked = []
+    fake_llm = types.ModuleType("llm")
+    fake_llm.rerank = lambda question, results: asked.append(question) or None
+    monkeypatch.setitem(sys.modules, "llm", fake_llm)
+
+    plain = fake_retriever.search("what calls it?", use_llm=False)
+    followup = fake_retriever.search("what calls it?", use_llm=True, context="  PostRepository.php store  ")
+
+    assert fake_retriever.embeddings[-1] == ("what calls it? PostRepository.php store", None)
+    assert asked == ["what calls it?"]                                           # reranker: question as asked
+    # The file named in the context does not pin the search to that file...
+    assert [r["id"] for r in followup["semantic"]] == [r["id"] for r in plain["semantic"]]
+    assert {r["source"] for r in followup["semantic"]} != {"src/PostRepository.php"}
+    # ...and its words earn no identifier bonus
+    assert all(r["identifier_matches"] == [] and r["exact_identifier_score"] == 0 for r in followup["hybrid"])
+    assert [r["score"] for r in followup["hybrid"]] == [r["score"] for r in plain["hybrid"]]
+
+    # The same words IN the question do both, which is what the context must not do
+    in_question = fake_retriever.search("what calls it? PostRepository.php store", use_llm=False)
+    assert {r["source"] for r in in_question["semantic"]} == {"src/PostRepository.php"}
+    assert any(r["identifier_matches"] for r in in_question["hybrid"])
+
+    # Other options still reach embed_question; an empty context changes nothing
+    fake_retriever.search("q", use_llm=False, use_query_instruction=False, context="ctx")
+    assert fake_retriever.embeddings[-1] == ("q ctx", False)
+    fake_retriever.search("q", use_llm=False, context="   ")
+    assert fake_retriever.embeddings[-1] == ("q", None)
+
+
+def test_context_does_not_feed_the_keyword_index(fake_retriever, monkeypatch):
+    monkeypatch.setattr(retrieval.config, "LEXICAL_CANDIDATES", 5)
+    rows = fake_retriever.collection.get(include=["documents"])
+    fake_retriever.lexical = retrieval.LexicalIndex(rows["ids"], rows["documents"])
+
+    with_context = fake_retriever.search("what calls it?", use_llm=False, candidates=1, context="README hub")
+    in_question = fake_retriever.search("what calls it? README hub", use_llm=False, candidates=1)
+
+    assert not [r for r in with_context["hybrid"] if r.get("lexical")]
+    assert [r["id"] for r in in_question["hybrid"] if r.get("lexical")] == ["self:1"]
+
+
+# ---- connect / reconnect resilience (2026-10-22) ----------------------------------
+
+def bare_retriever(client):
+    """A Retriever with a fake client and a fixed 3-d embedding; connect() is up to the test."""
+    retriever = retrieval.Retriever.__new__(retrieval.Retriever)
+    retriever.client = client
+    retriever.store = None
+    retriever.vector_store = "chroma"
+    retriever._faiss = None
+    retriever._stats = None
+    retriever.embed_question = lambda question, use_query_instruction=None: [1.0, 0.0, 0.0]
+    return retriever
+
+
+def test_connect_rejects_a_missing_or_empty_collection():
+    from tests.fakes import FakeChromaClient, FakeCollection
+
+    with pytest.raises(retrieval.DatabaseNotReadyError, match="not found"):
+        bare_retriever(FakeChromaClient({})).connect()
+
+    with pytest.raises(retrieval.DatabaseNotReadyError, match="empty"):
+        bare_retriever(FakeChromaClient({retrieval.config.COLLECTION_NAME: FakeCollection([])})).connect()
+
+
+def test_connect_tags_a_legacy_collection_so_default_searches_find_it(capsys):
+    from tests.fakes import FakeChromaClient, FakeCollection, make_rows
+
+    rows = make_rows()
+    for row in rows:
+        if row["metadata"].get("repo") == "ushahidi":
+            del row["metadata"]["repo"]                    # every Ushahidi row as built before 2026-10-21
+    collection = FakeCollection(rows)
+    retriever = bare_retriever(FakeChromaClient({retrieval.config.COLLECTION_NAME: collection}))
+    retriever.collection = collection
+
+    # The bug: a repo filter never matches a missing key, so the default search found nothing
+    assert retriever.search("post repository", use_llm=False, repo="ushahidi")["semantic"] == []
+
+    retriever.connect()
+
+    assert "Tagged 3 legacy chunk(s)" in capsys.readouterr().out
+    found = retriever.search("post repository", use_llm=False, repo="ushahidi")["semantic"]
+    assert sorted(r["id"] for r in found) == ["0", "1", "2"]
+    assert {collection.rows[i][1]["commit"] for i in ("0", "1", "2")} == {retrieval.config.USHAHIDI_COMMIT}
+    assert collection.rows["self:0"][1]["repo"] == "self"                       # tagged rows untouched
+
+    updates = len(collection.updates)
+    retriever.connect()                                                         # already tagged: no write, no log
+    assert len(collection.updates) == updates and capsys.readouterr().out == ""
+
+
+def test_connect_keeps_working_when_tagging_fails(capsys):
+    from tests.fakes import FakeChromaClient, FakeCollection, make_rows
+
+    class ReadOnly(FakeCollection):
+        def update(self, ids, metadatas):
+            raise PermissionError("attempt to write a readonly database")
+
+    retriever = bare_retriever(FakeChromaClient({retrieval.config.COLLECTION_NAME: ReadOnly(make_rows())}))
+
+    retriever.connect()
+
+    assert "Could not tag legacy chunks" in capsys.readouterr().out
+    assert retriever.search("post repository", use_llm=False)["semantic"][0]["repo"] == "ushahidi"
+
+
+def test_reconnect_rebuilds_the_faiss_store_from_the_new_collection(monkeypatch):
+    import vectorstore
+    from tests.fakes import FakeChromaClient, FakeCollection, make_rows
+
+    built = []
+
+    class FakeFaissStore:
+        def __init__(self, collection, progress=None):
+            built.append(collection)
+            self.collection = collection
+
+        def query(self, **kwargs):
+            return self.collection.query(**kwargs)
+
+    monkeypatch.setattr(vectorstore, "FaissStore", FakeFaissStore)
+    old, new = FakeCollection(make_rows()), FakeCollection(make_rows()[3:])
+    client = FakeChromaClient({retrieval.config.COLLECTION_NAME: old})
+    retriever = bare_retriever(client)
+    retriever.connect()
+    retriever.use_store("faiss")
+    assert built == [old] and retriever.stats()["chunks"] == 6
+
+    client.collections[retrieval.config.COLLECTION_NAME] = new                 # ingestion --rebuild
+    retriever.connect()
+
+    assert built == [old, new] and retriever.store.collection is new and retriever.vector_store == "faiss"
+    assert retriever.stats()["chunks"] == 3                                     # cached stats dropped too
+    assert {r["repo"] for r in retriever.search("x", use_llm=False)["semantic"]} == {"self"}
+
+
+def test_query_reconnects_once_when_the_collection_was_rebuilt():
+    from tests.fakes import FakeChromaClient, FakeCollection, make_rows
+
+    class Dropped(FakeCollection):
+        def query(self, **kwargs):
+            raise ValueError("Collection [6a1b] does not exist")
+
+    fresh = FakeCollection(make_rows())
+    client = FakeChromaClient({retrieval.config.COLLECTION_NAME: fresh})
+    retriever = bare_retriever(client)
+    retriever.collection = Dropped(make_rows())
+
+    result = retriever.query(query_embeddings=[[1.0, 0.0, 0.0]], n_results=2)
+
+    assert result["ids"] == [["0", "1"]] and retriever.collection is fresh and client.calls == 1
+
+
+def test_query_errors_other_than_a_dropped_collection_propagate():
+    from tests.fakes import FakeChromaClient, FakeCollection, make_rows
+
+    class Broken(FakeCollection):
+        def query(self, **kwargs):
+            raise RuntimeError("HNSW index is corrupt")
+
+    client = FakeChromaClient({retrieval.config.COLLECTION_NAME: FakeCollection(make_rows())})
+    retriever = bare_retriever(client)
+    retriever.collection = Broken(make_rows())
+
+    with pytest.raises(RuntimeError, match="corrupt"):
+        retriever.query(query_embeddings=[[1.0, 0.0, 0.0]], n_results=2)
+
+    assert client.calls == 0

@@ -4,10 +4,15 @@ Backfill the "repo" / "commit" metadata on legacy chunks.
 The collection built before 2026-10-21 (ids "0".."5697", 35 min of
 embedding) has no "repo" key, and a Chroma where-filter can never match
 a missing key, so no repo filter works until every row carries one.
-This tool sets repo="ushahidi" (config.DEFAULT_REPO) and commit=the
-pinned Ushahidi SHA on every row that lacks "repo", with
+This tool sets repo="ushahidi" (config.LEGACY_REPO: those rows are all
+Ushahidi chunks, whatever DEFAULT_REPO says) and commit=the pinned
+Ushahidi SHA on every row that lacks "repo", with
 collection.update(ids, metadatas) in batches of 500 - metadata only, the
 embeddings are untouched. Running it again changes nothing.
+
+Retriever.connect() and ingestion.ingest_repo() call tag_legacy_rows()
+themselves (since 2026-10-22), so a legacy database works without this
+command; it stays for inspection (--dry-run) and manual runs.
 
     python tools/tag_repo.py            # tag
     python tools/tag_repo.py --dry-run  # count only
@@ -51,9 +56,11 @@ def tag_legacy_rows(collection, repo=None, commit=None, dry_run=False, batch_siz
     """
     Stamp repo + commit on untagged rows. Returns
     {"total", "untagged_before", "updated", "untagged_after"}.
+    The check afterwards (a second metadata pass) only runs when
+    something was written, so the call is cheap on a tagged collection.
     """
 
-    repo = repo or config.DEFAULT_REPO
+    repo = repo or config.LEGACY_REPO
 
     commit = commit or config.USHAHIDI_COMMIT
 
@@ -82,7 +89,7 @@ def tag_legacy_rows(collection, repo=None, commit=None, dry_run=False, batch_siz
 
             progress(f"  tagged {updated}/{len(ids)}")
 
-    remaining = len(untagged_rows(collection)[0]) if not dry_run else len(ids)
+    remaining = len(untagged_rows(collection)[0]) if updated else len(ids)
 
     progress(f"Without 'repo' afterwards: {remaining}" + (" (dry run, nothing written)" if dry_run else ""))
 
@@ -97,7 +104,7 @@ def main(argv=None):
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
-    parser.add_argument("--repo", default=config.DEFAULT_REPO, help="repo name to stamp (default: %(default)s)")
+    parser.add_argument("--repo", default=config.LEGACY_REPO, help="repo name to stamp (default: %(default)s)")
 
     parser.add_argument("--commit", default=config.USHAHIDI_COMMIT, help="commit SHA to stamp (default: pinned Ushahidi)")
 

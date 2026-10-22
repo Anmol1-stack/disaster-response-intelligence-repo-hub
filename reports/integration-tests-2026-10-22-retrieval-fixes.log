@@ -1,0 +1,10 @@
+# 2026-10-22, retrieval/data-layer review fixes; fresh container, current rag/ mounted, no LLM:
+# docker run --rm --memory=1500m --entrypoint "" -w /app/rag -v $PWD/rag:/app/rag -e GROQ_API_KEYS= -e GROQ_API_KEY= -e OLLAMA_MODEL= disaster-response-rag:phase6 \
+#   sh -c 'python -m pytest -m integration -q -p no:cacheprovider; python -m pytest -q -p no:cacheprovider tests/test_vectorstore.py tests/test_retrieval.py -rs'
+Python 3.11.17
+...................                                                      [100%]
+19 passed, 727 deselected in 51.54s
+integration exit 0
+..............................................                           [100%]
+46 passed in 0.19s
+faiss+retrieval exit 0

@@ -2,10 +2,14 @@
 FAISS vector store built from the embeddings already stored in ChromaDB.
 
 Why: the course asks for a comparison of RAG architectures (ChromaDB
-vs FAISS). Re-embedding 5,698 chunks takes 35 min on this VM, so the
-FAISS index is built from the SAME vectors Chroma holds
-(collection.get(include=["embeddings"]) returns a 5698 x 768 float
-matrix in ~3.4 s). The embeddings are L2-normalised at ingestion, so an
+vs FAISS). Embedding the collection again is slow (35 min on this VM for
+the 5,698 Ushahidi chunks alone; since 2026-10-21 the collection holds
+6,361 chunks of two repositories), so the FAISS index is built from the
+SAME vectors Chroma holds: collection.get(include=["embeddings"])
+returned the 5,698 x 768 matrix in ~3.4 s before the second repository
+was added, and the whole FAISS build over the 6,361 chunks took 583 ms
+in the 2026-10-21 ablation (reports/rag-ablation-2026-10-21.json, warm
+cache). The embeddings are L2-normalised at ingestion, so an
 inner-product index (faiss.IndexFlatIP) returns cosine similarity and
 1 - ip is exactly Chroma's cosine distance: both stores can be compared
 on identical numbers, and FAISS (exact search) doubles as a correctness

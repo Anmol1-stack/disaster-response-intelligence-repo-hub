@@ -1,6 +1,11 @@
 """
 FaissStore: a FAISS IndexFlatIP built from the vectors a (fake) Chroma
 collection holds, answering query/get/count in Chroma's result shape.
+
+The where-filter tests are pure Python and run everywhere. The FAISS
+tests need faiss-cpu + numpy, which requirements-dev.txt leaves out:
+they skip in the fast CI job and run in the Docker job (the image has
+the full stack), so only they are gated - not the whole module.
 """
 
 import math
@@ -10,10 +15,6 @@ import pytest
 from tests.fakes import FakeCollection, make_rows
 from vectorstore import matches_where
 
-faiss = pytest.importorskip("faiss")
-
-from vectorstore import FaissStore  # noqa: E402
-
 
 def unit(vector):
     norm = math.sqrt(sum(x * x for x in vector))
@@ -21,14 +22,22 @@ def unit(vector):
 
 
 @pytest.fixture
-def store():
+def FaissStore():
+    """vectorstore.FaissStore, or a skip when faiss is not installed."""
+    pytest.importorskip("faiss")
+    from vectorstore import FaissStore
+    return FaissStore
+
+
+@pytest.fixture
+def store(FaissStore):
     rows = make_rows()
     for row in rows:
         row["embedding"] = unit(row["embedding"])
     return FaissStore(FakeCollection(rows, metadata={"hnsw:space": "cosine", "embedding_model": "bge"}))
 
 
-# ---- where evaluation ------------------------------------------------------
+# ---- where evaluation (no faiss needed) ------------------------------------
 
 def test_matches_where_covers_the_shapes_retrieval_builds():
     meta = {"repo": "self", "type": "doc", "filename": "README.md", "start_line": 5}
@@ -49,6 +58,18 @@ def test_matches_where_covers_the_shapes_retrieval_builds():
     assert not matches_where({}, {"start_line": {"$gte": 1}})
 
 
+def test_matches_where_never_matches_a_missing_key_on_equality():
+    """The Chroma rule behind the legacy-row bug: rows without "repo" are invisible to a repo filter."""
+    legacy = {"source": "src/A.php", "type": "method"}
+
+    assert not matches_where(legacy, {"repo": "ushahidi"})
+    assert not matches_where(legacy, {"repo": {"$eq": "ushahidi"}})
+    assert not matches_where(legacy, {"$and": [{"repo": "ushahidi"}, {"type": {"$ne": "doc"}}]})
+    assert matches_where(legacy, {"type": {"$ne": "doc"}})
+    assert matches_where({**legacy, "repo": "ushahidi"}, {"repo": "ushahidi"})
+    assert matches_where(None, None) and not matches_where(None, {"repo": "x"})
+
+
 # ---- index construction ----------------------------------------------------
 
 def test_store_is_built_from_the_collection_vectors(store):
@@ -60,7 +81,7 @@ def test_store_is_built_from_the_collection_vectors(store):
     assert store.name == "faiss"
 
 
-def test_empty_collection_builds_an_empty_store():
+def test_empty_collection_builds_an_empty_store(FaissStore):
     empty = FaissStore(FakeCollection([]))
     assert empty.count() == 0
     assert empty.query([[1.0, 0.0]], n_results=3) == {"ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]]}
@@ -106,7 +127,7 @@ def test_query_filters_by_repo_type_and_filename(store):
     assert store.query(query_embeddings=vector, n_results=2, where={"repo": "nowhere"})["ids"] == [[]]
 
 
-def test_filtered_query_falls_back_to_brute_force_when_overfetch_is_too_small(monkeypatch):
+def test_filtered_query_falls_back_to_brute_force_when_overfetch_is_too_small(FaissStore, monkeypatch):
     """A narrow filter must still return n results even when the k*8 nearest neighbours miss them."""
     import vectorstore
 

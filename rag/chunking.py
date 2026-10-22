@@ -43,8 +43,10 @@ DEFAULT_EXCLUDE_DIRS = frozenset({"__pycache__", "node_modules", ".git"})
 
 def is_excluded(relative_path, exclude_dirs):
     """
-    True when any single path component, or any leading sub-path
-    ("tests/generated"), of the file's repo-relative path is excluded.
+    True when a directory of the file's repo-relative path is excluded:
+    either one component ("__pycache__") or a multi-component entry
+    ("tests/generated") matching consecutive directories ANYWHERE in the
+    path (rag/tests/generated/x.py too), never the file name itself.
     Measured 2026-10-21 on this project: without this, rglob("*.py")
     descended into .venv (thousands of files) and tests/generated.
     """
@@ -109,13 +111,35 @@ def find_files(repo_path, include_dirs, pattern, exclude_dirs=()):
 # 2. Split Long Units into Windows
 # ============================================================
 
+def split_lines(text):
+    """
+    The lines of `text` as editors, GitHub and tree-sitter number them:
+    a final newline ends the last line instead of opening an empty one,
+    so a 3-line file is 3 lines (text.split("\\n") said 4, which put the
+    end_line of every whole-file unit and last markdown chunk one past
+    the end of the file; fixed 2026-10-22). Unlike str.splitlines(), only
+    "\\n" breaks a line (a form feed or U+2028 inside the code would
+    otherwise shift every later line number against tree-sitter's), and
+    each line's text is kept as is ("\\r" of CRLF files included), so
+    "\\n".join(lines) gives the text back.
+    """
+
+    lines = text.split("\n")
+
+    if len(lines) > 1 and lines[-1] == "":
+
+        lines.pop()
+
+    return lines
+
+
 def split_into_windows(content, start_line):
     """
     Return (window_text, first_line, last_line) tuples.
     Short content is returned unchanged as a single window.
     """
 
-    lines = content.split("\n")
+    lines = split_lines(content)
 
     if len(lines) <= MAX_CHUNK_LINES:
 
@@ -251,7 +275,9 @@ CODE_CHUNKERS = {
 def markdown_chunks_from_text(text, relative_path, filename, repo=""):
     """
     Split a markdown document on headings, then split long
-    sections into pieces of at most MAX_DOC_CHARS characters.
+    sections into pieces of at most MAX_DOC_CHARS characters
+    (contiguous line ranges; part/parts number the pieces of one
+    section like the windows of a long code unit).
     """
 
     sections = []
@@ -262,7 +288,7 @@ def markdown_chunks_from_text(text, relative_path, filename, repo=""):
 
     current_start = 1
 
-    for line_number, line in enumerate(text.split("\n"), 1):
+    for line_number, line in enumerate(split_lines(text), 1):
 
         if re.match(r"^#{1,6}\s", line) and current_lines:
 
@@ -286,6 +312,8 @@ def markdown_chunks_from_text(text, relative_path, filename, repo=""):
 
     for heading, start, lines in sections:
 
+        pieces = []
+
         buffer = []
 
         buffer_start = start
@@ -296,7 +324,7 @@ def markdown_chunks_from_text(text, relative_path, filename, repo=""):
 
             if sum(len(x) + 1 for x in buffer) >= MAX_DOC_CHARS:
 
-                chunks.append((heading, buffer_start, start + offset, buffer))
+                pieces.append((buffer_start, start + offset, buffer))
 
                 buffer = []
 
@@ -304,7 +332,15 @@ def markdown_chunks_from_text(text, relative_path, filename, repo=""):
 
         if buffer:
 
-            chunks.append((heading, buffer_start, start + len(lines) - 1, buffer))
+            pieces.append((buffer_start, start + len(lines) - 1, buffer))
+
+        # A whitespace-only piece (blank lines before the first heading) is
+        # no chunk; the remaining pieces of the section are numbered
+        pieces = [piece for piece in pieces if "\n".join(piece[2]).strip()]
+
+        for part, (first_line, last_line, piece_lines) in enumerate(pieces, 1):
+
+            chunks.append((heading, first_line, last_line, piece_lines, part, len(pieces)))
 
     return [
 
@@ -321,17 +357,15 @@ def markdown_chunks_from_text(text, relative_path, filename, repo=""):
             "abstract": False,
             "start_line": first_line,
             "end_line": last_line,
-            "part": 1,
-            "parts": 1,
+            "part": part,
+            "parts": parts,
             "content": "\n".join(lines),
             "calls": [],
             "parameter_types": {},
             "assignments": [],
         }
 
-        for heading, first_line, last_line, lines in chunks
-
-        if "\n".join(lines).strip()
+        for heading, first_line, last_line, lines, part, parts in chunks
 
     ]
 

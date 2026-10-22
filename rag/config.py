@@ -6,8 +6,13 @@ from pathlib import Path
 # Central configuration
 # ============================================================
 # Every path is resolved relative to this file, so scripts work
-# no matter which directory they are started from. Each value can
-# be overridden with an environment variable (used by Docker/CI).
+# no matter which directory they are started from. Paths, endpoints,
+# limits and tuning knobs can be overridden with an environment
+# variable (used by Docker/CI). What defines the existing index is
+# fixed here on purpose - the embedding model and the indexed
+# directories (INCLUDE_DIRS, DOC_DIRS, each repository's dirs in
+# REPOS): changing one means re-ingesting (35 min for Ushahidi), and a
+# query embedded with another model silently matches nothing useful.
 
 RAG_DIR = Path(__file__).resolve().parent
 
@@ -54,11 +59,18 @@ CHROMA_PATH = Path(
     os.environ.get("CHROMA_PATH", RAG_DIR / "chroma_db")
 )
 
-COLLECTION_NAME = "ushahidi_code"
+# The name predates the second repository: since 2026-10-21 this one
+# collection holds every indexed repository (a "repo" key on each chunk,
+# see REPOS below). Renaming it would orphan the existing index, so the
+# name stays; COLLECTION_NAME=<other> builds or queries a scratch
+# collection next to it (e.g. to try an ingestion change).
+COLLECTION_NAME = os.environ.get("COLLECTION_NAME", "ushahidi_code")
 
 
 # Embedding model (BGE expects this instruction in front of queries,
-# but NOT in front of the documents being indexed)
+# but NOT in front of the documents being indexed). Fixed: queries must
+# be embedded with the model that built the collection (its metadata
+# records it), so a change means rebuilding the collection.
 EMBEDDING_MODEL = "BAAI/bge-base-en-v1.5"
 
 QUERY_INSTRUCTION = (
@@ -71,7 +83,9 @@ QUERY_INSTRUCTION = (
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
 
 
-# Directories of the Ushahidi repository that contain PHP code
+# Directories of the Ushahidi repository that contain PHP code (fixed:
+# the 33-question benchmark and the Sourcegraph scope filter are defined
+# on exactly this corpus)
 INCLUDE_DIRS = {
     "src",
     "app",
@@ -206,8 +220,10 @@ DEFAULT_LLM_MODEL = GROQ_MODEL
 # Every chunk carries the name of the repository it came from ("repo"
 # metadata) so one collection can hold several code bases and a search
 # can be limited to one of them. Legacy rows (built before 2026-10-21,
-# ids "0".."5697") get the key through tools/tag_repo.py. "commit" is
-# the pinned SHA, or "HEAD" to be resolved with git at ingestion time.
+# ids "0".."5697") have no key; Retriever.connect() and ingestion tag
+# them with LEGACY_REPO (tools/tag_repo.py does the same by hand).
+# "commit" is the pinned SHA, or "HEAD" to be resolved with git at
+# ingestion time.
 # include_dirs: top-level folders with code; doc_dirs: top-level folders
 # with markdown ("." = markdown files in the repository root);
 # exclude_dirs: skipped when they appear anywhere in a file's path.
@@ -246,8 +262,15 @@ REPOS = {
 }
 
 # Repository searched when a request names none (the course project's
-# main code base); the API/UI default
+# main code base); the API/UI default, and the default of evaluate.py,
+# search.py and tools/sourcegraph_eval.py ("all" = every repository)
 DEFAULT_REPO = os.environ.get("DEFAULT_REPO", "ushahidi")
+
+# The repository every chunk without a "repo" key belongs to: the whole
+# collection was Ushahidi before the key existed (2026-10-21). A fact
+# about old data, so not DEFAULT_REPO (with DEFAULT_REPO=self a backfill
+# would stamp Ushahidi chunks as "self") and not overridable.
+LEGACY_REPO = "ushahidi"
 
 # "chroma" queries the persistent ChromaDB HNSW index directly;
 # "faiss" builds an exact inner-product index (faiss.IndexFlatIP) from

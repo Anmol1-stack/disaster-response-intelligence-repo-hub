@@ -2,6 +2,7 @@
 Build or extend the vector database.
 
     python ingestion.py                    # every repo in config.REPOS whose path exists
+    python ingestion.py --all              # the same, said explicitly
     python ingestion.py --repo self        # add/replace ONE repository (minutes)
     python ingestion.py --repo a --repo b  # several
     python ingestion.py --rebuild          # delete the collection and start over (35 min)
@@ -10,9 +11,11 @@ One ChromaDB collection holds every repository; each chunk carries a
 "repo" metadata key and the id "<repo>:<n>". Re-ingesting a repository
 first deletes its own rows (delete(where={"repo": name})) and then adds
 the new ones, so the other repositories are never touched and running
-the same command twice leaves the same count. The full rebuild (the old
-behaviour, 35 min for Ushahidi on this VM) is only done on an explicit
---rebuild.
+the same command twice leaves the same count. Rows of a collection built
+before the key existed are tagged first (config.LEGACY_REPO), otherwise
+the delete would miss them and the same chunks would be stored twice.
+The full rebuild (the old behaviour, 35 min for Ushahidi on this VM) is
+only done on an explicit --rebuild.
 """
 
 import argparse
@@ -21,6 +24,7 @@ import sys
 
 import config
 from chunking import build_embedding_text, build_metadata, collect_chunks
+from tools.tag_repo import tag_legacy_rows
 
 
 BATCH_SIZE = 500
@@ -113,15 +117,15 @@ def embed_chunks(model, chunks, show_progress_bar=True):
 
 
 def delete_repo_rows(collection, name):
-    """Remove every chunk of one repository; a no-op when it has none."""
+    """
+    Remove every chunk of one repository; a no-op when it has none (an
+    empty result, not an exception). A failing lookup is NOT swallowed:
+    skipping the delete would make the following add store the same
+    "<repo>:<n>" ids again (an error at best, duplicates at worst), so
+    the error stops the ingestion before anything is written.
+    """
 
-    try:
-
-        existing = collection.get(where={"repo": name}, include=[])["ids"]
-
-    except Exception:
-
-        existing = []
+    existing = collection.get(where={"repo": name}, include=[])["ids"]
 
     for start in range(0, len(existing), BATCH_SIZE):
 
@@ -138,7 +142,8 @@ def ingest_repo(name, client=None, model=None, progress=print):
     """
     Index one repository from config.REPOS into the shared collection,
     replacing its previous rows. Returns a summary dict:
-    {"repo", "commit", "code_files", "doc_files", "chunks", "replaced", "total"}.
+    {"repo", "commit", "code_files", "doc_files", "chunks", "replaced",
+    "legacy_tagged", "total"}.
     """
 
     repo = config.REPOS[name]
@@ -173,6 +178,15 @@ def ingest_repo(name, client=None, model=None, progress=print):
 
     collection = client.get_or_create_collection(name=config.COLLECTION_NAME, metadata=collection_metadata())
 
+    # A collection built before 2026-10-21 has rows without "repo": a
+    # where={"repo": name} delete never matches them, so re-ingesting
+    # Ushahidi used to keep all 5,698 old rows and add 5,698 new ones
+    legacy = tag_legacy_rows(collection, progress=lambda *_: None)
+
+    if legacy["updated"]:
+
+        progress(f"Tagged {legacy['updated']} legacy chunk(s) without a 'repo' key as repo={config.LEGACY_REPO!r}")
+
     replaced = delete_repo_rows(collection, name)
 
     for start in range(0, len(chunks), BATCH_SIZE):
@@ -193,6 +207,7 @@ def ingest_repo(name, client=None, model=None, progress=print):
         "doc_files": len(doc_files),
         "chunks": len(chunks),
         "replaced": replaced,
+        "legacy_tagged": legacy["updated"],
         "total": collection.count(),
     }
 
@@ -228,17 +243,19 @@ def main(argv=None):
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
-    parser.add_argument("--repo", action="append", default=[], metavar="NAME",
-                        help="add/replace this repository (repeatable); default: every configured repo that exists")
+    scope = parser.add_mutually_exclusive_group()
 
-    parser.add_argument("--all", action="store_true", help="every repository in config.REPOS whose path exists (the default)")
+    scope.add_argument("--repo", action="append", default=[], metavar="NAME",
+                       help="add/replace this repository (repeatable); default: every configured repo that exists")
+
+    scope.add_argument("--all", action="store_true", help="every repository in config.REPOS whose path exists (the default)")
 
     parser.add_argument("--rebuild", action="store_true",
                         help="delete the whole collection first (the old full rebuild; 35 min for Ushahidi)")
 
     args = parser.parse_args(argv)
 
-    names = args.repo or available_repos()
+    names = available_repos() if args.all or not args.repo else args.repo
 
     unknown = [name for name in names if name not in config.REPOS]
 
@@ -250,15 +267,25 @@ def main(argv=None):
 
     if not names:
 
-        repo = config.REPOS[config.DEFAULT_REPO]
+        print("No configured repository found on disk:")
 
-        print(f"No repository found. Ushahidi expected at: {repo['path']}")
-        print("Clone it first (pinned commit):")
-        print(f"  git clone {config.USHAHIDI_REPO_URL} {repo['path']}")
-        print(f"  git -C {repo['path']} checkout {config.USHAHIDI_COMMIT}")
-        print("or set USHAHIDI_PATH to its location.")
+        for name, repo in config.REPOS.items():
+
+            print(f"  {name}: {repo['path']}")
+
+        print("Clone Ushahidi first (pinned commit), or set USHAHIDI_PATH to its location:")
+        print(f"  git clone {config.USHAHIDI_REPO_URL} {config.REPO_PATH}")
+        print(f"  git -C {config.REPO_PATH} checkout {config.USHAHIDI_COMMIT}")
 
         sys.exit(1)
+
+    if not args.repo:
+
+        skipped = [name for name in config.REPOS if name not in names]
+
+        if skipped:
+
+            print(f"Not on disk, skipped: {', '.join(skipped)}")
 
     missing = [name for name in names if not config.REPOS[name]["path"].is_dir()]
 

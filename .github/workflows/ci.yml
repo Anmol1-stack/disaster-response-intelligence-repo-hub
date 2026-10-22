@@ -3,7 +3,7 @@ name: Continuous Integration
 # Fast safety net for rushed, disaster-time contributions:
 #   1. lint + unit tests        (~1 min, no ML libraries)   -> blocks bad changes quickly
 #   2. AI safety net (PRs only)  -> AI review + auto-generated regression tests
-#   3. docker build + integration tests (only if 1 passes) -> proves the real stack works
+#   3. docker build + integration tests + FAISS unit tests (only if 1 passes) -> proves the real stack works
 on:
   push:
     branches: [ "**" ]
@@ -139,3 +139,8 @@ jobs:
 
     - name: Integration tests (real ChromaDB + embedding model)
       run: docker run --rm disaster-response-rag:ci pytest -m integration -q -p no:cacheprovider
+
+    # The fast job installs requirements-dev.txt only (no faiss-cpu / numpy),
+    # so the FAISS unit tests skip there; the image has the full stack
+    - name: FAISS + retrieval unit tests (inside the image)
+      run: docker run --rm disaster-response-rag:ci python -m pytest -q -p no:cacheprovider tests/test_vectorstore.py tests/test_retrieval.py
