@@ -15,7 +15,14 @@ out), saves <prefix>-*.png screenshots and exits 1 when a check failed.
 
 Desktop checks run at a 1440x900 viewport; the phone checks load the app
 in a 390x844 iframe (headless Firefox will not make a window narrower
-than 500 px) and fail on any horizontal scroll.
+than 500 CSS px, with or without layout.css.devPixelsPerPx) and fail on
+any horizontal scroll. The iframe is hosted on a page of the app's own
+origin, because the app's CSP (frame-ancestors 'self') refuses every
+other parent, about:blank included.
+
+Security: the page must send its Content-Security-Policy, and every
+pinned CDN library must have loaded (a wrong integrity hash or a CSP
+violation blocks it, and the console check fails on the violation).
 
 Console: WebDriver BiDi collects console messages and uncaught errors from
 the first page load on (falls back to a logger injected after each load).
@@ -75,11 +82,14 @@ return {scroll: d.scrollWidth, client: d.clientWidth, inner: window.innerWidth, 
 # WebDriver scripts run in a sandbox that sees window properties but not the
 # page's top-level const / let bindings (chunkRegistry). This runs a function
 # of one element inside the page itself and hands its JSON result back
-# through a DOM attribute, which both sides can read.
+# through a DOM attribute, which both sides can read. The page's CSP only
+# runs inline scripts carrying its nonce, so the injected one copies it.
 PAGE_EVAL_JS = """
 const [source, target] = arguments;
 if (target) target.setAttribute('data-ui-check-target', '');
 const script = document.createElement('script');
+const nonced = document.querySelector('script[nonce]');
+if (nonced && nonced.nonce) script.setAttribute('nonce', nonced.nonce);
 script.textContent = `try {
     document.documentElement.dataset.uiCheck = JSON.stringify((${source})(document.querySelector('[data-ui-check-target]')));
 } catch (error) {
@@ -97,6 +107,29 @@ return value;
 def fetch_json(path):
     with urllib.request.urlopen(BASE_URL + path, timeout=30) as response:
         return json.load(response)
+
+
+def fetch_headers(path):
+    with urllib.request.urlopen(BASE_URL + path, timeout=30) as response:
+        return response.headers
+
+
+# Every pinned CDN library, as the page sees it: a script blocked by its
+# integrity hash or by the CSP leaves its global undefined, a blocked
+# stylesheet leaves link.sheet null and the icons without their font
+CDN_LIBRARIES_JS = """() => {
+    const icon = document.querySelector('.ph');
+    return {
+        marked: typeof marked !== 'undefined' && typeof marked.parse === 'function',
+        DOMPurify: typeof DOMPurify !== 'undefined' && typeof DOMPurify.sanitize === 'function',
+        mermaid: typeof mermaid !== 'undefined' && typeof mermaid.render === 'function',
+        hljs: typeof hljs !== 'undefined' && typeof hljs.highlightElement === 'function',
+        phosphorSheets: Array.from(document.querySelectorAll('link[href*="@phosphor-icons/web@"]')).map(link => Boolean(link.sheet)),
+        phosphorFont: icon ? getComputedStyle(icon).fontFamily : '',
+        integrity: Array.from(document.querySelectorAll('script[src^="https://"], link[rel=stylesheet][href^="https://cdn"]'))
+            .every(el => /^sha384-/.test(el.getAttribute('integrity') || '')),
+    };
+}"""
 
 
 def wait_for(predicate, timeout, interval=0.25):
@@ -225,9 +258,29 @@ class UI:
 # Desktop (1440x900)
 # ============================================================
 
+def check_security(ui):
+    headers = fetch_headers("/")
+    csp = headers.get("Content-Security-Policy", "")
+    ui.check("page sends its CSP (script nonce, no inline handlers, frame-ancestors 'self'), nosniff and no-referrer",
+             "script-src 'self' 'nonce-" in csp and "'unsafe-inline'" not in csp.split("script-src", 1)[1].split(";", 1)[0]
+             and "frame-ancestors 'self'" in csp and headers.get("X-Content-Type-Options") == "nosniff"
+             and headers.get("Referrer-Policy") == "no-referrer",
+             csp[:110] + ("…" if len(csp) > 110 else ""))
+
+    libraries = ui.page_eval(CDN_LIBRARIES_JS) or {}
+    loaded = [name for name in ("marked", "DOMPurify", "mermaid", "hljs") if libraries.get(name)]
+    sheets = libraries.get("phosphorSheets") or []
+    ui.check("pinned CDN libraries loaded through their integrity checks (marked, DOMPurify, mermaid, highlight.js, Phosphor)",
+             len(loaded) == 4 and sheets == [True, True] and "Phosphor" in (libraries.get("phosphorFont") or "")
+             and libraries.get("integrity") is True,
+             f"scripts {', '.join(loaded) or '-'} | phosphor sheets {sheets} font {libraries.get('phosphorFont')!r}"
+             f" | all sha384: {libraries.get('integrity')}")
+
+
 def check_home(ui, stats):
     loaded = wait_for(ui.stats_loaded, 40)
     ui.check("stats loaded", loaded, f"{ui.text('statusText')} | {ui.text('heroChunks')} chunks")
+    check_security(ui)
     ui.check("6 question cards", len(ui.find(".qcard")) == 6)
 
     repos = stats.get("repos") or {}
@@ -472,6 +525,19 @@ def check_ask(ui):
 
     evidence = ui.find("#chatMessages .sources-container .source-item")
     ui.check("evidence list present", len(evidence) >= 3, f"{len(evidence)} chunks")
+
+    # in_prompt: only the cards whose code the model read carry the "in prompt" chip
+    # (SOURCE 1..n: 3 for a Groq answer, 2 for the local model, none without an answer)
+    marked = [int(item.get_attribute("data-rank")) for item in evidence if item.get_attribute("data-in-prompt") == "true"]
+    chips = ui.find("#chatMessages .sources-container .source-llm")
+    pills = " | ".join(pill.text for pill in ui.find("#chatMessages .sources-container .green-header .pill")).lower()   # CSS upper-cases pills
+    if llm_used:
+        ui.check("'in prompt' chip on exactly the evidence the model read (sources[].in_prompt)",
+                 1 <= len(marked) <= 3 and marked == list(range(1, len(marked) + 1)) and len(chips) == len(marked)
+                 and f"{len(marked)} sent to the model" in pills,
+                 f"cards {marked} | {pills}")
+    else:
+        ui.check("no 'in prompt' chip without an LLM answer", not marked and not chips and "not sent to a model" in pills, pills)
     ui.check("last-answer latency shown: " + ui.text("statLatency"), ui.text("statLatency") not in ("–", ""))
 
     ui.js("document.querySelector('#chatMessages').scrollTop = 0")
@@ -560,8 +626,11 @@ def check_other_tabs(ui):
 def check_phone(ui):
     width, height = PHONE
     ui.drv.switch_to.default_content()
-    ui.open("about:blank")
+    # The parent must be a page of the app's own origin (CSP frame-ancestors
+    # 'self'): a static file shown as plain text, emptied to hold the iframe
+    ui.open(BASE_URL + "/static/css/style.css")
     ui.js("""
+        document.body.replaceChildren();
         document.body.style.margin = '0';
         const frame = document.createElement('iframe');
         frame.id = 'phone';

@@ -3,7 +3,9 @@ Description: >-
   Disaster Response Intelligence Repo Hub: one Ubuntu EC2 instance that
   installs Docker, clones the repository and starts the RAG assistant with
   deploy/install_on_ubuntu.sh. The first start builds the vector database
-  (20-40 minutes); afterwards the app answers at the URL in the Outputs tab.
+  (20-40 minutes); afterwards the app answers at the URL in the Outputs tab,
+  only to AllowedCidr. The LLM features need the access token this stack
+  generates (Outputs: AccessTokenCommand).
 
 Parameters:
   GroqApiKeys:
@@ -13,6 +15,15 @@ Parameters:
     Description: >-
       Groq API key(s), comma-separated, tried in order. Leave empty for
       search-only mode (no LLM answers).
+  GitHubToken:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: >-
+      Read-only GitHub token for a private RepoUrl (fine-grained, Contents
+      read-only, this repository only). Kept in Secrets Manager and handed to
+      git through GIT_ASKPASS, so it never appears in user data, the remote URL
+      or .git/config. Leave empty for a public repository.
   InstanceType:
     Type: String
     Default: t3.large
@@ -24,9 +35,15 @@ Parameters:
     Description: Name of an existing EC2 key pair for SSH access (optional).
   AllowedCidr:
     Type: String
-    Default: 0.0.0.0/0
-    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
-    Description: Who may reach SSH and the web UI (your IP/32 is safest).
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/([89]|[12]\d|3[0-2])$
+    ConstraintDescription: >-
+      must be an IPv4 range from /8 to /32, e.g. 203.0.113.4/32 for your own
+      address. 0.0.0.0/0 is refused on purpose: the app speaks plain HTTP and
+      its LLM endpoints spend your Groq keys; for public access put a TLS
+      reverse proxy in front (deploy/README.md).
+    Description: >-
+      Required. Who may reach SSH and the web UI, e.g. your-ip/32
+      (curl -s https://checkip.amazonaws.com).
   AppPort:
     Type: Number
     Default: 8000
@@ -35,6 +52,8 @@ Parameters:
   RepoUrl:
     Type: String
     Default: https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub.git
+    AllowedPattern: ^https://[^@\s]+$
+    ConstraintDescription: an https:// URL without credentials (https://user:token@... would end up in .git/config); use the GitHubToken parameter.
   RepoRef:
     Type: String
     Default: main
@@ -47,6 +66,7 @@ Parameters:
 Conditions:
   HasKeyPair: !Not [!Equals [!Ref KeyPairName, ""]]
   HasGroqKeys: !Not [!Equals [!Ref GroqApiKeys, ""]]
+  HasGitHubToken: !Not [!Equals [!Ref GitHubToken, ""]]
 
 Resources:
   SecurityGroup:
@@ -68,9 +88,9 @@ Resources:
         - Key: Name
           Value: !Sub "${AWS::StackName}-sg"
 
-  # The Groq key(s) never appear in user data (which any process on the
-  # instance and anyone with ec2:DescribeInstanceAttribute can read): they
-  # are stored in Secrets Manager and fetched at boot with the instance role.
+  # Secrets never appear in user data (which any process on the instance and
+  # anyone with ec2:DescribeInstanceAttribute can read): they are stored in
+  # Secrets Manager and fetched at boot with the instance role.
   GroqSecret:
     Type: AWS::SecretsManager::Secret
     Condition: HasGroqKeys
@@ -78,6 +98,27 @@ Resources:
       Name: !Sub "${AWS::StackName}/groq-api-keys"
       Description: Groq API keys for the RAG assistant, comma-separated, tried in order
       SecretString: !Ref GroqApiKeys
+
+  # HUB_ACCESS_TOKEN: without it, anyone who can reach the port could spend
+  # the Groq keys. Generated here (letters and digits only, so it is a valid
+  # header value); the web page asks each browser for it once.
+  AccessTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${AWS::StackName}/hub-access-token"
+      Description: Shared access token for the hub's LLM endpoints (header X-Hub-Token)
+      GenerateSecretString:
+        PasswordLength: 40
+        ExcludePunctuation: true
+        IncludeSpace: false
+
+  GitHubTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasGitHubToken
+    Properties:
+      Name: !Sub "${AWS::StackName}/github-read-token"
+      Description: Read-only GitHub token used by git (GIT_ASKPASS) to clone and update the private repository
+      SecretString: !Ref GitHubToken
 
   InstanceRole:
     Type: AWS::IAM::Role
@@ -90,6 +131,13 @@ Resources:
               Service: ec2.amazonaws.com
             Action: sts:AssumeRole
       Policies:
+        - PolicyName: read-hub-access-token
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AccessTokenSecret
         - !If
           - HasGroqKeys
           - PolicyName: read-groq-secret
@@ -99,6 +147,16 @@ Resources:
                 - Effect: Allow
                   Action: secretsmanager:GetSecretValue
                   Resource: !Ref GroqSecret
+          - !Ref AWS::NoValue
+        - !If
+          - HasGitHubToken
+          - PolicyName: read-github-token
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref GitHubTokenSecret
           - !Ref AWS::NoValue
 
   InstanceProfile:
@@ -138,23 +196,56 @@ Resources:
             export REPO_REF='${RepoRef}'
             export APP_DIR=/opt/disaster-response-rag
             apt-get update -qq
-            apt-get install -y -qq git awscli
-            if [ -n '${SecretId}' ]; then
+            apt-get install -y -qq git
+            # Ubuntu 24.04 has no awscli package any more: AWS publishes the CLI as a snap
+            if ! command -v aws >/dev/null 2>&1 && ! apt-get install -y -qq awscli; then
+                snap wait system seed.loaded
+                snap install aws-cli --classic
+            fi
+            export PATH="$PATH:/snap/bin"
+            secret() {
+                aws secretsmanager get-secret-value --region '${AWS::Region}' --secret-id "$1" \
+                    --query SecretString --output text
+            }
+            echo "[deploy] reading the access token from Secrets Manager"
+            HUB_ACCESS_TOKEN=$(secret '${AccessTokenSecret}')
+            export HUB_ACCESS_TOKEN
+            if [ -n '${GroqSecretId}' ]; then
                 echo "[deploy] reading the Groq key(s) from Secrets Manager"
-                GROQ_API_KEYS=$(aws secretsmanager get-secret-value --region '${AWS::Region}' \
-                    --secret-id '${SecretId}' --query SecretString --output text)
+                GROQ_API_KEYS=$(secret '${GroqSecretId}')
                 export GROQ_API_KEYS
+            fi
+            if [ -n '${GitHubSecretId}' ]; then
+                echo "[deploy] reading the read-only GitHub token from Secrets Manager"
+                install -d -m 700 /root/.config/drih
+                (umask 077 && secret '${GitHubSecretId}' > /root/.config/drih/github-token)
+                export GIT_TOKEN_FILE=/root/.config/drih/github-token
+                # git asks this helper for the credentials; the token stays in its root-only file
+                printf '%s\n' '#!/bin/sh' \
+                    'case "$1" in Username*) echo x-access-token ;; *) tr -d "\r\n" < "$GIT_TOKEN_FILE" ;; esac' \
+                    > /root/.config/drih/git-askpass
+                chmod 700 /root/.config/drih/git-askpass
+                export GIT_ASKPASS=/root/.config/drih/git-askpass GIT_TERMINAL_PROMPT=0
             fi
             git clone -q --branch "$REPO_REF" --depth 1 "$REPO_URL" "$APP_DIR"
             bash "$APP_DIR/deploy/install_on_ubuntu.sh"
-          - SecretId: !If [HasGroqKeys, !Ref GroqSecret, ""]
+          - GroqSecretId: !If [HasGroqKeys, !Ref GroqSecret, ""]
+            GitHubSecretId: !If [HasGitHubToken, !Ref GitHubTokenSecret, ""]
 
 Outputs:
   AppUrl:
-    Description: The assistant (ready when /healthz reports database_ready true, 20-40 min after creation)
+    Description: >-
+      The assistant (ready when /healthz reports database_ready true, 20-40 min
+      after creation). Plain HTTP, reachable from AllowedCidr only.
     Value: !Sub "http://${Instance.PublicIp}:${AppPort}"
   HealthUrl:
     Value: !Sub "http://${Instance.PublicIp}:${AppPort}/healthz"
+  AccessTokenSecretArn:
+    Description: The generated access token for the LLM features; give it to the people who use the hub (the page asks for it once)
+    Value: !Ref AccessTokenSecret
+  AccessTokenCommand:
+    Description: Prints the access token (needs secretsmanager:GetSecretValue on it)
+    Value: !Sub "aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id ${AccessTokenSecret} --query SecretString --output text"
   SshCommand:
     Condition: HasKeyPair
     Value: !Sub "ssh -i ${KeyPairName}.pem ubuntu@${Instance.PublicIp}"

@@ -24,12 +24,16 @@ Line numbers: Sourcegraph reports content matches 0-based and symbol
 matches 1-based; everything returned here is 1-based.
 """
 
+import http.client
 import json
+import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
 
 import config
 
@@ -40,11 +44,126 @@ class SourcegraphError(RuntimeError):
 
 USER_AGENT = "disaster-response-intelligence-repo-hub/1.0 (+https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub)"
 
-# Cached search results (query -> (expires_at, result)) so the UI does not
-# hammer the public instance when a user re-runs the same question
+DEFAULT_URL = "https://sourcegraph.com"
+
+# Cached search results so the UI does not hammer the public instance when
+# a user re-runs the same question: at most CACHE_MAX_ENTRIES results,
+# each kept CACHE_TTL_SECONDS, least recently used dropped first
 CACHE_TTL_SECONDS = 300
 
-_cache = {}
+CACHE_MAX_ENTRIES = 256
+
+
+def _setting_int(name, default, minimum):
+    """A whole-number setting from config.py, else the environment; a bad value falls back to `default`."""
+
+    raw = getattr(config, name, None)
+
+    if raw is None:
+
+        raw = os.environ.get(name, "")
+
+    if str(raw).strip() == "":
+
+        return default
+
+    try:
+
+        value = int(str(raw).strip())
+
+    except ValueError:
+
+        value = None
+
+    if value is None or value < minimum:
+
+        print(f"{name} must be a whole number >= {minimum} (got {raw!r}); using {default}.")
+
+        return default
+
+    return value
+
+
+# Queries actually sent per question (SOURCEGRAPH_MAX_ATTEMPTS, default
+# 4): one /api/sourcegraph request makes at most this many Sourcegraph
+# requests, whatever the question looks like. The 33 benchmark questions
+# formulate at most 4 queries and never needed more than 3 attempts.
+MAX_ATTEMPTS = _setting_int("SOURCEGRAPH_MAX_ATTEMPTS", 4, minimum=1)
+
+# Upper bounds on the formulation itself: queries in the list, and
+# Capitalised Phrases turned into exact-phrase queries
+MAX_QUERIES = 8
+
+MAX_PHRASES = 2
+
+
+class _ResultCache:
+    """
+    Search results by key for `ttl` seconds, at most `max_entries` of them
+    (least recently used dropped first). Thread-safe: the API serves
+    requests from several worker threads.
+    """
+
+    def __init__(self, max_entries=CACHE_MAX_ENTRIES, ttl=None):
+
+        self.max_entries = max_entries
+
+        self.ttl = ttl
+
+        self._data = OrderedDict()
+
+        self._lock = threading.Lock()
+
+    def get(self, key):
+
+        now = time.monotonic()
+
+        with self._lock:
+
+            item = self._data.get(key)
+
+            if item is None:
+
+                return None
+
+            if item[0] <= now:
+
+                del self._data[key]
+
+                return None
+
+            self._data.move_to_end(key)
+
+            return item[1]
+
+    def set(self, key, value):
+
+        ttl = CACHE_TTL_SECONDS if self.ttl is None else self.ttl
+
+        with self._lock:
+
+            self._data[key] = (time.monotonic() + ttl, value)
+
+            self._data.move_to_end(key)
+
+            while len(self._data) > self.max_entries:
+
+                self._data.popitem(last=False)
+
+    def clear(self):
+
+        with self._lock:
+
+            self._data.clear()
+
+    def __len__(self):
+
+        with self._lock:
+
+            return len(self._data)
+
+
+_cache = _ResultCache()
 
 
 # ============================================================
@@ -155,26 +274,45 @@ def repo_filter(repo=None, rev=None):
     return f"repo:{pattern}@{rev}" if rev else f"repo:{pattern}"
 
 
+# Owners that name the current object or class, not a symbol to search:
+# "$this->repo", "self::find", "parent::__construct"
+RECEIVER_WORDS = {"this", "self", "parent", "static", "cls", "super"}
+
+
 def extract_identifiers(question):
     """
     Code identifiers mentioned in the question, most specific first and
-    without duplicates: Class::method pairs, CamelCase names, snake_case
-    names and `name()` calls.
+    without duplicates: Class::method pairs, `name()` calls, CamelCase
+    names and snake_case names.
+
+    The English stopword list only filters bare words: a name written as
+    code (`Post::find()`, `list()`) is kept even when it is also an English
+    word. One-letter parts are dropped, so "e.g." or "i.e." never become
+    identifiers, and so are receivers such as `$this` / `self`.
     """
 
     found = []
 
-    def add(name):
+    def add(name, bare=False):
 
-        if name and name not in found and name.lower() not in STOPWORDS:
+        if not name or len(name) < 2 or name in found:
 
-            found.append(name)
+            return
+
+        if bare and name.lower() in STOPWORDS:
+
+            return
+
+        found.append(name)
 
     text = FILE_PATTERN.sub(" ", question)
 
     for owner, member in QUALIFIED_PATTERN.findall(text):
 
-        add(owner)
+        if owner.lower() not in RECEIVER_WORDS:
+
+            add(owner)
+
         add(member)
 
     for name in CALL_PATTERN.findall(text):
@@ -185,7 +323,7 @@ def extract_identifiers(question):
 
         for name in pattern.findall(text):
 
-            add(name)
+            add(name, bare=True)
 
     return found
 
@@ -276,7 +414,9 @@ def formulate_query(question, repo=None, rev=None):
 
     keywords = extract_keywords(question)
 
-    phrases = extract_phrases(question)
+    # A question full of Capitalised Word pairs would otherwise turn into
+    # one exact-phrase query per pair (72 queries for 500 characters)
+    phrases = extract_phrases(question)[:MAX_PHRASES]
 
     intent = detect_intent(question, identifiers, file_name)
 
@@ -374,7 +514,8 @@ def formulate_query(question, repo=None, rev=None):
         "keywords": keywords,
         "phrases": phrases,
         "file": file_name,
-        "queries": unique,
+        # search_question runs at most MAX_ATTEMPTS of these
+        "queries": unique[:MAX_QUERIES],
     }
 
 
@@ -590,11 +731,44 @@ def normalise_match(match, base_url):
     return []
 
 
+# Skip reasons that only say "Sourcegraph stopped at a match limit". "display":
+# more results than `display` exist. "shard-match-limit" /
+# "document-match-limit": the `count:<display>` limit this client adds
+# (effective_query) was reached; Sourcegraph never reports "display" for
+# it. With at least `display` matches that is the same "more results
+# exist" signal (limit_hit), not a partial search. Every other reason
+# (shard-timeout, ...) means results may be missing and stays in `skipped`.
+DISPLAY_LIMIT_REASONS = {"display"}
+
+COUNT_LIMIT_REASONS = {"shard-match-limit", "document-match-limit"}
+
+
+def limit_and_skipped(progress, display):
+    """(limit_hit, skipped reasons) from the last `progress` event."""
+
+    reasons = {
+        entry.get("reason")
+        for entry in (progress.get("skipped") or [])
+        if isinstance(entry, dict) and entry.get("reason")
+    }
+
+    match_count = progress.get("matchCount")
+
+    count_limit = bool(reasons & COUNT_LIMIT_REASONS) and isinstance(match_count, int) and match_count >= display
+
+    limit_hit = bool(reasons & DISPLAY_LIMIT_REASONS) or count_limit
+
+    skipped = reasons - DISPLAY_LIMIT_REASONS - (COUNT_LIMIT_REASONS if count_limit else set())
+
+    return limit_hit, sorted(skipped)
+
+
 class SourcegraphClient:
 
     def __init__(self, base_url=None, token=None, timeout=None):
 
-        self.base_url = (base_url or config.SOURCEGRAPH_URL).rstrip("/")
+        # An empty SOURCEGRAPH_URL (e.g. passed through blank by compose) means the default instance
+        self.base_url = (base_url or config.SOURCEGRAPH_URL or DEFAULT_URL).rstrip("/")
 
         self.token = token if token is not None else config.SOURCEGRAPH_TOKEN
 
@@ -632,16 +806,16 @@ class SourcegraphClient:
             "display": str(display),
         })
 
-        request = urllib.request.Request(
-            f"{self.base_url}/.api/search/stream?{params}",
-            headers={
-                "Accept": "text/event-stream",
-                "User-Agent": USER_AGENT,
-                **({"Authorization": f"token {self.token}"} if self.token else {}),
-            },
-        )
-
         try:
+
+            request = urllib.request.Request(
+                f"{self.base_url}/.api/search/stream?{params}",
+                headers={
+                    "Accept": "text/event-stream",
+                    "User-Agent": USER_AGENT,
+                    **({"Authorization": f"token {self.token}"} if self.token else {}),
+                },
+            )
 
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
 
@@ -662,6 +836,18 @@ class SourcegraphClient:
 
             raise SourcegraphError(f"Could not reach {self.base_url}: {error}") from error
 
+        except http.client.HTTPException as error:
+
+            # IncompleteRead and friends: the event stream was cut off mid-response
+            raise SourcegraphError(
+                f"The response from {self.base_url} was cut off ({type(error).__name__}); try again."
+            ) from error
+
+        except ValueError as error:
+
+            # a malformed SOURCEGRAPH_URL, or a response that cannot be decoded
+            raise SourcegraphError(f"Could not read a Sourcegraph response from {self.base_url!r}: {error}") from error
+
     # --------------------------------------------------------
     # Search
     # --------------------------------------------------------
@@ -677,9 +863,9 @@ class SourcegraphClient:
 
         cached = _cache.get(cache_key)
 
-        if cached and cached[0] > time.monotonic():
+        if cached is not None:
 
-            return cached[1]
+            return cached
 
         started = time.perf_counter()
 
@@ -711,20 +897,24 @@ class SourcegraphClient:
 
                 alerts.append(data.get("title") or data.get("description") or str(data))
 
+        limit_hit, skipped = limit_and_skipped(progress, display)
+
         result = {
             "query": query,
             "results": results[:display],
             "match_count": progress.get("matchCount", len(results)),
             "duration_ms": progress.get("durationMs", round((time.perf_counter() - started) * 1000)),
-            "limit_hit": any(s.get("reason") == "display" for s in progress.get("skipped", []) or []),
-            # e.g. "shard-timeout" when the server hit the timeout: filter and
-            # partial-result reasons, useful to judge a throttled public instance
-            "skipped": sorted({s.get("reason", "") for s in progress.get("skipped", []) or []} - {"display"}),
+            # more matches exist than were asked for (display or count: limit)
+            "limit_hit": limit_hit,
+            # e.g. "shard-timeout" when the server hit the timeout: reasons
+            # why results may be missing, useful to judge a throttled public
+            # instance (match-limit reasons are folded into limit_hit)
+            "skipped": skipped,
             "alerts": alerts,
             "url": f"{self.base_url}/search?{urllib.parse.urlencode({'q': query, 'patternType': pattern_type})}",
         }
 
-        _cache[cache_key] = (time.monotonic() + CACHE_TTL_SECONDS, result)
+        _cache.set(cache_key, result)
 
         return result
 
@@ -743,13 +933,15 @@ def get_client():
     return _client
 
 
-def search_question(question, k=10, client=None, repo=None, rev=None, llm_complete=None):
+def search_question(question, k=10, client=None, repo=None, rev=None, llm_complete=None, max_attempts=None):
     """
     Formulate queries for a question and run them until one returns
-    results. With `llm_complete`, the LLM-written query is tried first.
+    results, at most `max_attempts` of them (default MAX_ATTEMPTS, env
+    SOURCEGRAPH_MAX_ATTEMPTS). With `llm_complete`, the LLM-written query
+    is tried first and counts as one attempt.
 
     Returns {"question", "formulation", "attempts", "query", "results",
-    "match_count", "duration_ms", "limit_hit", "url", "warning"}.
+    "match_count", "duration_ms", "limit_hit", "skipped", "url", "warning"}.
     """
 
     client = client or get_client()
@@ -766,11 +958,15 @@ def search_question(question, k=10, client=None, repo=None, rev=None, llm_comple
 
             queries.insert(0, llm_query)
 
+    limit = max(1, MAX_ATTEMPTS if max_attempts is None else int(max_attempts))
+
+    untried = len(queries[limit:])
+
     attempts = []
 
     last = None
 
-    for query in queries:
+    for query in queries[:limit]:
 
         last = client.search(query, display=k)
 
@@ -786,7 +982,12 @@ def search_question(question, k=10, client=None, repo=None, rev=None, llm_comple
 
     warning = None
 
-    if not last["results"]:
+    if not last["results"] and untried:
+
+        warning = (f"Sourcegraph found nothing for the first {len(attempts)} queries "
+                   f"({untried} more were not tried, SOURCEGRAPH_MAX_ATTEMPTS={limit}); try different identifiers.")
+
+    elif not last["results"]:
 
         warning = "Sourcegraph found nothing for these queries; try different identifiers."
 

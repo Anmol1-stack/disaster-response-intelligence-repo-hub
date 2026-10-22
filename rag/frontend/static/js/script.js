@@ -5,11 +5,13 @@
 const USHAHIDI_REPO = 'https://github.com/ushahidi/platform';
 const THEME_KEY = 'drih-theme';
 const SOURCEGRAPH_KEY = 'drih-sourcegraph';      // 'off' = do not call sourcegraph.com
+const ACCESS_TOKEN_KEY = 'drih-access-token';    // the server's HUB_ACCESS_TOKEN, once the user gave it
+const TOKEN_HEADER = 'X-Hub-Token';
 const ALL_REPOS = 'all';
 const DEFAULT_RERANK_TOP_K = 25;                 // config.RERANK_TOP_K, overridden by /api/stats
 const HISTORY_TURNS = 6;                         // turns sent with a follow-up (generator.HISTORY_TURNS)
 const HISTORY_TURN_CHARS = 2000;                 // per-turn limit accepted by /api/ask
-const ANSWER_CONTEXT_K = 3;                      // sources the LLM sees (rag_api.ANSWER_CONTEXT_K)
+const ANSWER_CONTEXT_K = 3;                      // sources a Groq answer sees (rag_api.ANSWER_CONTEXT_K); each source's in_prompt says it exactly
 
 // Hybrid score weights (retrieval.WEIGHTS); /api/stats carries the live values
 const DEFAULT_WEIGHTS = { exact_identifier: 0.10, identifier: 0.03, code: 0.01, structural: 0.01, implementation: 0.02 };
@@ -181,12 +183,83 @@ async function copyText(text, button, label) {
 
 // Read the JSON body of a fetch and turn HTTP errors into a thrown Error
 // carrying the server's message ({error} from the API, {detail} from pydantic)
+// and the HTTP status (401 = access token missing, 429 = rate limit)
 async function readJson(response) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-        throw new Error(data.error || (data.detail && JSON.stringify(data.detail)) || `Server returned HTTP ${response.status}`);
+        const error = new Error(data.error || (data.detail && JSON.stringify(data.detail)) || `Server returned HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
     }
     return data;
+}
+
+// ------------------------------------------------------------
+// API calls and the optional access token. When the operator sets
+// HUB_ACCESS_TOKEN, the LLM endpoints (or every /api/* endpoint) answer
+// 401 until a request carries the token in the X-Hub-Token header. The
+// page then asks for it once, keeps it in this browser (localStorage) and
+// sends it with every later call. Without a token on the server nothing
+// changes: no header is sent and no prompt appears.
+// ------------------------------------------------------------
+let accessToken = '';
+let tokenPrompt = null;      // the prompt on screen, shared by requests that got a 401 together
+let statsNeedToken = false;  // /api/stats was refused (HUB_ACCESS_SCOPE=api): reload it once a token works
+
+function loadAccessToken() {
+    try { accessToken = localStorage.getItem(ACCESS_TOKEN_KEY) || ''; } catch (e) { accessToken = ''; }
+}
+
+function setAccessToken(token) {
+    accessToken = token || '';
+    try {
+        if (accessToken) localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+        else localStorage.removeItem(ACCESS_TOKEN_KEY);
+    } catch (e) { /* storage unavailable: the token lasts for this page only */ }
+}
+
+function askForAccessToken(rejected) {
+    if (!tokenPrompt) {
+        const message = rejected
+            ? 'The saved access token was not accepted.\nPaste the current access token for this hub:'
+            : 'This hub is protected by an access token (HUB_ACCESS_TOKEN on the server).\nPaste the token you were given (it is kept in this browser):';
+        tokenPrompt = new Promise(resolve => {
+            // after the current events, so 401s arriving together share one prompt
+            setTimeout(() => resolve(String(window.prompt(message, '') || '').trim()), 0);
+        }).finally(() => { tokenPrompt = null; });
+    }
+    return tokenPrompt;
+}
+
+// fetch() for this API: adds the token when there is one; on a 401 asks
+// for the token (unless askToken is false) and retries once. A token that
+// is still refused is forgotten, so the next request asks again.
+async function apiFetch(url, options = {}, { askToken = true } = {}) {
+    const send = (token) => fetch(url, {
+        ...options,
+        headers: { ...(options.headers || {}), ...(token ? { [TOKEN_HEADER]: token } : {}) },
+    });
+    let used = accessToken;
+    let response = await send(used);
+    if (response.status !== 401) return response;
+    // another request may have got the token while this one was on its way
+    if (accessToken && accessToken !== used) {
+        used = accessToken;
+        response = await send(used);
+        if (response.status !== 401) return response;
+    }
+    if (!askToken) return response;
+    const token = await askForAccessToken(Boolean(used));
+    if (!token) return response;                    // cancelled: the caller shows the 401 message
+    if (token !== accessToken) setAccessToken(token);
+    response = await send(token);
+    if (response.status === 401) {
+        if (accessToken === token) setAccessToken('');
+    } else if (statsNeedToken) {
+        statsNeedToken = false;
+        loadStats();                                // the status panel waited for the token too
+    }
+    return response;
 }
 
 // ------------------------------------------------------------
@@ -232,7 +305,8 @@ function switchTab(tabId) {
 // so keep retrying for a while before declaring the index unavailable.
 async function loadStats(attempt = 1) {
     try {
-        const response = await fetch('/api/stats');
+        // only the first attempt may ask for an access token; the retries below never prompt
+        const response = await apiFetch('/api/stats', {}, { askToken: attempt === 1 });
         appStats = await readJson(response);
         const byType = appStats.by_type || {};
         const repos = indexedRepos();
@@ -273,7 +347,11 @@ async function loadStats(attempt = 1) {
             setStatus('warn', 'Search-only (no LLM key)');
         }
     } catch (error) {
-        if (attempt < 8) {
+        if (error.status === 401) {
+            // HUB_ACCESS_SCOPE=api and no valid token yet: wait for one instead of retrying
+            statsNeedToken = true;
+            setStatus('bad', 'Access token needed');
+        } else if (attempt < 8) {
             setStatus('warn', 'Loading index…');
             setTimeout(() => loadStats(attempt + 1), 5000);
         } else {
@@ -429,7 +507,7 @@ async function askQuestion() {
 
     let data;
     try {
-        const response = await fetch('/api/ask', {
+        const response = await apiFetch('/api/ask', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
@@ -470,7 +548,8 @@ function renderErrorCard(message, title = 'Something went wrong') {
 
 // The grounding badge: what answer.citations (generator.check_citations) says
 // about the SOURCE numbers the model cited vs. the sources it actually saw
-function citationBadgeHtml(citations) {
+// (inPrompt = how many evidence cards were in its prompt)
+function citationBadgeHtml(citations, inPrompt) {
     if (!citations) return '';
     const cited = citations.cited || [];
     const invalid = citations.invalid || [];
@@ -478,7 +557,7 @@ function citationBadgeHtml(citations) {
     let level, icon, label, title;
     if (invalid.length) {
         level = 'bad'; icon = 'ph-seal-warning'; label = `invalid citation${invalid.length > 1 ? 's' : ''}: SOURCE ${invalid.join(', ')}`;
-        title = `The answer cites SOURCE ${invalid.join(', ')}, but only ${ANSWER_CONTEXT_K} sources were given to the model. Treat those claims as unverified.`;
+        title = `The answer cites SOURCE ${invalid.join(', ')}, but only ${inPrompt || ANSWER_CONTEXT_K} sources were given to the model. Treat those claims as unverified.`;
     } else if (!cited.length) {
         level = 'warn'; icon = 'ph-question'; label = 'no citations';
         title = 'The answer cites none of the retrieved sources, so nothing in it is traceable to the code shown below.';
@@ -493,14 +572,19 @@ function citationBadgeHtml(citations) {
 }
 
 // data = { answer: {simple, technical, diagram_type, diagram_code, fallback_diagram_code, citations} | null,
-//          sources: [{id, repo, file, start_line, end_line, class, method, type, score, content, why}],
-//          llm_used, llm_provider, llm_model, prompt_version, retrieval_query, warning, timings }
+//          sources: [{id, repo, file, start_line, end_line, class, method, type, score, content, why, in_prompt}],
+//          llm_used, llm_provider, llm_model, prompt_version, retrieval_query, retrieval_context, warning, repo, timings }
+// in_prompt: the model read this chunk (as SOURCE n): the first 3 for a Groq answer, the first 2 for the
+// local model, none without an answer. retrieval_context: the previous question, added to the search
+// embedding of a follow-up that refers back to it (null otherwise).
 function renderRichAnswer(aiMsgId, data) {
     const container = document.querySelector(`#${aiMsgId} .msg-content`);
     const answer = data.answer || {};
     const sources = data.sources || [];
     const t = data.timings || {};
     const topK = rerankTopK();
+    // evidence cards whose code the model read, as SOURCE 1..inPrompt
+    const inPrompt = sources.filter(s => s.in_prompt === true).length;
 
     let html = `<div class="answer-meta">`;
     html += `<span class="meta-chip strong"><i class="ph ph-timer"></i> ${fmtMs(t.total_ms ?? data.clientMs)}</span>`;
@@ -514,19 +598,19 @@ function renderRichAnswer(aiMsgId, data) {
         html += `<span class="meta-chip" title="Model that wrote this answer (${escapeHtml(data.llm_model)})"><i class="ph ph-robot"></i> ${escapeHtml(String(data.llm_model).split('/').pop())}</span>`;
     }
     if (data.prompt_version) {
-        html += `<span class="meta-chip" title="Prompt template version (answer@v2 = conversation history included)"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>`;
+        html += `<span class="meta-chip" title="Prompt template version: answer@v3 is the default (names the repository and its languages; a follow-up adds the conversation to the same template), local_answer@v2 the local model's compact prompt"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>`;
     }
     if (data.llm_provider && String(data.llm_provider).startsWith('ollama')) {
-        html += `<span class="meta-chip strong" title="Every Groq key was rate-limited, so the local model wrote this answer"><i class="ph ph-cpu"></i> local ${escapeHtml(String(data.llm_provider).split(':').slice(1).join(':'))}</span>`;
+        html += `<span class="meta-chip strong" title="Answered by the local model on the server's CPU (the note below says why)"><i class="ph ph-cpu"></i> local ${escapeHtml(String(data.llm_provider).split(':').slice(1).join(':'))}</span>`;
     } else if (data.llm_provider && String(data.llm_provider).startsWith('groq#')) {
         html += `<span class="meta-chip" title="Which Groq key answered"><i class="ph ph-key"></i> key ${escapeHtml(String(data.llm_provider).slice(5))}</span>`;
     }
-    if (answer.citations) html += citationBadgeHtml(answer.citations);
-    if (answer.simple) html += `<button class="icon-btn" onclick="copyAnswer(this)" title="Copy the answer as text"><i class="ph ph-copy"></i> Copy</button>`;
+    if (answer.citations) html += citationBadgeHtml(answer.citations, inPrompt);
+    if (answer.simple) html += `<button type="button" class="icon-btn" data-action="copy-answer" title="Copy the answer as text"><i class="ph ph-copy"></i> Copy</button>`;
     html += `</div>`;
 
-    if (data.retrieval_query && data.question && data.retrieval_query.trim() !== data.question.trim()) {
-        html += `<div class="retrieval-note" title="Short follow-ups embed badly alone, so the previous user turn was appended for retrieval only; the model still answered your exact question"><i class="ph ph-arrows-merge"></i> Retrieved with: <em>${escapeHtml(data.retrieval_query)}</em></div>`;
+    if (data.retrieval_context) {
+        html += `<div class="retrieval-note" title="A short follow-up embeds badly alone, so the previous question was added to the search embedding only; identifier matching, reranking and the answer used your exact question"><i class="ph ph-arrows-merge"></i> Follow-up: the previous question was added to the search (embedding only): <em>${escapeHtml(data.retrieval_context)}</em></div>`;
     }
 
     html += `<div class="answer-stack">`;
@@ -561,7 +645,7 @@ function renderRichAnswer(aiMsgId, data) {
             <div class="info-card diagram-container teal-card" style="display: none;">
                 <div class="card-header teal-header">
                     <i class="ph ph-tree-structure"></i> Architecture Visualization
-                    <div class="card-actions"><button class="card-action" onclick="openDiagramModal(this)"><i class="ph ph-arrows-out"></i> Expand</button></div>
+                    <div class="card-actions"><button type="button" class="card-action" data-action="open-diagram"><i class="ph ph-arrows-out"></i> Expand</button></div>
                 </div>
                 <div class="card-body mermaid"></div>
             </div>`;
@@ -570,14 +654,16 @@ function renderRichAnswer(aiMsgId, data) {
     if (sources.length > 0) {
         html += `
             <div class="info-card sources-container green-card">
-                <div class="card-header green-header" onclick="toggleSources(this)">
+                <div class="card-header green-header" data-action="toggle-sources">
                     <i class="ph ph-file-code"></i> Repository Evidence
                     <span class="pill">${sources.length} retrieved chunks</span>
-                    <span class="pill" title="SOURCE 1-${Math.min(ANSWER_CONTEXT_K, sources.length)} were given to the model; the rest are shown for context">top ${Math.min(ANSWER_CONTEXT_K, sources.length)} sent to the LLM</span>
+                    ${inPrompt
+                        ? `<span class="pill" title="SOURCE 1-${inPrompt} were in the model's prompt; the rest are shown for context">${inPrompt} sent to the model</span>`
+                        : '<span class="pill" title="No model read these chunks: search results only">not sent to a model</span>'}
                     <i class="ph ph-caret-down caret"></i>
                 </div>
                 <div class="sources-list ${answer.simple ? 'hidden' : ''}">
-                    ${sources.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: true, llmContext: i < ANSWER_CONTEXT_K })).join('')}
+                    ${sources.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: true, llmContext: s.in_prompt === true })).join('')}
                 </div>
             </div>`;
     }
@@ -640,6 +726,11 @@ function jumpToSource(link) {
     item.open = true;
     item.scrollIntoView({ behavior: 'smooth', block: 'center' });
     item.classList.remove('flash');
+    if (item.dataset.inPrompt !== 'true') {
+        // shown for context, but the model never read it: not marked as the cited code
+        showToast(`SOURCE ${link.dataset.cite} was not in the model's prompt: the citation cannot point at code it read`, 'ph-warning');
+        return;
+    }
     requestAnimationFrame(() => item.classList.add('flash'));
 }
 
@@ -676,7 +767,7 @@ function typeBadge(type) {
 }
 
 // options: actions (Explain / Suggest refactor), why ("why this result"),
-// llmContext (this chunk was in the LLM's prompt), external (Sourcegraph hit)
+// llmContext (the API marked this chunk in_prompt: the model read it), external (Sourcegraph hit)
 function sourceItemHtml(s, rank, options = {}) {
     const opts = { actions: true, why: true, llmContext: false, ...(typeof options === 'boolean' ? { actions: options } : options) };
     const external = Boolean(s.url);
@@ -706,9 +797,9 @@ function sourceItemHtml(s, rank, options = {}) {
     const href = external ? safeUrl(s.url) : safeUrl(githubUrl(file, s.start_line, s.end_line, repo));
     let link = '';
     if (href && external) {
-        link = `<a class="source-link" href="${href}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open this match on Sourcegraph"><i class="ph ph-arrow-square-out"></i> Sourcegraph</a>`;
+        link = `<a class="source-link" href="${href}" target="_blank" rel="noopener" title="Open this match on Sourcegraph"><i class="ph ph-arrow-square-out"></i> Sourcegraph</a>`;
     } else if (href) {
-        link = `<a class="source-link" href="${href}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open these lines on GitHub at the indexed commit"><i class="ph ph-github-logo"></i> GitHub</a>`;
+        link = `<a class="source-link" href="${href}" target="_blank" rel="noopener" title="Open these lines on GitHub at the indexed commit"><i class="ph ph-github-logo"></i> GitHub</a>`;
     }
 
     // Sourcegraph "path" matches have no code to explain
@@ -724,11 +815,11 @@ function sourceItemHtml(s, rank, options = {}) {
     const actions = buttons.length ? `<div class="source-actions">${buttons.join('')}</div>` : '';
 
     return `
-        <details class="source-item ${external ? 'external' : ''}" data-key="${key}" data-rank="${rank}">
+        <details class="source-item ${external ? 'external' : ''}" data-key="${key}" data-rank="${rank}" data-in-prompt="${opts.llmContext ? 'true' : 'false'}">
             <summary>
                 <div class="source-top">
-                    <span class="source-rank" title="${opts.llmContext ? `SOURCE ${rank}: given to the LLM` : `rank ${rank}`}">${rank}</span>
-                    ${opts.llmContext ? `<span class="source-llm" title="This chunk was in the LLM's prompt as SOURCE ${rank}">LLM</span>` : ''}
+                    <span class="source-rank" title="${opts.llmContext ? `SOURCE ${rank}: in the model's prompt` : `rank ${rank}`}">${rank}</span>
+                    ${opts.llmContext ? `<span class="source-llm" title="Sent to the model as SOURCE ${rank}: a (SOURCE ${rank}) citation in the answer points at this code">in prompt</span>` : ''}
                     <span class="source-file"><i class="ph ${fileIcon(file, type)}"></i><span class="dir">${escapeHtml(dir).replace(/\//g, '/<wbr>')}</span><span class="name">${escapeHtml(name)}</span></span>
                     ${lines ? `<span class="source-lines">${lines}</span>` : ''}
                     ${repoBadge}
@@ -777,6 +868,18 @@ document.addEventListener('click', (event) => {
             break;
         case 'close-tool':
             button.closest('.tool-result').remove();
+            break;
+        case 'copy-answer':
+            copyAnswer(button);
+            break;
+        case 'open-diagram':
+            openDiagramModal(button);
+            break;
+        case 'toggle-sources':
+            toggleSources(button);
+            break;
+        case 'toggle-history':
+            button.nextElementSibling.classList.toggle('hidden');
             break;
         default:
             break;
@@ -922,7 +1025,7 @@ async function runTool(kind, item, chunk, button) {
     setBusy(button, true);
     slot.innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> ${kind === 'explain' ? 'Asking the LLM to explain this code…' : 'Asking the LLM for a refactor diff…'}</div>`;
     try {
-        const response = await fetch(`/api/${kind}`, {
+        const response = await apiFetch(`/api/${kind}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(chunkRequestBody(chunk, model)),
@@ -1099,7 +1202,7 @@ async function runLocalSearch(query, k, repo) {
         // why=true: every hit carries its score breakdown and ranks (no LLM involved)
         const params = new URLSearchParams({ q: query, k, why: 'true' });
         if (repo) params.set('repo', repo);
-        const data = await readJson(await fetch(`/api/search?${params}`));
+        const data = await readJson(await apiFetch(`/api/search?${params}`));
         if (seq !== localSearchSeq) return;
         const results = data.results || [];
         const ms = Math.round(performance.now() - started);
@@ -1132,7 +1235,7 @@ async function runSourcegraphSearch(query, k) {
     const started = performance.now();
     try {
         const params = new URLSearchParams({ q: query, k });
-        const data = await readJson(await fetch(`/api/sourcegraph?${params}`));
+        const data = await readJson(await apiFetch(`/api/sourcegraph?${params}`));
         // dropped when a newer search started or the switch was turned off meanwhile
         if (seq !== sourcegraphSeq || !sourcegraphEnabled()) return;
         const ms = Math.round(performance.now() - started);
@@ -1213,7 +1316,7 @@ function renderHistoryItem(question, answer, time) {
     const item = document.createElement('div');
     item.className = 'history-item';
     item.innerHTML = `
-        <div class="history-item-q" style="cursor: pointer;" onclick="this.nextElementSibling.classList.toggle('hidden')">
+        <div class="history-item-q" style="cursor: pointer;" data-action="toggle-history">
             <i class="ph ph-user"></i> ${escapeHtml(question)}
             <span class="history-time">${escapeHtml(when)}</span>
             <i class="ph ph-caret-down"></i>
@@ -1251,7 +1354,24 @@ const PLACEHOLDERS = [
     'Which data source plugins exist?',
 ];
 
+// The page's buttons. The server's Content-Security-Policy blocks inline
+// event-handler attributes (onclick and the like), so every control is
+// wired here; generated markup uses data-action and the delegated handler.
+function wireControls() {
+    document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    $('brandLink').addEventListener('click', (e) => { e.preventDefault(); switchTab('home'); });
+    $('themeToggle').addEventListener('click', toggleTheme);
+    $('newChatBtn').addEventListener('click', newChat);
+    $('askSendBtn').addEventListener('click', askQuestion);
+    $('codeSearchSendBtn').addEventListener('click', runCodeSearch);
+    $('clearHistoryBtn').addEventListener('click', clearHistory);
+    $('diagramModal').addEventListener('click', closeDiagramModal);
+    document.querySelectorAll('.qcard[data-question]').forEach(card => card.addEventListener('click', () => askSuggestion(card.dataset.question)));
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+    loadAccessToken();
+    wireControls();
     applyTheme(currentTheme());
     loadStats();
     restoreSourcegraphToggle();

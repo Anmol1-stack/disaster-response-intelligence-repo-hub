@@ -6,14 +6,21 @@
     <title>Disaster Response Intelligence Repo Hub</title>
     <meta name="description" content="AI onboarding assistant for the Ushahidi crisis-mapping codebase and other indexed repositories: ask in plain English, get the exact files, an explanation and a diagram.">
     <meta name="color-scheme" content="dark light">
-    <script>
+    <!-- The only inline script: the server's Content-Security-Policy allows it by this per-response nonce -->
+    <script nonce="{{ csp_nonce }}">
         // Apply the saved theme before the first paint so there is no flash
         try { var savedTheme = localStorage.getItem('drih-theme'); if (savedTheme) { document.documentElement.setAttribute('data-theme', savedTheme); } } catch (e) {}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- Google Fonts serves per-browser CSS, so this stylesheet cannot carry an integrity hash -->
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Third-party files are pinned to exact versions and checked with Subresource Integrity
+         (sha384 of the file bytes); app.py's CSP allows exactly these URLs. Phosphor icons: only
+         the two weights the page uses (ph, ph-fill), instead of the package's loader script,
+         which injected all six stylesheets without integrity checks. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/regular/style.css" integrity="sha384-6p9AefaqUhEVheRlj1mpAkbngHXy9mbYMrIdcIt4Jlc9lOLIablJq3bBsLOjGwZ7" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/fill/style.css" integrity="sha384-pPVoXE8ft+zxKtxIDDI7SfTK6y95NHm4qa+hKEg/hs8VkjW5IP+9/dGOPCbDpUPl" crossorigin="anonymous">
     <link rel="stylesheet" href="/static/css/style.css?v={{ asset_version }}">
 </head>
 <body>
@@ -24,30 +31,30 @@
 
         <!-- Sidebar -->
         <aside class="sidebar">
-            <a class="brand" href="/" onclick="switchTab('home'); return false;">
+            <a class="brand" id="brandLink" href="/">
                 <span class="brand-mark"><i class="ph-fill ph-lifebuoy"></i></span>
                 <span class="brand-text"><strong>Ushahidi AI</strong><small>Repo Intelligence Hub</small></span>
             </a>
 
             <nav class="nav-tabs vertical">
                 <span class="nav-label">Workspace</span>
-                <button class="tab-btn active" data-tab="home" onclick="switchTab('home')">
+                <button class="tab-btn active" data-tab="home">
                     <span class="nav-icon"><i class="ph ph-chat-circle-dots"></i></span> Ask
                 </button>
-                <button class="tab-btn" data-tab="codesearch" onclick="switchTab('codesearch')">
+                <button class="tab-btn" data-tab="codesearch">
                     <span class="nav-icon"><i class="ph ph-magnifying-glass"></i></span> Code Search <span class="tag tag-teal">instant</span>
                 </button>
-                <button class="tab-btn" data-tab="questions" onclick="switchTab('questions')">
+                <button class="tab-btn" data-tab="questions">
                     <span class="nav-icon"><i class="ph ph-list-checks"></i></span> Test Dataset
                 </button>
-                <button class="tab-btn" data-tab="chat" onclick="switchTab('chat')">
+                <button class="tab-btn" data-tab="chat">
                     <span class="nav-icon"><i class="ph ph-clock-counter-clockwise"></i></span> History <span class="tag" id="navHistoryCount">0</span>
                 </button>
                 <span class="nav-label">Project</span>
-                <button class="tab-btn" data-tab="github" onclick="switchTab('github')">
+                <button class="tab-btn" data-tab="github">
                     <span class="nav-icon"><i class="ph ph-github-logo"></i></span> Repository
                 </button>
-                <button class="tab-btn" data-tab="about" onclick="switchTab('about')">
+                <button class="tab-btn" data-tab="about">
                     <span class="nav-icon"><i class="ph ph-info"></i></span> About
                 </button>
             </nav>
@@ -66,7 +73,7 @@
             </div>
 
             <div class="sidebar-foot">
-                <button class="icon-btn" id="themeToggle" onclick="toggleTheme()" title="Switch between dark and light theme"><i class="ph ph-sun"></i><span>Light</span></button>
+                <button class="icon-btn" id="themeToggle" title="Switch between dark and light theme"><i class="ph ph-sun"></i><span>Light</span></button>
                 <a class="icon-btn" href="https://github.com/ushahidi/platform" target="_blank" rel="noopener" title="Ushahidi platform on GitHub"><i class="ph ph-github-logo"></i><span>Ushahidi</span></a>
             </div>
         </aside>
@@ -86,7 +93,7 @@
                 <div class="chat-topbar">
                     <h2><i class="ph ph-chat-circle-dots"></i> Ask</h2>
                     <span class="spacer"></span>
-                    <button class="icon-btn" onclick="newChat()" title="Start a fresh conversation (history is kept)"><i class="ph ph-plus"></i> New chat</button>
+                    <button class="icon-btn" id="newChatBtn" title="Start a fresh conversation (history is kept)"><i class="ph ph-plus"></i> New chat</button>
                 </div>
 
                 <div id="chatMessages" class="chat-messages hidden"></div>
@@ -101,7 +108,7 @@
                         <select id="askModel" class="model-select" title="LLM that reranks and writes the answer (blank = server default)" aria-label="Model">
                             <option value="">default model</option>
                         </select>
-                        <button class="send-btn" onclick="askQuestion()" title="Ask (Enter)">
+                        <button class="send-btn" id="askSendBtn" title="Ask (Enter)">
                             <i class="ph ph-arrow-up"></i>
                         </button>
                     </div>
@@ -123,37 +130,37 @@
                 <div id="suggestionsBox" class="suggestions-container">
                     <p class="suggestions-title">Try one of these</p>
                     <div class="question-grid">
-                        <button class="qcard" onclick="askSuggestion('Where is an incoming SMS report parsed?')">
+                        <button class="qcard" data-question="Where is an incoming SMS report parsed?">
                             <span class="qcard-icon amber"><i class="ph ph-chat-centered-text"></i></span>
                             <span class="qcard-cat">Data sources</span>
                             <span class="qcard-q">Where is an incoming SMS report parsed?</span>
                             <i class="ph ph-arrow-up-right qcard-arrow"></i>
                         </button>
-                        <button class="qcard" onclick="askSuggestion('Where is the map pin / post location logic?')">
+                        <button class="qcard" data-question="Where is the map pin / post location logic?">
                             <span class="qcard-icon green"><i class="ph ph-map-pin"></i></span>
                             <span class="qcard-cat">Maps</span>
                             <span class="qcard-q">Where is the map pin logic?</span>
                             <i class="ph ph-arrow-up-right qcard-arrow"></i>
                         </button>
-                        <button class="qcard" onclick="askSuggestion('Where are the V5 API routes for posts defined?')">
+                        <button class="qcard" data-question="Where are the V5 API routes for posts defined?">
                             <span class="qcard-icon blue"><i class="ph ph-git-branch"></i></span>
                             <span class="qcard-cat">REST API</span>
                             <span class="qcard-q">Where are the V5 API routes defined?</span>
                             <i class="ph ph-arrow-up-right qcard-arrow"></i>
                         </button>
-                        <button class="qcard" onclick="askSuggestion('How does the LanguagesController work?')">
+                        <button class="qcard" data-question="How does the LanguagesController work?">
                             <span class="qcard-icon violet"><i class="ph ph-translate"></i></span>
                             <span class="qcard-cat">Controllers</span>
                             <span class="qcard-q">How does the LanguagesController work?</span>
                             <i class="ph ph-arrow-up-right qcard-arrow"></i>
                         </button>
-                        <button class="qcard" onclick="askSuggestion('What data source plugins are supported?')">
+                        <button class="qcard" data-question="What data source plugins are supported?">
                             <span class="qcard-icon teal"><i class="ph ph-plugs-connected"></i></span>
                             <span class="qcard-cat">Integrations</span>
                             <span class="qcard-q">What data source plugins are supported?</span>
                             <i class="ph ph-arrow-up-right qcard-arrow"></i>
                         </button>
-                        <button class="qcard" onclick="askSuggestion('How does the system check whether a user has Manage Posts permission?')">
+                        <button class="qcard" data-question="How does the system check whether a user has Manage Posts permission?">
                             <span class="qcard-icon pink"><i class="ph ph-shield-check"></i></span>
                             <span class="qcard-cat">Permissions</span>
                             <span class="qcard-q">How are post permissions checked?</span>
@@ -182,7 +189,7 @@
                             <option value="10" selected>10</option>
                             <option value="20">20</option>
                         </select>
-                        <button class="send-btn" onclick="runCodeSearch()" title="Search (Enter)"><i class="ph ph-arrow-right"></i></button>
+                        <button class="send-btn" id="codeSearchSendBtn" title="Search (Enter)"><i class="ph ph-arrow-right"></i></button>
                     </div>
 
                     <div class="search-columns">
@@ -224,7 +231,7 @@
                     <div class="page-head">
                         <h2>History</h2>
                         <span class="pill" id="historyCount">0 saved</span>
-                        <button class="icon-btn" onclick="clearHistory()" title="Delete saved history"><i class="ph ph-trash"></i> Clear</button>
+                        <button class="icon-btn" id="clearHistoryBtn" title="Delete saved history"><i class="ph ph-trash"></i> Clear</button>
                     </div>
                     <p class="subtitle">Every question and its summary is saved in this browser and survives a page refresh.</p>
                     <div id="chatHistoryList" class="history-list">
@@ -417,17 +424,17 @@
     </div>
 
     <!-- Fullscreen diagram viewer -->
-    <div id="diagramModal" class="modal hidden" onclick="closeDiagramModal()">
+    <div id="diagramModal" class="modal hidden">
         <div class="modal-body"></div>
         <div class="modal-hint">Click anywhere or press Esc to close</div>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.17/dist/purify.min.js" integrity="sha384-P0JNneQf81HOl9VwNXK76cQ9VMD6Nfsnepxb0cCOg8+UzEdzgPHAPV4wVQrvYQSx" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js" integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU" crossorigin="anonymous"></script>
     <script src="/static/js/script.js?v={{ asset_version }}"></script>
 </body>
 </html>

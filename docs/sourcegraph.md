@@ -49,7 +49,8 @@ question
 search_question()  ── for each query ──►  SourcegraphClient.search()
    │                                        GET {SOURCEGRAPH_URL}/.api/search/stream   (server-sent events)
    │                                        parse_sse() → normalise_match()  (1-based lines, deep links)
-   │  stops at the first query that returns at least one result
+   │  stops at the first query that returns at least one result,
+   │  and after SOURCEGRAPH_MAX_ATTEMPTS (4) queries at the latest
    ▼
 {question, formulation, attempts, query, results[], match_count, duration_ms, limit_hit, skipped, url, warning}
 ```
@@ -132,8 +133,8 @@ One `search()` call returns:
 | `results` | at most `display` results, in Sourcegraph's order |
 | `match_count` | `progress.matchCount` (capped by `count:`) |
 | `duration_ms` | server time from `progress.durationMs`, else wall clock |
-| `limit_hit` | `true` when Sourcegraph reports skipping results because of the display limit |
-| `skipped` | other skip reasons, e.g. `shard-match-limit`, `shard-timeout` (partial results) |
+| `limit_hit` | `true` when more matches exist than were asked for: skip reason `display`, or `shard-match-limit` / `document-match-limit` with `match_count` ≥ `display`. The latter is how Sourcegraph reports the client's own `count:<display>` limit; it never says `display` for it |
+| `skipped` | the remaining skip reasons, i.e. results may really be missing: e.g. `shard-timeout`, or `shard-match-limit` with fewer matches than asked for |
 | `alerts` | alert titles |
 | `url` | the same query in the Sourcegraph web UI |
 
@@ -141,8 +142,10 @@ One `search()` call returns:
 
 Results are cached in memory for **5 minutes** (`CACHE_TTL_SECONDS = 300`), keyed
 by instance, query, display count and pattern type, so re-running a question
-does not hit the public instance again. The cache is per process. In the saved
-benchmark run, question #2 formulated the same query as #1 and took 0.0 s.
+does not hit the public instance again. The cache is per process, thread-safe
+(the API serves requests from several worker threads) and bounded: at most
+`CACHE_MAX_ENTRIES = 256` results, the least recently used dropped first. In the
+saved benchmark run, question #2 formulated the same query as #1 and took 0.0 s.
 
 ### 3.5 Errors
 
@@ -154,6 +157,8 @@ All failures raise `SourcegraphError`; the API turns it into HTTP **502** with
 | HTTP 429 | `<instance> is rate limiting anonymous searches (HTTP 429); wait a minute or set SOURCEGRAPH_TOKEN.` |
 | other HTTP error | `Sourcegraph returned HTTP <code> for the search` |
 | network error or socket timeout | `Could not reach <instance>: <error>` |
+| connection cut off mid-response (`http.client.IncompleteRead` and other `HTTPException`s) | `The response from <instance> was cut off (<error type>); try again.` |
+| malformed `SOURCEGRAPH_URL` or unreadable response (`ValueError`) | `Could not read a Sourcegraph response from '<instance>': <error>` |
 | stream without a `done` event | `Sourcegraph stream ended without a 'done' event (truncated response)` |
 
 ### 3.6 Settings
@@ -163,11 +168,12 @@ already in the environment win).
 
 | variable | default | meaning |
 |---|---|---|
-| `SOURCEGRAPH_URL` | `https://sourcegraph.com` | instance base URL; `http://localhost:7080` for the self-hosted setup |
+| `SOURCEGRAPH_URL` | `https://sourcegraph.com` | instance base URL; `http://localhost:7080` for the self-hosted setup (blank = the default) |
 | `SOURCEGRAPH_TOKEN` | empty | access token, sent as `Authorization: token <value>` only when set |
 | `SOURCEGRAPH_REPO` | `github.com/ushahidi/platform` | repository name on the instance |
 | `SOURCEGRAPH_REV` | the pinned Ushahidi commit | revision in the repository filter; an empty value searches the default branch |
 | `SOURCEGRAPH_TIMEOUT` | `20` | HTTP timeout in seconds; the query's `timeout:` is 5 s shorter |
+| `SOURCEGRAPH_MAX_ATTEMPTS` | `4` | most queries sent for one question (section 4.3); a value below 1 or not a number falls back to 4 |
 
 `GET /api/stats` reports the instance, repository and revision in use
 (`"sourcegraph": {"url", "repo", "rev"}`).
@@ -183,14 +189,19 @@ fully unit-tested. It returns
 - **File name**: any `*.php`, `*.md`, `*.py`, `*.js`, `*.ts`, `*.json`,
   `*.yml`/`*.yaml`, `*.xml`, `*.env`, `*.txt` token. It is removed from the text
   before identifiers are extracted.
-- **Identifiers**, most specific first, without duplicates or stopwords:
-  both parts of `Owner::member`, `owner->member` and `owner.member`; `name()`
-  calls; `UpperCamelCase`, `lowerCamelCase` and `snake_case` words.
+- **Identifiers**, most specific first, without duplicates: both parts of
+  `Owner::member`, `owner->member` and `owner.member`; `name()` calls;
+  `UpperCamelCase`, `lowerCamelCase` and `snake_case` words. The stopword list
+  only filters bare words: a name written as code is kept even when it is an
+  English word (`Who calls Post::find()?` → `Post`, `find`). One-letter parts
+  are dropped (`e.g.` and `i.e.` are not identifiers), and so are receivers
+  (`$this->repo` → `repo`; `self::`, `parent::`, `static::`).
 - **Keywords**: at most 4 plain words of 3 or more letters, in question order,
   excluding 106 stopwords ("how", "system", "code", "method", ...) and the
   definition/usage words below.
 - **Phrases**: two or more Capitalised Words in a row that do not start the
-  sentence, e.g. `Manage Posts`. They become exact-phrase searches.
+  sentence, e.g. `Manage Posts`. The first two (`MAX_PHRASES`) become
+  exact-phrase searches.
 
 ### 4.2 Intent detection (first matching rule wins)
 
@@ -231,6 +242,16 @@ Every query starts with two filters:
 their terms, so each fallback relaxes the previous query. `search_question()`
 runs the list in order and stops at the first query with a result; every attempt
 and its match count is returned and shown in the UI.
+
+Bounds, so one request can never fan out into many Sourcegraph searches: the
+list holds at most `MAX_QUERIES = 8` queries, and `search_question()` sends at
+most `SOURCEGRAPH_MAX_ATTEMPTS` (default 4) of them, the LLM-written query
+included. When those all come back empty, the warning says how many queries
+were not tried. Before these bounds a 500-character question made of
+Capitalised Word pairs ("Aa Bb, Aa Cc, ...") formulated 71 queries, each run
+one after another with a 20 s timeout. The 33 benchmark questions formulate at
+most 4 queries and never needed more than 3 attempts, so their results do not
+change.
 
 ### 4.4 LLM variant: `formulate_query_llm` and prompt `query_formulation@v1`
 
@@ -322,9 +343,14 @@ index, so no token cost and no cross-repository noise).
 | RAG semantic (vector only) | 0.587 | 48.5% | 63.6% | 72.7% |
 | RAG hybrid (vector + identifier scoring) | 0.610 | 51.5% | 66.7% | 75.8% |
 
-Sourcegraph: 0 questions without any match, 0 request errors, 30 of 33 with
-partial results (server-side skip reason `shard-match-limit`), server time per
-query mean 3,058 ms, max 14,961 ms.
+Sourcegraph: 0 questions without any match, 0 request errors, no partial
+results, 30 of 33 with the limit reached (only the first 10 matches requested),
+server time per query mean 3,058 ms, max 14,961 ms. The saved report still
+calls those 30 "partial results (server-side skips: shard-match-limit)":
+`shard-match-limit` is how Sourcegraph reports the client's own `count:10`
+limit, and `match_count` is exactly 10 in all 30 rows. Since 2026-10-22 the
+client folds it into `limit_hit` and the report counts it as "limit reached"
+(section 3.3).
 
 ### 5.1 By intent
 
@@ -376,9 +402,10 @@ per-question table.
   cd rag && python tools/sourcegraph_eval.py --rag-results ../reports/eval/2026-10-07-full-rerank25.json
   ```
 
-Caveats: one run against a shared public instance that returned partial results
-on 30 of 33 questions; an authenticated or self-hosted instance may rank
-differently (not measured). With 33 questions, one question moves Hit@k by
+Caveats: one run against a shared public instance, with `count:10`: Sourcegraph
+stopped after the first 10 matches it found on 30 of 33 questions, so its top 10
+are not a ranking of every match; an authenticated or self-hosted instance, or a
+larger count, may rank differently (not measured). With 33 questions, one question moves Hit@k by
 3.0 percentage points.
 
 ## 6. API endpoint and Code Search panel
@@ -448,9 +475,13 @@ working.
   server) and the mean was 5.2 s. `--pause` spaces requests out; according to
   the client's 429 message a token raises the limits. No token was used in any
   saved run.
-- **Partial results.** 30 of 33 benchmark queries reported the skip reason
-  `shard-match-limit`: the shared instance stopped collecting matches early, so
-  a correct file can be missing from the top 10 even though it matches.
+- **The count limit, not partial results.** 30 of 33 benchmark queries
+  reported the skip reason `shard-match-limit` with exactly 10 matches: the
+  client's own `count:10` limit (`limit_hit`), not a throttled or partial
+  search. Sourcegraph stops at the first 10 matches it finds, so a correct file
+  that matches can still miss the top 10. Genuinely partial results
+  (`shard-timeout` and the like, listed in `skipped`) did not occur in the
+  saved run.
 - **No ranking by meaning.** Results depend entirely on the formulated query;
   paraphrased questions fall back to AND-ed keywords (section 4.3).
 - **Dependency on a third-party index.** The comparison is only valid while the
@@ -487,13 +518,14 @@ python tools/sourcegraph_eval.py --k 10 --output ../reports/sourcegraph-vs-rag-c
 
 Two things to know:
 
-- The newest saved RAG run is chosen by date. If someone later runs
-  `evaluate.py` without `--repo ushahidi`, the newest run searches all
-  repositories and lowers the RAG side (hybrid MRR@10 0.586 instead of 0.614,
-  `reports/rag-ablation-2026-10-21.md`). Pass `--rag-results` explicitly for a
-  fair comparison.
-- `--live-rag` needs ChromaDB and the embedding model (the Docker image), and it
-  searches **all** repositories (no repository filter), with the same effect.
+- The saved RAG run is chosen automatically only among runs that cover every
+  evaluated question, preferring runs of the same repository (`--repo`, default
+  `ushahidi` like the API); a run over all repositories would lower the RAG side
+  (hybrid MRR@10 0.586 instead of 0.614, `reports/rag-ablation-2026-10-21.md`).
+  `--rag-results` picks a run explicitly; a partial run is then scored on the
+  questions it covers, and the report says so.
+- `--live-rag` needs ChromaDB and the embedding model (the Docker image) and
+  searches the same repository (`--repo`) as the Sourcegraph side.
 
 ## 9. Self-hosting Sourcegraph
 
@@ -517,7 +549,7 @@ documentation for the version you deploy before relying on it.
 
 | test file | covers |
 |---|---|
-| `rag/tests/test_sourcegraph.py` | SSE parsing (event order, multi-line data, CRLF); 0-based to 1-based conversion; symbol and path normalisation; `chunkMatches`; empty and truncated streams; caching; `count:`/`timeout:` added once; token header only when configured; repository pin; identifier and phrase extraction; intent rules; fallback order; LLM query keeps the repository filter |
+| `rag/tests/test_sourcegraph.py` | SSE parsing (event order, multi-line data, CRLF); 0-based to 1-based conversion; symbol and path normalisation; `chunkMatches`; empty and truncated streams; a stream cut off mid-response (`IncompleteRead`), a dropped connection and a malformed URL raise `SourcegraphError`; caching, the 256-entry LRU bound, expiry and thread safety; `count:`/`timeout:` added once; `limit_hit` vs `skipped` for every skip reason; token header only when configured; repository pin; identifier extraction (code-shaped English words kept, one-letter parts and receivers dropped) and phrase extraction; intent rules; fallback order; at most 4 requests per question (counting fake client) and at most 8 formulated queries; LLM query keeps the repository filter and counts as an attempt |
 | `rag/tests/test_sourcegraph_eval.py` | per-question rows (rank, query, empty results); request errors do not stop the run; loading saved RAG ranks and picking the newest run; report summary and head-to-head; rank comparison; `--questions` parsing |
 | `rag/tests/fixtures/sourcegraph/*.sse` | recorded sourcegraph.com responses (content, symbol, path, regexp, empty) |
 

@@ -317,3 +317,264 @@ def test_search_question_tries_llm_query_first():
                              llm_complete=lambda prompt: "type:symbol verifyEntityLoaded")
 
     assert result["attempts"][0]["query"] == REPO + " type:symbol verifyEntityLoaded"
+
+
+# ------------------------------------------------------------
+# Request amplification: queries per question and the cache are bounded
+# ------------------------------------------------------------
+
+class CountingClient:
+    """Counts the Sourcegraph requests a question costs; every query comes back empty."""
+
+    def __init__(self):
+        self.queries = []
+
+    def search(self, query, display=20, pattern_type="keyword"):
+        self.queries.append(query)
+        return {"query": query, "results": [], "match_count": 0, "duration_ms": 1, "limit_hit": False,
+                "skipped": [], "alerts": [], "url": "https://sg/search"}
+
+
+SHORT_WORDS = [letter + letter.lower() for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+
+# 500 characters of distinct Capitalised Word pairs ("Aa Bb, Aa Cc, ..."): before
+# the caps that was one exact-phrase query each, 71 queries run one after another
+PAIRS_QUESTION = ("where is " + ", ".join(f"{a} {b}" for a in SHORT_WORDS for b in SHORT_WORDS if a != b))[:500]
+
+
+def test_a_question_of_many_phrases_formulates_a_short_list():
+    assert len(PAIRS_QUESTION) == 500 and len(extract_phrases(PAIRS_QUESTION)) == 70   # the amplification input
+
+    formulation = formulate_query(PAIRS_QUESTION)
+    client = CountingClient()
+    search_question(PAIRS_QUESTION, k=5, client=client)
+
+    assert formulation["phrases"] == ["Aa Bb", "Aa Cc"]                  # MAX_PHRASES = 2
+    assert len(formulation["queries"]) == 3                              # 2 phrases + the question itself
+    assert client.queries == formulation["queries"]
+
+
+def test_no_question_costs_more_than_max_attempts_requests(monkeypatch):
+    # whatever the formulation returns (72 queries, as before the caps), at most 4 are sent
+    many = [f"{REPO} zzqq{number}" for number in range(72)]
+    monkeypatch.setattr(sourcegraph, "formulate_query", lambda *a, **k: {"queries": many})
+    client = CountingClient()
+
+    result = search_question("anything", k=5, client=client)
+
+    assert sourcegraph.MAX_ATTEMPTS == 4
+    assert client.queries == many[:4]
+    assert [a["query"] for a in result["attempts"]] == many[:4]
+    assert "68 more were not tried" in result["warning"] and "SOURCEGRAPH_MAX_ATTEMPTS=4" in result["warning"]
+
+
+def test_formulated_queries_are_capped(monkeypatch):
+    monkeypatch.setattr(sourcegraph, "MAX_PHRASES", 50)       # lift the phrase cap: the list cap still holds
+
+    assert len(formulate_query(PAIRS_QUESTION)["queries"]) == sourcegraph.MAX_QUERIES == 8
+
+
+def test_max_attempts_can_be_lowered_per_call_and_counts_the_llm_query():
+    client = CountingClient()
+
+    search_question("how does the system validate input data before creating a post", k=5, client=client,
+                    llm_complete=lambda prompt: "type:symbol validate", max_attempts=2)
+
+    assert len(client.queries) == 2
+    assert client.queries[0].endswith("type:symbol validate")  # the LLM query is attempt 1
+
+
+def test_max_attempts_setting(monkeypatch, capsys):
+    monkeypatch.delattr(config, "SOURCEGRAPH_MAX_ATTEMPTS", raising=False)
+
+    monkeypatch.setenv("SOURCEGRAPH_MAX_ATTEMPTS", "2")
+    assert sourcegraph._setting_int("SOURCEGRAPH_MAX_ATTEMPTS", 4, minimum=1) == 2
+
+    monkeypatch.setenv("SOURCEGRAPH_MAX_ATTEMPTS", "")
+    assert sourcegraph._setting_int("SOURCEGRAPH_MAX_ATTEMPTS", 4, minimum=1) == 4
+
+    for bad in ("0", "-3", "lots"):
+        monkeypatch.setenv("SOURCEGRAPH_MAX_ATTEMPTS", bad)
+        assert sourcegraph._setting_int("SOURCEGRAPH_MAX_ATTEMPTS", 4, minimum=1) == 4
+    assert "SOURCEGRAPH_MAX_ATTEMPTS" in capsys.readouterr().out
+
+
+def test_benchmark_style_questions_keep_every_fallback():
+    # the caps never cut what the 33 benchmark questions need (at most 4 queries, 3 attempts)
+    formulation = formulate_query("How does the system check whether a user has Manage Posts permission?")
+
+    assert len(formulation["queries"]) == 4
+    assert formulation["queries"][0].endswith('"Manage Posts"')
+
+
+def test_cache_is_a_bounded_lru():
+    cache = sourcegraph._ResultCache(max_entries=3, ttl=60)
+
+    for key in "abc":
+        cache.set(key, key.upper())
+    assert cache.get("a") == "A"                     # "a" is now the most recently used
+    cache.set("d", "D")
+
+    assert len(cache) == 3
+    assert cache.get("b") is None                    # the least recently used went first
+    assert [cache.get(key) for key in "acd"] == ["A", "C", "D"]
+
+
+def test_cache_entries_expire():
+    cache = sourcegraph._ResultCache(max_entries=3, ttl=-1)
+    cache.set("a", "A")
+
+    assert cache.get("a") is None and len(cache) == 0
+
+
+def test_module_cache_holds_at_most_cache_max_entries(monkeypatch):
+    client = FakeClient()
+
+    for number in range(sourcegraph.CACHE_MAX_ENTRIES + 20):
+        client.search(f"{REPO} zzqq{number}", display=5)
+
+    assert len(sourcegraph._cache) == sourcegraph.CACHE_MAX_ENTRIES == 256
+
+
+def test_cache_is_thread_safe():
+    import threading
+
+    cache = sourcegraph._ResultCache(max_entries=50, ttl=60)
+    errors = []
+
+    def worker(offset):
+        try:
+            for number in range(500):
+                cache.set((offset, number % 70), number)
+                cache.get((offset, (number * 7) % 70))
+        except Exception as error:  # an unguarded OrderedDict raises under concurrent mutation
+            errors.append(error)
+
+    threads = [threading.Thread(target=worker, args=(offset,)) for offset in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == [] and len(cache) == 50
+
+
+# ------------------------------------------------------------
+# A stream cut off mid-response is a SourcegraphError (API 502), not a crash
+# ------------------------------------------------------------
+
+def fake_urlopen_reading(read):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return read()
+
+    return lambda request, timeout: Response()
+
+
+def test_incomplete_read_becomes_a_sourcegraph_error(monkeypatch):
+    import http.client
+
+    def cut_off():
+        raise http.client.IncompleteRead(b"event: matches\ndata: [", 4096)
+
+    monkeypatch.setattr(sourcegraph.urllib.request, "urlopen", fake_urlopen_reading(cut_off))
+
+    with pytest.raises(SourcegraphError, match="cut off"):
+        SourcegraphClient(base_url="https://sg", token="").search("q")
+
+    with pytest.raises(SourcegraphError):
+        search_question("Where is verifyEntityLoaded defined?", k=5,
+                        client=SourcegraphClient(base_url="https://sg", token=""))
+
+
+def test_dropped_connection_and_bad_url_become_sourcegraph_errors(monkeypatch):
+    import http.client
+
+    def dropped():
+        raise http.client.RemoteDisconnected("Remote end closed connection without response")
+
+    monkeypatch.setattr(sourcegraph.urllib.request, "urlopen", fake_urlopen_reading(dropped))
+
+    with pytest.raises(SourcegraphError):
+        SourcegraphClient(base_url="https://sg", token="").search("q")
+
+    monkeypatch.undo()
+    with pytest.raises(SourcegraphError):
+        SourcegraphClient(base_url="sourcegraph.example", token="").search("q")   # no scheme: ValueError inside urllib
+
+
+def test_blank_sourcegraph_url_means_the_public_instance(monkeypatch):
+    monkeypatch.setattr(config, "SOURCEGRAPH_URL", "")
+
+    assert SourcegraphClient(token="").base_url == "https://sourcegraph.com"
+
+
+# ------------------------------------------------------------
+# limit_hit: the client's own count: limit is reported as shard-match-limit
+# ------------------------------------------------------------
+
+def progress_stream(match_count, *reasons):
+    import json as json_module
+
+    skipped = [{"reason": reason, "title": reason, "severity": "info"} for reason in reasons]
+    progress = json_module.dumps({"done": True, "matchCount": match_count, "durationMs": 5, "skipped": skipped})
+    return f"event: progress\ndata: {progress}\n\nevent: done\ndata: {{}}\n\n"
+
+
+@pytest.mark.parametrize("match_count, reasons, limit_hit, skipped", [
+    (10, ["shard-match-limit"], True, []),                         # 30/30 benchmark rows: count:10 reached
+    (10, ["document-match-limit"], True, []),
+    (12, ["shard-match-limit"], True, []),
+    (3, ["shard-match-limit"], False, ["shard-match-limit"]),      # fewer than asked for: genuinely partial
+    (10, ["shard-match-limit", "shard-timeout"], True, ["shard-timeout"]),
+    (2, ["shard-timeout"], False, ["shard-timeout"]),
+    (59, ["display"], True, []),                                   # the recorded fixtures' reason
+    (0, [], False, []),
+])
+def test_limit_hit_and_skipped_reasons(match_count, reasons, limit_hit, skipped):
+    client = FakeClient()
+    client._fetch = lambda *a: progress_stream(match_count, *reasons)
+
+    result = client.search(f"{REPO} q{match_count}{''.join(reasons)}", display=10)
+
+    assert result["limit_hit"] is limit_hit
+    assert result["skipped"] == skipped
+
+
+# ------------------------------------------------------------
+# Identifiers: code-shaped names survive the English stopword list
+# ------------------------------------------------------------
+
+@pytest.mark.parametrize("question, identifiers", [
+    ("Who calls Post::find()?", ["Post", "find"]),
+    ("What does list() return in PostRepository?", ["list", "PostRepository"]),
+    ("What does $this->repo->find() return?", ["repo", "find"]),
+    ("Where is self::show defined?", ["show"]),
+    ("What does e.g. the importer do?", []),
+    ("i.e. where are routes?", []),
+    ("Where is x->value set?", ["value"]),
+])
+def test_identifier_stopwords_apply_only_to_bare_words(question, identifiers):
+    assert extract_identifiers(question) == identifiers
+
+
+def test_one_letter_parts_never_become_symbol_queries():
+    formulation = formulate_query("What does e.g. the importer do?")
+
+    assert formulation["identifiers"] == []
+    assert formulation["intent"] == "keywords"
+    assert not any("type:symbol" in query for query in formulation["queries"])
+    assert formulation["queries"][0].endswith(" importer")
+
+
+def test_called_name_that_is_an_english_word_is_searched():
+    formulation = formulate_query("Who calls Post::find()?")
+
+    assert formulation["intent"] == "usage"
+    assert formulation["queries"][0].endswith(" Post find")

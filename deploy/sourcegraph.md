@@ -127,9 +127,13 @@ docker network connect drih-sourcegraph_default drih-app     # drih-app = the de
 #   -e SOURCEGRAPH_URL=http://sourcegraph:7080 -e SOURCEGRAPH_TOKEN=<token>
 ```
 
-The repository's `docker-compose.yml` does not forward `SOURCEGRAPH_*`
-variables yet; add them to the `rag` service's `environment` if you deploy with
-compose.
+With the repository's `docker-compose.yml`, put the variables in the `.env`
+next to it (or the shell): the `rag` service passes `SOURCEGRAPH_URL`,
+`SOURCEGRAPH_TOKEN`, `SOURCEGRAPH_REV` and `SOURCEGRAPH_MAX_ATTEMPTS` through
+when they are set, and leaves them unset otherwise (so the defaults, the
+public instance and the pinned commit, still apply). Inside that container
+the instance is `http://sourcegraph:7080` once both containers share the
+`drih-sourcegraph_default` network.
 
 ### 7. Verify from the hub's side
 

@@ -1,110 +1,163 @@
 # Disaster Response Intelligence Repo Hub
-**Complete Project & Architecture Onboarding Report**
+**Project and architecture onboarding report**
 
-Welcome to the team! This document takes you from zero to productive: what the project does, which technologies it uses, and exactly how the code fits together.
+Welcome to the team. This document takes you from zero to productive: what the project does, which
+technologies it uses, how the code fits together, and where the evidence for each claim lives.
+For the course view (handout topic → implementation → evidence) see
+[docs/course-mapping.md](docs/course-mapping.md).
 
 ---
 
 ## 1. What is this project?
-The **Disaster Response Intelligence Repo Hub** is an AI-powered developer onboarding tool for **Ushahidi**, a large open-source PHP crisis-mapping platform used during earthquakes, floods and elections.
 
-During a crisis, a volunteer developer may need to ship a fix within hours with almost no context. Instead of reading thousands of lines of PHP, they ask questions in plain English (e.g. *"Where is an incoming SMS report parsed?"*). The tool finds the relevant code (file + line numbers), explains it, draws a diagram, and links to the file on GitHub. For quick lookups there is an instant **Code Search** that needs no AI at all.
+The **Disaster Response Intelligence Repo Hub** is an AI-powered developer onboarding tool for
+**Ushahidi**, a large open-source PHP crisis-mapping platform used during earthquakes, floods and
+elections.
 
-We achieve this using **Retrieval-Augmented Generation (RAG)**, plus a fast CI pipeline with an AI safety net for rushed changes.
+During a crisis, a volunteer developer may need to ship a fix within hours with almost no context.
+Instead of reading thousands of lines of PHP, they:
 
----
+- **ask** in plain English (*"Where is an incoming SMS report parsed?"*) and get an answer grounded
+  in the retrieved code, with file and line numbers, a diagram and checked citations;
+- **search** the code semantically (in about 0.1 s, no AI needed) and, side by side, through
+  **Sourcegraph**'s exact symbol and keyword search;
+- **explain** or **refactor** any piece of code with one click;
+- see **why** each result was found (score breakdown, ranks).
 
-## 2. The Technology Stack
-
-### Backend & AI
-*   **Python 3.11:** the language for all backend logic.
-*   **FastAPI + Uvicorn:** the web server (`app.py`) serving the UI and the API (`/api/ask`, `/api/search`, `/api/stats`, `/healthz`).
-*   **tree-sitter (PHP grammar):** parses PHP into a syntax tree so we can cut the code at real boundaries (methods, functions, interfaces, traits) instead of arbitrary character counts.
-*   **SentenceTransformers (`BAAI/bge-base-en-v1.5`):** turns code and questions into 768-dimensional vectors.
-*   **ChromaDB:** a local vector database. It stores the vectors and finds the code closest in *meaning* to a question (cosine similarity).
-*   **LangChain + Groq:** calls a cloud LLM (default `qwen/qwen3.8-27b`, configurable with `GROQ_MODEL`) to rerank results and write the final answer. Several keys can be chained (`GROQ_API_KEYS`, tried in order); when all are exhausted the local **Ollama** model (`OLLAMA_MODEL`, `llama3.2:3b` on the dev VM) writes the answer. Without any LLM the tool still works as a semantic search engine.
-
-### Frontend (UI)
-*   **HTML / CSS / vanilla JavaScript**, the "Beacon" theme (dark by default, light theme toggle in the sidebar), with highlight.js for syntax-highlighted evidence.
-*   **Marked + DOMPurify:** render the LLM's markdown safely.
-*   **Mermaid.js:** draws the flowcharts the LLM generates (strict security mode), with a backup diagram built from the retrieved code if the LLM's diagram fails.
-
-### DevOps & Testing
-*   **Pytest:** unit tests (fast, run on every push), auto-generated regression tests, and integration tests (real vector DB, run inside Docker).
-*   **Ruff:** a linter that catches real bugs (undefined names, unused imports, common pitfalls).
-*   **GitHub Actions:** CI that runs lint + unit tests first, then an AI safety net on pull requests, then builds the Docker image and runs integration tests.
-*   **Docker / Docker Compose:** packages the app for deployment on any VM (e.g. AWS EC2); `deploy/install_on_ubuntu.sh` sets up a fresh machine.
-*   **Groq-powered tools:** `tools/ai_review.py` (reviews a diff for risky patterns) and `tools/generate_tests.py` (writes regression tests for a module and keeps only those that pass).
+The same assistant also indexes **this project's own code**, so new teammates can ask about it too.
+Around it sits an AI-augmented DevOps toolchain: AI code review, AI-generated tests (from code and
+from documentation), an issue-to-patch tool and a CI pipeline.
 
 ---
 
-## 3. End-to-End Workflow (How it Works)
+## 2. Technology stack
 
-### Phase A: Building the Brain (Ingestion), run once
-1.  **Extraction:** `php_extractor.py` parses every PHP file under `src/`, `app/`, `config/`, `routes/` and `bootstrap/`. Each method/function becomes a unit, with its class/interface/trait name, line numbers, the calls it makes, parameter types, and whether it is abstract. Files with no functions (routes, config arrays) become one "file" unit, so they are searchable too.
-2.  **Chunking:** `chunking.py` splits very long methods into overlapping 60-line windows (the embedding model only reads ~512 tokens). It also splits Ushahidi's markdown docs by heading.
-3.  **Embedding & storage:** `ingestion.py` embeds every chunk and **rebuilds** the ChromaDB collection from scratch (5,698 chunks), so it never contains stale data.
+### Backend and AI
+- **Python 3.11, FastAPI + Uvicorn**: the web server (`rag/app.py`) serving the UI and the API.
+- **tree-sitter** (PHP and Python grammars): cuts code at real boundaries (methods, functions,
+  classes, module-level code) instead of arbitrary character counts.
+- **SentenceTransformers `BAAI/bge-base-en-v1.5`**: 768-dimensional embeddings of code and questions.
+- **ChromaDB**: the vector database (cosine HNSW), with metadata filters per repository.
+  **FAISS** (exact inner-product search) is built from the same stored vectors for the
+  architecture analysis.
+- **LangChain + Groq**: cloud LLMs for reranking, answers, explanations and refactors. Default
+  `qwen/qwen3.8-27b`; `openai/gpt-oss-20b` and `openai/gpt-oss-120b` are selectable. Several keys
+  are chained; when all are exhausted a local **Ollama** model (`llama3.2:3b`) writes a short
+  answer. Without any LLM the tool still works as a search engine.
+- **Sourcegraph** Stream Search API (sourcegraph.com by default, self-hosting documented).
 
-### Phase B: Answering Questions
-1.  **User asks:** the browser sends the question to `/api/ask` (`app.py`).
-2.  **Semantic search:** `retrieval.py` embeds the question (with BGE's query instruction) and fetches the 30 closest chunks. If the question names a `.php` file, the search is limited to that file.
-3.  **Hybrid ranking:** each candidate's similarity gets small bonuses for exact identifier matches (e.g. the class `UpdateUsecase`), matching words in the code and call graph, and being a real implementation rather than an abstract declaration. **Code Search stops here** and returns the hits in well under a second.
-4.  **LLM reranking (optional):** `llm.py` asks the LLM to reorder the top candidates (`RERANK_TOP_K` in `config.py`, with a short code preview of each). Any result it forgets keeps its place at the end, so nothing is lost. Short Groq rate-limit pauses are waited out automatically.
-5.  **Generation:** `generator.py` sends the best 3 chunks to the LLM and parses its JSON answer (summary, technical details, Mermaid diagram).
-6.  **Display:** the UI shows the answer cards, the diagram (or a backup diagram built from the retrieved code), timings, and the **actually retrieved** code as evidence (file, line numbers, expandable code, GitHub link). History is kept in the browser across refreshes.
+### Frontend
+- **HTML / CSS / vanilla JavaScript**, no build step; dark and light themes; responsive down to a
+  phone width.
+- **marked + DOMPurify** for safe Markdown, **Mermaid** (strict mode) for diagrams,
+  **highlight.js** for code and diffs.
 
-### Phase C: Measuring Quality
-`evaluate.py` runs 33 questions from `eval/questions.json`, each with the files known to contain the answer, and reports MRR, Hit@1/3/5 and latency for vector-only search, hybrid ranking, and hybrid + LLM. Every run is saved under `reports/eval/`.
+### DevOps and testing
+- **pytest** (unit tests in seconds, integration tests on a real database inside Docker),
+  **Selenium** browser check (`scripts/ui_check.py`), **pytest-cov** coverage.
+- **Ruff** linting; **GitHub Actions** CI; **Docker / Compose**; deployment scripts for Ubuntu /
+  AWS EC2 (`deploy/`).
 
-### Phase D: Protecting Rushed Changes
-On every push, GitHub Actions lints and runs the unit tests in about a minute. On pull requests, `tools/ai_review.py` reviews the diff for bugs, security holes and removed tests and comments on the PR, while `tools/generate_tests.py` writes regression tests for the changed modules. A Docker build with integration tests runs last.
+---
+
+## 3. How it works
+
+### Phase A: building the index (`rag/ingestion.py`)
+1. **Extraction**: `php_extractor.py` (Ushahidi) and `py_extractor.py` (this project) turn each
+   file into units: methods and functions (with class, line numbers, calls, parameter types,
+   abstract flag), class bodies and module-level code; files without functions become one unit.
+2. **Chunking**: `chunking.py` splits long units into overlapping 60-line windows (the embedding
+   model reads about 512 tokens) and Markdown docs by heading, and stamps every chunk with its
+   `repo` and `commit`.
+3. **Embedding and storage**: one repository at a time (`python ingestion.py --repo self`)
+   replaces only that repository's chunks; `--rebuild` recreates everything. Today: 5,698 Ushahidi
+   chunks (commit `78f81b4`) and 663 project chunks.
+
+### Phase B: answering a question
+1. The browser sends the question (and, for a follow-up, the recent conversation) to `/api/ask`.
+2. **Semantic search** (`retrieval.py`): the question is embedded with BGE's query instruction and
+   the 30 nearest chunks of the selected repository (default: Ushahidi) are fetched. A follow-up
+   that refers back ("which use cases call **it**?") adds the previous question to the embedding
+   only, never to the filters or identifier matching.
+3. **Hybrid ranking**: small bonuses for exact identifier matches, matching words in the code and
+   call graph, and real implementations over abstract declarations. **Code Search stops here.**
+4. **LLM reranking**: the model reorders the top 25 candidates (320-character previews); results it
+   forgets keep their place, so nothing is lost.
+5. **Generation** (`generator.py`, prompts from `prompts.py`): the best 3 chunks go into a versioned
+   prompt; the model returns JSON (summary, technical details, Mermaid diagram) and cites
+   `(SOURCE n)`. Citations are checked against the sources it saw.
+6. **Display**: answer, diagram (or a backup built from the retrieved code), grounding badge,
+   evidence cards with "why this result", Explain / Suggest refactor, timings, model and prompt
+   version.
+
+### Phase C: Sourcegraph (`rag/sourcegraph.py`)
+The question is classified (definition, usage, path, keywords), turned into Sourcegraph queries
+(`type:symbol EntityExists`, `"Manage Posts"`, ...) pinned to the indexed commit and the indexed
+directories, and run against sourcegraph.com until one returns matches. Exact search wins on
+"where is X defined" questions; the semantic search wins on paraphrased ones.
+
+### Phase D: measuring quality
+- `evaluate.py`: 33 ground-truth questions; MRR@10 and Hit@k for semantic, hybrid and LLM-reranked
+  results; flags for every architecture choice (store, candidates, docs, query instruction, repo,
+  model).
+- `tools/rag_ablation.py`, `tools/sourcegraph_eval.py`, `scripts/model_evals.sh`,
+  `tools/compare_models.py`, `scripts/coverage.sh`: ablations, Sourcegraph comparison, model
+  comparison, coverage. Every run is saved under `reports/`.
+
+### Phase E: protecting rushed changes
+- **CI** (`.github/workflows/ci.yml`): lint and unit tests in about a minute; on pull requests an
+  AI review, generated tests for changed modules and one-click Ruff fixes; a Docker build with
+  integration tests.
+- **AI tools** (`rag/tools/`): `ai_review.py` (review a diff), `generate_tests.py` (tests from code,
+  coverage-guided), `doc_tests.py` (tests from documentation: failures reveal doc/code mismatches),
+  `ai_fix.py` (issue → retrieved code → patch in a scratch git worktree → tests → report; never
+  touches the main tree). Model-written tests run without secrets and without network access.
 
 ---
 
-## 4. File and Folder Breakdown
+## 4. Safety and operations
 
-### 📁 Root Directory
-*   `Dockerfile`, `docker-compose.yml`: container build and one-command deployment.
-*   `.github/workflows/ci.yml`: the GitHub Actions pipeline.
-*   `deploy/`: `install_on_ubuntu.sh` (EC2 user-data or manual) and deployment notes.
-*   `scripts/smoke_test_compose.sh`: proves the one-command start from scratch; writes `reports/compose-smoke-<date>.log`.
-*   `reports/`: health checks, evaluation runs, ingestion and smoke-test logs, AI reviews, generated-test reports. Outputs are always saved here, never only on screen.
-*   `docs/screenshots/`: UI screenshots before and after the redesign.
-*   `docs/slides/`: the team deck (v4 = v3 with the new UI screenshot on slide 10).
-*   `sweep.yaml`: configuration for the (discontinued) Sweep bot; kept for reference.
-*   `ushahidi/` (not committed): the Ushahidi source, checked out at the pinned commit in `rag/config.py`.
-
-### 📁 The Core Engine (`rag/`)
-*   **`config.py`**: every path and setting in one place, overridable with environment variables; loads `.env`.
-*   **`app.py`**: the web server. Start it with `python app.py`.
-*   **`retrieval.py`**: the search engine, shared by the web app, the CLI and the evaluation; records timings. Also holds an optional BM25 keyword index (`LEXICAL_CANDIDATES`, off by default: measured, no gain).
-*   **`llm.py`**: the LLM client: Groq key chain with rate-limit handling, local Ollama fallback, and the reranker.
-*   **`generator.py`**: builds the answer prompt and parses the LLM's JSON.
-*   **`rag_api.py`**: glues retrieval and generation together; also serves Code Search and stats.
-*   **`search.py`**: command-line search (`python search.py "your question"`).
-*   **`evaluate.py`** + **`eval/questions.json`**: the retrieval evaluation and its ground truth.
-*   **`check_db.py`**: prints what is in the vector database.
-*   **`chroma_db/`** (generated): the vector database.
-
-### 📁 Ingestion
-*   **`php_extractor.py`**: the tree-sitter PHP parser.
-*   **`chunking.py`**: turns parsed units and docs into chunks + metadata.
-*   **`ingestion.py`**: runs everything and writes ChromaDB.
-
-### 📁 Tools (`rag/tools/`)
-*   **`ai_review.py`**: Sweep-style AI review of a git diff → Markdown report / PR comment.
-*   **`generate_tests.py`**: CodiumAI-style regression-test generator → `tests/generated/`.
-
-### 📁 Frontend (`rag/frontend/`)
-*   **`templates/index.html`**: page structure (Ask, Code Search, Test Dataset, History, Repository, About tabs; live status panel).
-*   **`static/css/style.css`**: the theme.
-*   **`static/js/script.js`**: calls the API and renders answers, diagrams, evidence, search results and history safely.
-
-### 📁 Testing (`rag/tests/`)
-*   `fixtures/sample_repo/`: a tiny fake Ushahidi repo used by the tests.
-*   `test_php_extractor.py`, `test_chunking.py`, `test_retrieval.py`, `test_llm_parsing.py`, `test_app.py`, `test_rag_api.py`, `test_evaluate.py`: fast unit tests.
-*   `generated/`: regression tests written by `tools/generate_tests.py` (only tests that passed at generation time are kept).
-*   `test_integration.py`: builds a real vector DB from the fixture repo and checks that questions retrieve the right files (`pytest -m integration`).
+- Keys live only in the gitignored `.env`. Model-written code never sees them.
+- The LLM endpoints are rate-limited per client and can require a shared token
+  (`HUB_ACCESS_TOKEN`) when the service is exposed; see [deploy/README.md](deploy/README.md).
+- Explain / Refactor read files only inside the indexed directories of the right repository.
+- The UI escapes every server, model and Sourcegraph value; third-party scripts are pinned with
+  Subresource Integrity.
+- Limitations and data handling: [docs/responsible-ai.md](docs/responsible-ai.md).
 
 ---
-**You are now fully onboarded. Happy coding!**
+
+## 5. Where things are
+
+| Path | What |
+|---|---|
+| `rag/app.py` | Web server and API |
+| `rag/config.py` | All settings (environment-overridable), repositories, models |
+| `rag/retrieval.py`, `rag/vectorstore.py` | Search pipeline; FAISS store |
+| `rag/llm.py`, `rag/generator.py`, `rag/prompts.py` | LLM key chain, answers / explain / refactor, prompt registry |
+| `rag/rag_api.py` | One request end to end (answer, search, stats, explain, refactor) |
+| `rag/sourcegraph.py` | Sourcegraph client and query formulation |
+| `rag/php_extractor.py`, `rag/py_extractor.py`, `rag/chunking.py`, `rag/ingestion.py` | Building the index |
+| `rag/evaluate.py`, `rag/eval/questions.json` | Benchmark |
+| `rag/tools/` | AI DevOps tools and evaluation tools |
+| `rag/tests/` | Unit, integration and generated tests; fixtures (a PHP and a Python sample repository, recorded Sourcegraph responses) |
+| `rag/frontend/` | Web UI |
+| `scripts/` | Browser check, coverage, model evaluation, compose smoke test |
+| `deploy/` | Ubuntu / EC2 install, CloudFormation, self-hosted Sourcegraph |
+| `docs/` | Course mapping, architecture analysis, Sourcegraph, prompts, AI testing, responsible AI, AI tooling, screenshots |
+| `reports/` | Every measurement and run log |
+| `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `.cursor/`, `.gemini/` | Context and commands for AI coding tools |
+
+---
+
+## 6. Your first hour
+
+1. Start the app (`docker compose up --build`, or `docker start drih-app` on the dev VM) and open it.
+2. Ask a question from the **Test Dataset** tab; open "why this result" on the evidence.
+3. Run the unit tests: `cd rag && python -m pytest -q`.
+4. Read [docs/rag-architecture-analysis.md](docs/rag-architecture-analysis.md) and the latest
+   `reports/eval/latest.md`.
+5. Pick a task, then try `python rag/tools/ai_fix.py --issue "..." --repo self --dry-run` to see what
+   the assistant would retrieve for it.
+
+**You are now onboarded. Happy coding!**

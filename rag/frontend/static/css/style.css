@@ -811,8 +811,9 @@ a.repo-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--a
 }
 
 /* ---------- evidence items: badges and actions ---------- */
+/* "in prompt": the API marked this chunk in_prompt (the model read it as SOURCE n) */
 .source-llm {
-    padding: 0.1rem 0.38rem; border-radius: 6px;
+    padding: 0.1rem 0.38rem; border-radius: 6px; white-space: nowrap;
     font-size: 0.6rem; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
     color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
     border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
@@ -838,7 +839,7 @@ a.repo-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--a
     display: block; flex: 1 1 calc(100% - 2.2rem); min-width: 0;
     word-break: normal; overflow-wrap: anywhere;
 }
-.search-column .source-llm + .source-file { flex-basis: calc(100% - 5.2rem); }
+.search-column .source-llm + .source-file { flex-basis: calc(100% - 7.4rem); }   /* rank + gap + "in prompt" chip + gap */
 .search-column .source-file i { margin-right: 0.35rem; }
 .search-column .source-context { min-width: 0; overflow-wrap: anywhere; }
 
@@ -1062,7 +1063,7 @@ a.meta-chip.link:hover { background: color-mix(in srgb, var(--violet) 12%, trans
     .search-box .repo-select, .search-box .model-select { max-width: none; }
     .search-column { padding: 0.8rem 0.75rem 0.85rem; }
     .source-top .source-file { display: block; flex: 1 1 calc(100% - 2.2rem); min-width: 0; word-break: normal; overflow-wrap: anywhere; }
-    .source-top .source-llm + .source-file { flex-basis: calc(100% - 5.2rem); }
+    .source-top .source-llm + .source-file { flex-basis: calc(100% - 7.4rem); }
     .source-top .source-file i { margin-right: 0.35rem; }
     .source-bottom .source-context { min-width: 0; overflow-wrap: anywhere; }
 }
