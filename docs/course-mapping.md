@@ -56,8 +56,10 @@ code (663 chunks), 6,361 chunks in total.
 | Measurement | Result | Source |
 |---|---|---|
 | Retrieval on 33 ground-truth questions (Ushahidi, no LLM) | semantic MRR@10 0.587, hybrid 0.614 (Hit@1 51.5%, Hit@5 75.8%) | `reports/eval/latest.md` |
-| With LLM reranking (qwen3.8-27b, 25 candidates, 2026-10-07) | MRR@10 0.842, Hit@1 78.8%, Hit@5 90.9% | `reports/eval/2026-10-07-full-rerank25.json` |
+| With LLM reranking (`qwen/qwen3.8-27b`, top 25, 2026-10-21) | MRR@10 0.853, Hit@1 78.8%, Hit@3 87.9%, Hit@5 97.0%; no failed reranks; ~23 s per question | `reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json` |
 | Sourcegraph (sourcegraph.com) on the same questions | MRR@10 0.543, Hit@1 51.5%; 0.924 on "where is X defined" questions, 0.265 on paraphrased ones | `reports/sourcegraph-vs-rag-2026-10-21.md` |
+| Reranking model comparison (33 questions, same retrieval) | `qwen/qwen3.8-27b` 0.853 / Hit@5 97.0%; `openai/gpt-oss-120b` 0.845 / 87.9%; `openai/gpt-oss-20b` 0.840 / 84.8%; the GPT-OSS models win Hit@1 (81.8% vs 78.8%) but sometimes push the right file out of the top 10 | `reports/model-rerank-comparison-2026-10-21.md` |
+| Sourcegraph with LLM-written queries instead of the rules | MRR@10 0.472 (better on 2 questions, worse on 6): the rule-based formulation stays the default | `reports/sourcegraph-vs-rag-llm-2026-10-21.md` |
 | Chroma HNSW vs FAISS exact search | hybrid MRR@10 0.586 vs 0.571 (one question differs); 5 ms vs 3 ms per vector query | `reports/rag-ablation-2026-10-21.md` |
 | Repository filter (cross-repository noise) | all repositories 0.586 → Ushahidi only 0.614 hybrid MRR@10 | `reports/rag-ablation-2026-10-21.md` |
 | Live LLM tools | explain 1.8 s, refactor 1.0 s (valid diff), follow-up answer 1.6 s (valid JSON, all citations grounded) | `reports/llm-layer-live-2026-10-21.md` |
@@ -88,7 +90,7 @@ code (663 chunks), 6,361 chunks in total.
 ## 7. Likely viva questions
 
 1. **Why hybrid scoring on top of vector search?** Code questions often name identifiers; the hybrid score adds small bonuses for exact identifier, code and call-graph matches. Measured: MRR@10 0.587 → 0.614 for Ushahidi questions (0.425 → 0.586 across all repositories).
-2. **What does the LLM reranker add, and at what cost?** It reorders the top 25 candidates: MRR@10 0.61 → 0.84 on the benchmark, for about 2–3K tokens per question.
+2. **What does the LLM reranker add, and at what cost?** It reorders the top 25 candidates: MRR@10 0.614 → 0.853 on the benchmark (Hit@5 97%), for about 2–3K tokens and ~20 s per question with a reasoning model.
 3. **Why does Sourcegraph lose overall but win on some questions?** It is exact: excellent when the question names a symbol (MRR 0.924 on definition questions), weak on paraphrases (0.265). It won on three permission questions through exact phrases such as `"Manage Posts"`.
 4. **Why not FAISS in production?** On this corpus it was not more accurate (0.571 vs 0.586), and Chroma also stores the documents and metadata needed for filters; FAISS was faster (3 vs 5 ms) but the question embedding dominates latency.
 5. **How do you stop hallucinated evidence?** Evidence cards always come from retrieval, not from the model; citations are checked against the sources the model actually saw; the grounding badge flags invalid citation numbers.

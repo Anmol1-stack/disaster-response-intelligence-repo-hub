@@ -3,12 +3,25 @@
 #                                         GROQ_API_KEYS=k1,k2,k3 for a key chain, OLLAMA_MODEL=llama3.2:3b for a local fallback)
 #   docker compose up --build
 #   open http://localhost:8000      (PORT=8001 docker compose up  to use another port)
+#
+# Optional settings, read from the shell or .env like the keys. Unset = the
+# app's defaults (local use: no token, 20 LLM requests/minute per client, 4 at once).
+#   HUB_ACCESS_TOKEN=<openssl rand -hex 32>  the LLM endpoints need the header X-Hub-Token (the page asks once)
+#   HUB_ACCESS_SCOPE=api                     ... and every other /api/* endpoint too (default: llm)
+#   LLM_RATE_LIMIT=20/minute                 LLM requests per client IP ("off" = no limit)
+#   LLM_MAX_CONCURRENT=4                     LLM requests running at once ("0" = no cap)
+#   SOURCEGRAPH_URL / SOURCEGRAPH_TOKEN / SOURCEGRAPH_REV / SOURCEGRAPH_MAX_ATTEMPTS   see docs/sourcegraph.md
+#   BIND_ADDRESS=127.0.0.1                   publish the port on this machine only (TLS reverse proxy in front)
+#   FORWARDED_ALLOW_IPS=*                    with BIND_ADDRESS=127.0.0.1 behind that proxy: take the client IP
+#                                            from X-Forwarded-For, so the rate limit is per real client
+# Exposing the port to a network: read deploy/README.md ("Security") first.
 services:
   rag:
     build: .
     image: disaster-response-rag
     ports:
-      - "${PORT:-8000}:8000"
+      # no BIND_ADDRESS: every interface, as before
+      - "${BIND_ADDRESS:+${BIND_ADDRESS:-}:}${PORT:-8000}:8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"   # the host's Ollama (local fallback model)
     environment:
@@ -17,6 +30,18 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-}           # e.g. llama3.2:3b, installed in Ollama on the host
       OLLAMA_HOST: http://host.docker.internal:11434
+      # No value: passed through only when set in the shell or .env, so the
+      # app's defaults apply otherwise (a blank SOURCEGRAPH_REV would mean
+      # "default branch" instead of the pinned Ushahidi commit)
+      HUB_ACCESS_TOKEN:
+      HUB_ACCESS_SCOPE:
+      LLM_RATE_LIMIT:
+      LLM_MAX_CONCURRENT:
+      SOURCEGRAPH_URL:
+      SOURCEGRAPH_TOKEN:
+      SOURCEGRAPH_REV:
+      SOURCEGRAPH_MAX_ATTEMPTS:
+      FORWARDED_ALLOW_IPS:
     volumes:
       - rag-data:/data
     restart: unless-stopped

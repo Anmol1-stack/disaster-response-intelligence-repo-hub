@@ -1,4 +1,11 @@
+import hmac
+import math
+import os
+import re
+import secrets
 import threading
+import time
+from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
 
@@ -66,6 +73,385 @@ templates = Jinja2Templates(directory=FRONTEND_DIR / "templates")
 
 
 # ============================================================
+# 1b. Guarding the endpoints that spend LLM tokens
+# ============================================================
+# POST /api/ask, /api/explain and /api/refactor call Groq with the
+# operator's keys, and each holds a worker thread for the whole LLM call.
+# Three in-memory guards (per process), checked before any work is done:
+#
+#   HUB_ACCESS_TOKEN    optional shared token. Unset (the default, local
+#                       use): nothing changes. Set: those endpoints answer
+#                       401 unless the request carries the header
+#                       "X-Hub-Token: <token>" (constant-time compare).
+#                       Use an ASCII value, e.g. `openssl rand -hex 32`.
+#   HUB_ACCESS_SCOPE    "llm" (default): the token guards the three LLM
+#                       endpoints; "api": every /api/* endpoint. The page,
+#                       /static and /healthz never need it.
+#   LLM_RATE_LIMIT      LLM requests per client IP in a sliding window:
+#                       "20/minute" by default; "5/second", "100/hour",
+#                       "30/10m" also work; "0" or "off" = no limit.
+#                       Over the limit -> 429 with Retry-After.
+#   LLM_MAX_CONCURRENT  LLM requests running at once over all clients:
+#                       4 by default, "0" = no cap. A fifth -> 429 with
+#                       Retry-After, so slow LLM calls can never take every
+#                       worker thread from search and stats.
+#
+# Search, Sourcegraph, stats and /healthz are never rate limited. The
+# client is request.client.host: behind a reverse proxy that is the
+# proxy, unless uvicorn trusts it (FORWARDED_ALLOW_IPS=<proxy ip>), which
+# makes uvicorn take the client from X-Forwarded-For (deploy/README.md).
+# The settings are read from config.py when it defines them, else from
+# the environment (config.py has already loaded the project's .env).
+
+LLM_PATHS = frozenset({"/api/ask", "/api/explain", "/api/refactor"})
+
+TOKEN_HEADER = "X-Hub-Token"
+
+DEFAULT_LLM_RATE_LIMIT = "20/minute"
+
+DEFAULT_LLM_MAX_CONCURRENT = 4
+
+# Retry-After when every LLM slot is busy (an answer takes a few seconds)
+BUSY_RETRY_AFTER_SECONDS = 5
+
+# Distinct client addresses remembered by the rate limiter; the least
+# recently seen is forgotten first, so memory stays bounded
+RATE_LIMIT_MAX_CLIENTS = 10_000
+
+RATE_UNITS = {
+    "s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1,
+    "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
+    "h": 3600, "hr": 3600, "hour": 3600, "hours": 3600,
+    "d": 86400, "day": 86400, "days": 86400,
+}
+
+RATE_PATTERN = re.compile(r"^(\d+)\s*(?:/|per)\s*(\d*)\s*([a-z]+)$")
+
+RATE_OFF = {"0", "off", "none", "no", "false", "unlimited"}
+
+
+def setting(name, default=""):
+    """A setting from config.py when it defines `name`, else from the environment; blank = `default`."""
+
+    value = getattr(config, name, None)
+
+    if value is None:
+
+        value = os.environ.get(name, "")
+
+    return str(value).strip() or default
+
+
+def parse_rate_limit(text):
+    """
+    "20/minute" -> (20, 60.0), "30/10m" -> (30, 600.0); "0" / "off" -> None
+    (no limit). Anything else raises ValueError.
+    """
+
+    value = str(text).strip().lower()
+
+    if value in RATE_OFF:
+
+        return None
+
+    match = RATE_PATTERN.match(value)
+
+    if not match or match.group(3) not in RATE_UNITS or int(match.group(1)) < 1:
+
+        raise ValueError(f"LLM_RATE_LIMIT must look like '20/minute', '5/second' or 'off' (got {text!r})")
+
+    window = int(match.group(2) or "1") * RATE_UNITS[match.group(3)]
+
+    if window < 1:
+
+        raise ValueError(f"LLM_RATE_LIMIT needs a window of at least one second (got {text!r})")
+
+    return int(match.group(1)), float(window)
+
+
+class SlidingWindowLimiter:
+    """
+    At most `limit` hits per key in any `window` seconds. Every hit time is
+    kept (at most `limit` per key), so there is no burst at a window edge.
+    Thread-safe; remembers at most `max_keys` keys (least recently seen
+    forgotten first).
+    """
+
+    def __init__(self, limit, window, max_keys=RATE_LIMIT_MAX_CLIENTS, clock=time.monotonic):
+
+        self.limit = limit
+
+        self.window = window
+
+        self.max_keys = max_keys
+
+        self.clock = clock
+
+        self._hits = OrderedDict()
+
+        self._lock = threading.Lock()
+
+    def hit(self, key):
+        """Count one request for `key`: 0 when allowed, else the whole seconds until one would be."""
+
+        now = self.clock()
+
+        with self._lock:
+
+            hits = self._hits.get(key)
+
+            if hits is None:
+
+                hits = self._hits[key] = deque()
+
+            else:
+
+                self._hits.move_to_end(key)
+
+            while hits and hits[0] <= now - self.window:
+
+                hits.popleft()
+
+            if len(hits) >= self.limit:
+
+                return max(1, math.ceil(hits[0] + self.window - now))
+
+            hits.append(now)
+
+            while len(self._hits) > self.max_keys:
+
+                self._hits.popitem(last=False)
+
+            return 0
+
+    def __len__(self):
+
+        with self._lock:
+
+            return len(self._hits)
+
+
+class ConcurrencyCap:
+    """At most `limit` holders at a time (0 = unlimited). Thread-safe, never blocks."""
+
+    def __init__(self, limit):
+
+        self.limit = limit
+
+        self.active = 0
+
+        self._lock = threading.Lock()
+
+    def try_acquire(self):
+
+        with self._lock:
+
+            if self.limit and self.active >= self.limit:
+
+                return False
+
+            self.active += 1
+
+            return True
+
+    def release(self):
+
+        with self._lock:
+
+            self.active = max(0, self.active - 1)
+
+
+class Guard:
+    """The access token, rate limiter and concurrency cap in force (built by configure_guard)."""
+
+    def __init__(self, token, scope, rate_text, limiter, slots):
+
+        self.token = token
+
+        self.scope = scope
+
+        self.rate_text = rate_text
+
+        self.limiter = limiter
+
+        self.slots = slots
+
+    def needs_token(self, path):
+
+        if not self.token:
+
+            return False
+
+        return path in LLM_PATHS or (self.scope == "api" and path.startswith("/api/"))
+
+    def token_ok(self, provided):
+
+        if not self.token:
+
+            return True
+
+        if not provided:
+
+            return False
+
+        return hmac.compare_digest(provided.encode("utf-8"), self.token.encode("utf-8"))
+
+
+guard = None
+
+
+def configure_guard(token=None, scope=None, rate_limit=None, max_concurrent=None):
+    """
+    (Re)build the module's guard. Each argument left as None is read from
+    config.py / the environment (see the table above). A malformed value is
+    reported and replaced by its default, so a typo never stops the server.
+    Also resets the limiter and the slot count (tests use that).
+    """
+
+    global guard
+
+    token = setting("HUB_ACCESS_TOKEN") if token is None else str(token).strip()
+
+    scope = (setting("HUB_ACCESS_SCOPE", "llm") if scope is None else str(scope)).strip().lower()
+
+    if scope not in ("llm", "api"):
+
+        print(f"HUB_ACCESS_SCOPE must be 'llm' or 'api' (got {scope!r}); using 'llm'.")
+
+        scope = "llm"
+
+    rate_text = setting("LLM_RATE_LIMIT", DEFAULT_LLM_RATE_LIMIT) if rate_limit is None else str(rate_limit).strip()
+
+    try:
+
+        rate = parse_rate_limit(rate_text)
+
+    except ValueError as error:
+
+        print(f"{error}; using {DEFAULT_LLM_RATE_LIMIT}.")
+
+        rate_text = DEFAULT_LLM_RATE_LIMIT
+
+        rate = parse_rate_limit(rate_text)
+
+    if max_concurrent is None:
+
+        max_concurrent = setting("LLM_MAX_CONCURRENT", str(DEFAULT_LLM_MAX_CONCURRENT))
+
+    try:
+
+        slots = int(str(max_concurrent).strip())
+
+        if slots < 0:
+
+            raise ValueError
+
+    except ValueError:
+
+        print(f"LLM_MAX_CONCURRENT must be a whole number >= 0 (got {max_concurrent!r}); using {DEFAULT_LLM_MAX_CONCURRENT}.")
+
+        slots = DEFAULT_LLM_MAX_CONCURRENT
+
+    guard = Guard(
+        token=token,
+        scope=scope,
+        rate_text=rate_text if rate else "off",
+        limiter=SlidingWindowLimiter(*rate) if rate else None,
+        slots=ConcurrencyCap(slots),
+    )
+
+    return guard
+
+
+configure_guard()
+
+
+def client_address(request):
+    """The rate-limit key: the client's IP as uvicorn reports it."""
+
+    return request.client.host if request.client else "unknown"
+
+
+def route_path(request):
+    """
+    The path the router matches: scope["path"] without the root_path that a
+    proxy prefix adds (uvicorn --root-path /hub), by the same rule as
+    Starlette's router. Matching request.url.path instead would let
+    /hub/api/ask reach the endpoint unguarded. Call it before call_next:
+    routing into a Mount changes the scope's root_path in place.
+    """
+
+    path = request.scope.get("path", "")
+
+    root = request.scope.get("root_path") or ""
+
+    if root and path.startswith(root) and (len(path) == len(root) or path[len(root)] == "/"):
+
+        return path[len(root):] or "/"
+
+    return path
+
+
+@app.middleware("http")
+async def guard_llm_endpoints(request: Request, call_next):
+    """
+    401 / 429 before any work starts. Runs in the event loop, so a
+    rejected request never takes a worker thread; an accepted LLM request
+    holds one of the LLM_MAX_CONCURRENT slots until its response is ready.
+    """
+
+    path = route_path(request)
+
+    if guard.needs_token(path) and not guard.token_ok(request.headers.get(TOKEN_HEADER)):
+
+        what = "its API" if guard.scope == "api" else "the LLM features"
+
+        problem = "was not accepted" if request.headers.get(TOKEN_HEADER) else "is required"
+
+        return error_json(
+            401,
+            f"An access token {problem}: this hub protects {what} with HUB_ACCESS_TOKEN. "
+            f"Send the token in the {TOKEN_HEADER} header (the web page asks for it once).",
+            headers={"WWW-Authenticate": f'{TOKEN_HEADER} realm="drih"'},
+        )
+
+    if path not in LLM_PATHS or request.method != "POST":
+
+        return await call_next(request)
+
+    if guard.limiter is not None:
+
+        retry_after = guard.limiter.hit(client_address(request))
+
+        if retry_after:
+
+            return error_json(
+                429,
+                f"Too many LLM requests from this address: the limit is {guard.rate_text} per client "
+                f"(LLM_RATE_LIMIT). Try again in {retry_after} s.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    if not guard.slots.try_acquire():
+
+        return error_json(
+            429,
+            f"The server is already running {guard.slots.limit} LLM request{'' if guard.slots.limit == 1 else 's'} "
+            "(LLM_MAX_CONCURRENT). "
+            f"Try again in {BUSY_RETRY_AFTER_SECONDS} s.",
+            headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+        )
+
+    try:
+
+        return await call_next(request)
+
+    finally:
+
+        guard.slots.release()
+
+
+# ============================================================
 # 2. Request bodies (pydantic validates bounds -> 422)
 # ============================================================
 
@@ -80,10 +466,11 @@ class HistoryTurn(BaseModel):
 class QuestionRequest(BaseModel):
     """
     POST /api/ask. `history` lets the model resolve "it"/"that" in a
-    follow-up (answer@v2 prompt); `repo` limits retrieval to one indexed
-    repository ("all" = every repository, omitted = config.DEFAULT_REPO,
-    which measured better for Ushahidi questions); `model` picks one id
-    from config.LLM_MODELS (omitted = the server default).
+    follow-up (the conversation block of the answer@v3 prompt); `repo`
+    limits retrieval to one indexed repository ("all" = every repository,
+    omitted = config.DEFAULT_REPO, which measured better for Ushahidi
+    questions); `model` picks one id from config.LLM_MODELS (omitted = the
+    server default).
     """
 
     question: str = Field(min_length=1, max_length=1000)
@@ -173,9 +560,97 @@ def asset_version():
 # Make browsers re-check the page and static files on every load
 @app.middleware("http")
 async def no_stale_frontend(request: Request, call_next):
+    # before call_next: a Mount (/static) rewrites the scope's root_path in place
+    path = route_path(request)
     response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static/"):
+    if path == "/" or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+# The page's third-party files, pinned to exact versions. index.html loads
+# each with Subresource Integrity (integrity="sha384-..." computed from
+# the file's bytes), and the Content-Security-Policy below allows exactly
+# these URLs: a source with a path matches that file only, so a script
+# from any other package on the same CDN is refused even if one were
+# injected. tests/test_app.py fails when the page and these lists differ.
+CDN_SCRIPTS = (
+    "https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js",
+    "https://cdn.jsdelivr.net/npm/dompurify@3.4.17/dist/purify.min.js",
+    "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js",
+)
+
+CDN_STYLES = (
+    "https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/regular/style.css",
+    "https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/fill/style.css",
+    # Google Fonts answers each browser with different CSS, so this one
+    # stylesheet cannot carry an integrity hash (CSS cannot run scripts)
+    "https://fonts.googleapis.com/css2",
+)
+
+CDN_FONTS = (
+    # the Phosphor stylesheets load their font files from their own folder
+    "https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/regular/",
+    "https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/fill/",
+    "https://fonts.gstatic.com",
+)
+
+
+def content_security_policy(nonce):
+    """
+    CSP of the page. Scripts: this server, the pinned CDN files and the one
+    inline script carrying this response's nonce (the theme switch that
+    must run before the first paint); inline event handlers (onclick=...)
+    are blocked, script.js attaches every handler itself. Styles keep
+    'unsafe-inline': the page and Mermaid's SVG diagrams use style
+    attributes and <style> elements, which cannot run code. Data goes only
+    to this server (connect-src). frame-ancestors is 'self', not 'none':
+    no other site may frame the page (clickjacking), but
+    scripts/ui_check.py frames it at 390 px from a page of this server,
+    because headless Firefox will not open a window narrower than 500 px.
+    """
+
+    return "; ".join([
+        "default-src 'self'",
+        " ".join(["script-src 'self'", f"'nonce-{nonce}'", *CDN_SCRIPTS]),
+        " ".join(["style-src 'self' 'unsafe-inline'", *CDN_STYLES]),
+        " ".join(["font-src 'self'", *CDN_FONTS]),
+        "img-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'self'",
+    ])
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """
+    Every response: no MIME sniffing, no Referer to other sites (the GitHub
+    and Sourcegraph links, the CDNs). The page also gets its CSP, with a
+    fresh nonce per response that read_root puts on the inline script.
+    """
+
+    page = route_path(request) == "/"
+
+    if page:
+
+        request.state.csp_nonce = secrets.token_urlsafe(16)
+
+    response = await call_next(request)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+
+    response.headers["Referrer-Policy"] = "no-referrer"
+
+    if page:
+
+        response.headers["Content-Security-Policy"] = content_security_policy(request.state.csp_nonce)
+
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"   # frame-ancestors for old browsers
+
     return response
 
 
@@ -184,7 +659,11 @@ async def read_root(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"asset_version": asset_version()},
+        context={
+            "asset_version": asset_version(),
+            # set by security_headers, which sends the matching CSP header
+            "csp_nonce": getattr(request.state, "csp_nonce", ""),
+        },
     )
 
 
@@ -205,7 +684,9 @@ def health():
 #   retrieval.DatabaseNotReadyError          -> 503 (build the DB first)
 #   generator.GenerationError                -> 502 (LLM down / rate limited / no LLM configured)
 #   sourcegraph.SourcegraphError             -> 502 (sourcegraph.com throttled or offline)
-#   llm.UnknownModelError                    -> 422 (model id not in config.LLM_MODELS)
+#   llm.UnknownModelError                    -> 422 (model id not in config.LLM_MODELS; also its
+#                                                subclass llm.ModelNotAllowedError: a configured model
+#                                                this call cannot use, e.g. the local model for refactor)
 #   rag_api.ChunkNotFoundError               -> 404 (explain/refactor named an unknown chunk)
 #   anything else                            -> 500
 # The modules are imported lazily so the web UI starts before the model
@@ -225,9 +706,9 @@ def _error_class(module_name, class_name):
         return type(f"Missing{class_name}", (BaseException,), {})
 
 
-def error_json(status_code, message):
+def error_json(status_code, message, headers=None):
 
-    return JSONResponse(status_code=status_code, content={"error": str(message)})
+    return JSONResponse(status_code=status_code, content={"error": str(message)}, headers=headers)
 
 
 def run_pipeline(call):
@@ -284,13 +765,18 @@ def invalid_repo(repo):
 # ============================================================
 # Plain "def" (not "async def") endpoints run in a worker thread, so the
 # slow embedding + LLM work does not freeze the server for other users.
+# The three LLM endpoints are capped by guard_llm_endpoints (section 1b):
+# at most LLM_MAX_CONCURRENT of those threads at a time.
 
 @app.post("/api/ask")
 def ask_question(req: QuestionRequest):
     """
     RAG answer with evidence. Response keys: answer (simple, technical,
-    diagram_code, citations), sources (with id, repo, why), llm_used,
-    llm_model, prompt_version, retrieval_query, warning, timings.
+    diagram_code, citations), sources (with id, repo, why and in_prompt:
+    the model read that chunk as SOURCE n), llm_used, llm_provider,
+    llm_model, prompt_version, retrieval_query (the question itself),
+    retrieval_context (the previous question added to a follow-up's search
+    embedding, or null), warning, repo, timings.
     """
     from rag_api import get_rag_answer
 
@@ -439,6 +925,22 @@ def stats():
     return run_pipeline(lambda: with_ui_settings(get_stats()))
 
 
+def default_host():
+    """
+    Where `python app.py` listens unless APP_HOST says otherwise. Inside a
+    container it must be 0.0.0.0, or Docker's published port cannot reach
+    it (the -p / ports: mapping then decides who may connect). Directly on
+    a machine it is 127.0.0.1: this browser and SSH / VS Code port
+    forwards only. APP_HOST=0.0.0.0 exposes it to the network: set
+    HUB_ACCESS_TOKEN first (deploy/README.md).
+    """
+
+    in_container = os.path.exists("/.dockerenv") or os.path.exists("/run/.containerenv")
+
+    return "0.0.0.0" if in_container else "127.0.0.1"
+
+
 if __name__ == "__main__":
-    print("Starting server on http://localhost:8000")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    host = setting("APP_HOST", default_host())
+    print(f"Starting server on http://{'localhost' if host in ('127.0.0.1', '0.0.0.0') else host}:8000 (listening on {host})")
+    uvicorn.run(app, host=host, port=8000)

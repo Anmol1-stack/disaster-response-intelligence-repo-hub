@@ -134,14 +134,14 @@ follows that licence's terms. This repository itself has no licence file yet.
 | Groq (cloud LLM) | the question, up to 6 previous turns, up to 25 code previews of 320 chars (reranking) and 3 code chunks (answer); one chunk for explain or refactor; for the developer tools: diffs (`ai_review.py`), module source (`generate_tests.py`), issue text and code (`ai_fix.py`) | `/api/ask`, `/api/explain`, `/api/refactor`, the LLM tools | run without a key (search-only), or pick the local `ollama:` model |
 | sourcegraph.com | the formulated query: identifiers and keywords from the question, the whole question only when no keyword survives; a User-Agent naming this repository | Code Search tab (switch on), `/api/sourcegraph`, `tools/sourcegraph_eval.py` | the panel's switch; a self-hosted instance (`deploy/sourcegraph.md`) |
 | Hugging Face inference router | prompts with code | only `tools/compare_models.py` with `hf:` model ids and `HF_TOKEN` | do not use `hf:` ids |
-| font and script CDNs (from the browser) | ordinary page-load requests to `fonts.googleapis.com`, `unpkg.com`, `cdn.jsdelivr.net`, `cdnjs.cloudflare.com` | every page load | vendor the libraries (not done) |
+| font and script CDNs (from the browser) | ordinary page-load requests to `fonts.googleapis.com`, `fonts.gstatic.com`, `cdn.jsdelivr.net`, `cdnjs.cloudflare.com` (pinned files with integrity hashes, section 4; no `Referer`) | every page load | vendor the libraries (not done) |
 
 Stays local: the embedding model (baked into the Docker image, which runs with
 `HF_HUB_OFFLINE=1`), the vector database, the Ollama model, and the browser's
 own storage (a log of up to 100 questions and answers, the theme and the
 Sourcegraph switch; "Clear" in the History tab deletes the log).
 
-## 4. Secrets handling
+## 4. Secrets handling and access
 
 - `.env` holds the keys and is listed in both `.gitignore` and `.dockerignore`.
   `config.load_env_file` never overrides a variable already set in the
@@ -162,15 +162,63 @@ Sourcegraph switch; "Clear" in the History tab deletes the log).
 - In the browser, model Markdown passes through DOMPurify, code and text are
   escaped, only `http(s)` links are inserted, and Mermaid runs with
   `securityLevel: 'strict'`.
+- The page's third-party files are pinned to exact versions and loaded with
+  Subresource Integrity (`sha384` of the file bytes): marked 15.0.12, DOMPurify
+  3.4.17, Mermaid 11.17.2, highlight.js 11.11.1 and the two Phosphor icon
+  stylesheets (2.1.2) the page uses. A changed file on a CDN is refused by the
+  browser instead of running. Only the Google Fonts stylesheet has no hash:
+  Google serves different CSS per browser, and CSS cannot run scripts.
+- `GET /` sends a Content-Security-Policy (`rag/app.py`): scripts only from this
+  server, the exact pinned CDN URLs (a path, not a whole CDN host, so another
+  package on the same CDN is refused) and the one inline script with a fresh
+  nonce per response; no inline event handlers (`script.js` attaches every
+  handler itself); data only to this server (`connect-src 'self'`); no
+  `<object>`, no `<base>`, no framing by other sites (`frame-ancestors 'self'`;
+  `'self'` rather than `'none'` because the browser check frames the page at
+  phone width from the same server). Styles keep `'unsafe-inline'` (style
+  attributes, Mermaid's SVG). Every response also carries
+  `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The
+  scripted Firefox run (`scripts/ui_check.py`) fails on any CSP violation,
+  since the browser reports each one as a page error.
+- The endpoints that spend LLM tokens (`/api/ask`, `/api/explain`,
+  `/api/refactor`) are limited per client address (`LLM_RATE_LIMIT`, default 20
+  per minute, sliding window) and in total (`LLM_MAX_CONCURRENT`, default 4
+  running at once); over either limit they answer 429 with `Retry-After`
+  before any work starts, so a burst cannot take every worker thread from
+  search. With `HUB_ACCESS_TOKEN` set they also need the header `X-Hub-Token`
+  (constant-time comparison, 401 otherwise; `HUB_ACCESS_SCOPE=api` extends it to
+  every `/api/*` endpoint); the page asks for the token once and keeps it in
+  `localStorage`. Unset (local use), nothing changes. `python app.py` listens on
+  127.0.0.1 unless it runs in a container or `APP_HOST` says otherwise.
+- Sourcegraph: one question sends at most 4 queries (`SOURCEGRAPH_MAX_ATTEMPTS`)
+  and the result cache holds at most 256 entries, so a crafted question cannot
+  turn one request into dozens of searches or grow memory without bound.
+- Deployment (`deploy/README.md`): the CloudFormation template requires an
+  `AllowedCidr` of /8 or narrower (never `0.0.0.0/0`), generates the access token in
+  Secrets Manager and keeps the Groq keys and the optional GitHub token there
+  too; the install script reads a private repository's token from a root-only
+  file through `GIT_ASKPASS` (never a token in the clone URL), and the guide puts
+  a TLS reverse proxy in front of anything public.
 
 Gaps:
 
-- No authentication and no per-client rate limit: anyone who can reach the port
-  can spend the Groq budget. Keep the port private (`deploy/README.md` suggests
-  narrowing the security group to your IP).
-- The CDN scripts load without Subresource Integrity, and `marked`, `DOMPurify`
-  and the icon package are not version-pinned (Mermaid is pinned to major
-  version 11, highlight.js to 11.11.1).
+- One shared token, no user accounts: everyone with the token can spend the
+  Groq budget, and requests are not attributed to people. Rotate it by changing
+  `HUB_ACCESS_TOKEN` and restarting.
+- The rate limiter and the concurrency cap live in the memory of one process:
+  a restart resets them and several replicas would each allow the full rate.
+  Behind a reverse proxy the client address is the proxy's unless uvicorn is
+  told to trust it (`FORWARDED_ALLOW_IPS`).
+- The app speaks plain HTTP; the token crosses the network in clear text unless
+  a TLS proxy is in front (`deploy/README.md`, "Security").
+- The token sits in the browser's `localStorage`, readable by any script the
+  page runs; the CSP and DOMPurify are what keep foreign scripts out.
+- **Host (dev VM), not repository code:** Ollama's systemd unit sets
+  `OLLAMA_HOST=0.0.0.0:11434`, so the local model answers anyone on the
+  network, with no token. Bind Ollama to 127.0.0.1, or to the Docker bridge
+  address (`172.17.0.1`) so the app container keeps its fallback, before the VM
+  is exposed (`deploy/README.md`, "Security", point 5). Not changed here: it
+  needs root and is the owner's decision.
 
 ## 5. Rate limits and graceful degradation
 

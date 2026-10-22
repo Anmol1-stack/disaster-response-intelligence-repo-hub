@@ -1,4 +1,6 @@
+import re
 import sys
+import threading
 import types
 
 import pytest
@@ -39,6 +41,20 @@ class ChunkNotFoundError(LookupError):
 @pytest.fixture
 def client():
     return TestClient(app_module.app)
+
+
+@pytest.fixture(autouse=True)
+def fresh_guard():
+    """
+    Every test starts from the zero-configuration guard (no token,
+    20/minute, 4 slots) with empty counters, whatever the developer's .env
+    says; the module's own settings are restored afterwards.
+    """
+
+    app_module.configure_guard(token="", scope="llm", rate_limit=app_module.DEFAULT_LLM_RATE_LIMIT,
+                               max_concurrent=app_module.DEFAULT_LLM_MAX_CONCURRENT)
+    yield app_module.guard
+    app_module.configure_guard()
 
 
 @pytest.fixture
@@ -625,3 +641,465 @@ def test_run_pipeline_works_without_the_optional_modules(monkeypatch):
     assert app_module.run_pipeline(lambda: {"ok": True}) == {"ok": True}
     assert app_module.run_pipeline(raising(DatabaseNotReadyError("x"))).status_code == 503
     assert app_module.run_pipeline(raising(RuntimeError("x"))).status_code == 500
+
+
+# ============================================================
+# 8. Guarding the LLM endpoints: access token, rate limit, concurrency cap
+# ============================================================
+
+TOKEN = "correct-horse-battery-staple"
+
+GUARD_SETTINGS = ("HUB_ACCESS_TOKEN", "HUB_ACCESS_SCOPE", "LLM_RATE_LIMIT", "LLM_MAX_CONCURRENT")
+
+
+@pytest.fixture
+def llm_calls(fake_pipeline):
+    """Every endpoint answers 200; the list records each call that reached an LLM endpoint's pipeline."""
+
+    calls = []
+
+    def answer(*args, **kwargs):
+        calls.append(args or kwargs)
+        return {"answer": None, "sources": [], "llm_used": False, "warning": None}
+
+    fake_pipeline.get_rag_answer = answer
+    fake_pipeline.explain_source = answer
+    fake_pipeline.refactor_source = answer
+    fake_pipeline.search_code = lambda query, k, repo=None: {"query": query, "results": [], "timings": {}}
+    fake_pipeline.get_stats = lambda: {"chunks": 1}
+    fake_pipeline.sourcegraph.search_question = lambda question, k: {"results": []}
+
+    return calls
+
+
+def ask(client, **headers):
+    return client.post("/api/ask", json={"question": "x"}, headers=headers)
+
+
+def test_llm_rate_limit_answers_429_with_retry_after(client, llm_calls):
+    app_module.configure_guard(token="", rate_limit="3/minute", max_concurrent=4)
+
+    statuses = [ask(client).status_code for _ in range(3)]
+    over = ask(client)
+
+    assert statuses == [200, 200, 200]
+    assert over.status_code == 429
+    assert 1 <= int(over.headers["retry-after"]) <= 60
+    assert "3/minute" in over.json()["error"] and "Try again in" in over.json()["error"]
+    assert len(llm_calls) == 3                       # the fourth never reached the pipeline
+    # explain and refactor draw on the same per-client budget
+    assert client.post("/api/explain", json={"chunk_id": "1"}).status_code == 429
+    assert client.post("/api/refactor", json={"chunk_id": "1"}).status_code == 429
+    assert len(llm_calls) == 3
+
+
+def test_twenty_llm_requests_per_minute_per_client_by_default(client, llm_calls):
+    assert [ask(client).status_code for _ in range(21)] == [200] * 20 + [429]
+
+
+def test_search_stats_sourcegraph_page_and_healthz_are_never_rate_limited(client, llm_calls):
+    app_module.configure_guard(token="", rate_limit="1/minute", max_concurrent=1)
+
+    assert ask(client).status_code == 200
+    assert ask(client).status_code == 429
+
+    for _ in range(5):
+        assert client.get("/api/search", params={"q": "x"}).status_code == 200
+        assert client.get("/api/stats").status_code == 200
+        assert client.get("/api/sourcegraph", params={"q": "x"}).status_code == 200
+        assert client.get("/healthz").status_code == 200
+        assert client.get("/").status_code == 200
+
+
+def test_rate_limit_is_per_client_address(fake_pipeline, llm_calls):
+    app_module.configure_guard(token="", rate_limit="1/minute", max_concurrent=4)
+    first = TestClient(app_module.app, client=("203.0.113.1", 50000))
+    second = TestClient(app_module.app, client=("203.0.113.2", 50000))
+
+    assert ask(first).status_code == 200
+    assert ask(first).status_code == 429
+    assert ask(second).status_code == 200
+
+
+def test_zero_configuration_defaults(monkeypatch):
+    for name in GUARD_SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delattr(config, name, raising=False)
+
+    guard = app_module.configure_guard()
+
+    assert guard.token == "" and guard.scope == "llm"
+    assert (guard.limiter.limit, guard.limiter.window) == (20, 60.0)
+    assert guard.slots.limit == 4
+    assert not guard.needs_token("/api/ask")
+
+
+def test_settings_come_from_the_environment(monkeypatch):
+    for name in GUARD_SETTINGS:
+        monkeypatch.delattr(config, name, raising=False)
+    monkeypatch.setenv("HUB_ACCESS_TOKEN", f"  {TOKEN}  ")
+    monkeypatch.setenv("HUB_ACCESS_SCOPE", "API")
+    monkeypatch.setenv("LLM_RATE_LIMIT", "5/second")
+    monkeypatch.setenv("LLM_MAX_CONCURRENT", "2")
+
+    guard = app_module.configure_guard()
+
+    assert guard.token == TOKEN and guard.scope == "api"
+    assert (guard.limiter.limit, guard.limiter.window) == (5, 1.0)
+    assert guard.slots.limit == 2
+
+
+def test_blank_settings_mean_the_defaults(monkeypatch):
+    # docker-compose passes unset variables through as empty strings
+    for name in GUARD_SETTINGS:
+        monkeypatch.delattr(config, name, raising=False)
+        monkeypatch.setenv(name, "")
+
+    guard = app_module.configure_guard()
+
+    assert guard.token == "" and guard.scope == "llm"
+    assert (guard.limiter.limit, guard.limiter.window, guard.slots.limit) == (20, 60.0, 4)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("20/minute", (20, 60.0)),
+    ("5/second", (5, 1.0)),
+    ("100/hour", (100, 3600.0)),
+    ("1000/day", (1000, 86400.0)),
+    ("30/10m", (30, 600.0)),
+    ("2 per min", (2, 60.0)),
+    (" 7 / MINUTES ", (7, 60.0)),
+    ("0", None),
+    ("off", None),
+    ("unlimited", None),
+])
+def test_parse_rate_limit(text, expected):
+    assert app_module.parse_rate_limit(text) == expected
+
+
+@pytest.mark.parametrize("text", ["", "20", "minute", "20/fortnight", "0/minute", "-1/minute", "20/0s", "lots"])
+def test_parse_rate_limit_rejects_malformed_values(text):
+    with pytest.raises(ValueError):
+        app_module.parse_rate_limit(text)
+
+
+def test_malformed_settings_fall_back_to_the_defaults(capsys):
+    guard = app_module.configure_guard(token="", scope="everything", rate_limit="lots", max_concurrent="many")
+
+    assert guard.scope == "llm"
+    assert (guard.limiter.limit, guard.limiter.window, guard.slots.limit) == (20, 60.0, 4)
+    printed = capsys.readouterr().out
+    assert "HUB_ACCESS_SCOPE" in printed and "LLM_RATE_LIMIT" in printed and "LLM_MAX_CONCURRENT" in printed
+
+
+def test_rate_limit_off_and_no_concurrency_cap(client, llm_calls):
+    guard = app_module.configure_guard(token="", rate_limit="off", max_concurrent=0)
+
+    assert guard.limiter is None and guard.rate_text == "off"
+    assert all(ask(client).status_code == 200 for _ in range(30))
+
+
+def test_concurrency_cap_answers_429_when_every_slot_is_busy(client, llm_calls):
+    guard = app_module.configure_guard(token="", rate_limit="off", max_concurrent=1)
+    assert guard.slots.try_acquire()                 # one LLM request already running
+
+    busy = ask(client)
+
+    assert busy.status_code == 429
+    assert busy.headers["retry-after"] == str(app_module.BUSY_RETRY_AFTER_SECONDS)
+    assert "LLM_MAX_CONCURRENT" in busy.json()["error"]
+    assert llm_calls == []
+
+    guard.slots.release()
+
+    assert ask(client).status_code == 200
+    assert guard.slots.active == 0                   # the slot is given back after the answer
+
+
+def test_a_slot_is_given_back_when_the_pipeline_fails(client, fake_pipeline):
+    guard = app_module.configure_guard(token="", rate_limit="off", max_concurrent=1)
+    fake_pipeline.get_rag_answer = raising(RuntimeError("boom"))
+
+    assert ask(client).status_code == 500
+    assert ask(client).status_code == 500            # not 429: the first request released its slot
+    assert guard.slots.active == 0
+
+
+def test_a_slow_llm_request_holds_its_slot_while_search_keeps_working(fake_pipeline):
+    guard = app_module.configure_guard(token="", rate_limit="off", max_concurrent=1)
+    started, release = threading.Event(), threading.Event()
+
+    def slow_answer(question, **kwargs):
+        started.set()
+        release.wait(10)
+        return {"answer": None, "sources": [], "llm_used": False, "warning": None}
+
+    fake_pipeline.get_rag_answer = slow_answer
+    fake_pipeline.search_code = lambda query, k, repo=None: {"query": query, "results": [], "timings": {}}
+    statuses = {}
+    first = threading.Thread(target=lambda: statuses.setdefault("first", ask(TestClient(app_module.app)).status_code))
+    first.start()
+
+    try:
+        assert started.wait(10)
+        other = TestClient(app_module.app)
+        assert ask(other).status_code == 429
+        assert other.get("/api/search", params={"q": "x"}).status_code == 200
+    finally:
+        release.set()
+        first.join(10)
+
+    assert statuses["first"] == 200
+    assert guard.slots.active == 0
+
+
+def test_token_guards_the_llm_endpoints_when_configured(client, llm_calls):
+    app_module.configure_guard(token=TOKEN, scope="llm", rate_limit="off", max_concurrent=4)
+
+    missing = ask(client)
+    wrong = ask(client, **{"X-Hub-Token": "guess"})
+    right = ask(client, **{"X-Hub-Token": TOKEN})
+
+    assert missing.status_code == 401 and wrong.status_code == 401
+    assert "X-Hub-Token" in missing.json()["error"] and "required" in missing.json()["error"]
+    assert "not accepted" in wrong.json()["error"]
+    assert missing.headers["www-authenticate"].startswith("X-Hub-Token")
+    assert TOKEN not in missing.text + wrong.text
+    assert right.status_code == 200
+    assert len(llm_calls) == 1
+
+    for endpoint in ("/api/explain", "/api/refactor"):
+        assert client.post(endpoint, json={"chunk_id": "1"}).status_code == 401
+        assert client.post(endpoint, json={"chunk_id": "1"}, headers={"X-Hub-Token": TOKEN}).status_code == 200
+
+
+def test_token_scope_llm_leaves_search_stats_page_and_healthz_open(client, llm_calls):
+    app_module.configure_guard(token=TOKEN, scope="llm")
+
+    for path, params in (("/api/search", {"q": "x"}), ("/api/stats", None), ("/api/sourcegraph", {"q": "x"}),
+                         ("/healthz", None), ("/", None), ("/static/js/script.js", None)):
+        assert client.get(path, params=params).status_code == 200, path
+
+
+def test_token_scope_api_guards_every_api_endpoint_but_not_the_page(client, llm_calls):
+    app_module.configure_guard(token=TOKEN, scope="api")
+
+    for path, params in (("/api/search", {"q": "x"}), ("/api/stats", None), ("/api/sourcegraph", {"q": "x"})):
+        assert client.get(path, params=params).status_code == 401, path
+        assert client.get(path, params=params, headers={"X-Hub-Token": TOKEN}).status_code == 200, path
+
+    for path in ("/", "/healthz", "/static/js/script.js"):
+        assert client.get(path).status_code == 200, path
+
+
+def test_without_a_configured_token_a_stale_browser_token_is_ignored(client, llm_calls):
+    assert ask(client, **{"X-Hub-Token": "left-over-in-localStorage"}).status_code == 200
+
+
+def test_refused_tokens_do_not_use_up_the_rate_limit(client, llm_calls):
+    app_module.configure_guard(token=TOKEN, rate_limit="1/minute")
+
+    assert [ask(client).status_code for _ in range(3)] == [401, 401, 401]
+    assert ask(client, **{"X-Hub-Token": TOKEN}).status_code == 200
+    assert ask(client, **{"X-Hub-Token": TOKEN}).status_code == 429
+
+
+def test_guard_holds_behind_a_proxy_prefix(fake_pipeline, llm_calls):
+    # uvicorn --root-path /hub: the router strips the prefix, so must the guard
+    app_module.configure_guard(token=TOKEN, rate_limit="1/minute")
+    prefixed = TestClient(app_module.app, root_path="/hub")
+
+    assert prefixed.post("/hub/api/ask", json={"question": "x"}).status_code == 401
+    assert prefixed.post("/hub/api/ask", json={"question": "x"}, headers={"X-Hub-Token": TOKEN}).status_code == 200
+    assert prefixed.post("/hub/api/ask", json={"question": "x"}, headers={"X-Hub-Token": TOKEN}).status_code == 429
+    page = prefixed.get("/hub/")
+    assert page.status_code == 200 and "content-security-policy" in page.headers
+    assert len(llm_calls) == 1
+
+
+def test_token_is_compared_in_constant_time(client, llm_calls, monkeypatch):
+    seen = []
+    real = app_module.hmac.compare_digest
+
+    def spy(a, b):
+        seen.append((a, b))
+        return real(a, b)
+
+    monkeypatch.setattr(app_module.hmac, "compare_digest", spy)
+    app_module.configure_guard(token=TOKEN)
+
+    assert ask(client, **{"X-Hub-Token": "guess"}).status_code == 401
+    assert seen == [(b"guess", TOKEN.encode())]
+
+
+class FakeClock:
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_sliding_window_limiter_counts_per_key_and_slides():
+    clock = FakeClock()
+    limiter = app_module.SlidingWindowLimiter(2, 60, clock=clock)
+
+    assert limiter.hit("a") == 0
+    clock.now += 10
+    assert limiter.hit("a") == 0
+    clock.now += 10
+    assert limiter.hit("a") == 40                    # the hit at t=1000 leaves the window at t=1060
+    assert limiter.hit("b") == 0                     # other clients are unaffected
+    clock.now = 1060.0
+    assert limiter.hit("a") == 0                     # the oldest hit expired
+    assert limiter.hit("a") == 10                    # now t=1010 is the oldest: 1070 - 1060
+
+
+def test_sliding_window_limiter_forgets_the_least_recently_seen_clients():
+    limiter = app_module.SlidingWindowLimiter(1, 60, max_keys=3)
+
+    for key in ("a", "b", "c", "d"):
+        assert limiter.hit(key) == 0
+
+    assert len(limiter) == 3
+    assert limiter.hit("a") == 0                     # forgotten, so allowed again
+    assert limiter.hit("d") > 0                      # still remembered
+
+
+def test_sliding_window_limiter_is_thread_safe():
+    limiter = app_module.SlidingWindowLimiter(50, 60)
+    allowed = []
+    barrier = threading.Barrier(10)
+
+    def worker():
+        barrier.wait()
+        allowed.extend(limiter.hit("one client") == 0 for _ in range(20))
+
+    threads = [threading.Thread(target=worker) for _ in range(10)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(allowed) == 200 and sum(allowed) == 50
+
+
+def test_concurrency_cap_is_thread_safe():
+    cap = app_module.ConcurrencyCap(5)
+    got = []
+    barrier = threading.Barrier(20)
+
+    def worker():
+        barrier.wait()
+        got.append(cap.try_acquire())
+
+    threads = [threading.Thread(target=worker) for _ in range(20)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sum(got) == 5 and cap.active == 5
+
+
+def test_python_app_py_listens_on_localhost_unless_in_a_container(monkeypatch):
+    monkeypatch.setattr(app_module.os.path, "exists", lambda path: False)
+    assert app_module.default_host() == "127.0.0.1"
+
+    monkeypatch.setattr(app_module.os.path, "exists", lambda path: path == "/.dockerenv")
+    assert app_module.default_host() == "0.0.0.0"
+
+
+# ============================================================
+# 9. Security headers, CSP and the pinned CDN files
+# ============================================================
+
+def page_and_csp(client):
+    response = client.get("/")
+    directives = {}
+    for part in response.headers["content-security-policy"].split(";"):
+        name, *sources = part.split()
+        directives[name] = sources
+    return response, directives
+
+
+def test_page_sends_a_csp_with_a_fresh_nonce_for_its_one_inline_script(client):
+    first, directives = page_and_csp(client)
+    second, _ = page_and_csp(client)
+
+    nonces = [s for s in directives["script-src"] if s.startswith("'nonce-")]
+    assert len(nonces) == 1
+    nonce = nonces[0][len("'nonce-"):-1]
+    assert len(nonce) >= 16
+    inline_scripts = re.findall(r"<script(?![^>]*\bsrc=)([^>]*)>", first.text)
+    assert inline_scripts == [f' nonce="{nonce}"']
+    assert nonce not in second.text                  # a new nonce per response
+
+    assert "'unsafe-inline'" not in directives["script-src"] and "'unsafe-eval'" not in directives["script-src"]
+    assert directives["default-src"] == ["'self'"]
+    assert directives["connect-src"] == ["'self'"]
+    assert directives["img-src"] == ["'self'", "data:"]
+    assert directives["object-src"] == ["'none'"]
+    assert directives["base-uri"] == ["'none'"]
+    assert directives["frame-ancestors"] == ["'self'"]
+    assert first.headers["x-frame-options"] == "SAMEORIGIN"
+
+
+def test_every_response_gets_nosniff_and_no_referrer(client, llm_calls):
+    app_module.configure_guard(token=TOKEN)
+
+    for response in (client.get("/"), client.get("/healthz"), client.get("/static/js/script.js"),
+                     client.get("/api/stats"), ask(client)):
+        assert response.headers["x-content-type-options"] == "nosniff", response.url
+        assert response.headers["referrer-policy"] == "no-referrer", response.url
+
+    assert "content-security-policy" not in client.get("/healthz").headers
+
+
+def external_assets(page):
+    """(tag, url, attributes) of every <script src="https://..."> and stylesheet <link href="https://...">."""
+
+    assets = []
+
+    for tag, attributes in re.findall(r"<(script|link)\b([^>]*)>", page):
+        url = re.search(r'\b(?:src|href)="(https://[^"]+)"', attributes)
+        if url and (tag == "script" or 'rel="stylesheet"' in attributes):
+            assets.append((tag, url.group(1), attributes))
+
+    return assets
+
+
+def test_cdn_files_are_pinned_and_checked_with_subresource_integrity(client):
+    assets = external_assets(client.get("/").text)
+
+    assert [url for tag, url, _ in assets if tag == "script"] == list(app_module.CDN_SCRIPTS)
+    assert sorted(url.split("?")[0] for tag, url, _ in assets if tag == "link") == sorted(app_module.CDN_STYLES)
+
+    for _, url, attributes in assets:
+        if url.startswith("https://fonts.googleapis.com/"):
+            continue                                 # per-browser CSS: no fixed bytes to hash
+        assert re.search(r'\bintegrity="sha384-[A-Za-z0-9+/]{64}"', attributes), url
+        assert 'crossorigin="anonymous"' in attributes, url
+        assert re.search(r"(@|/)\d+\.\d+\.\d+/", url), f"not pinned to an exact version: {url}"
+
+
+def test_csp_allows_exactly_the_pinned_cdn_files(client):
+    _, directives = page_and_csp(client)
+
+    assert [s for s in directives["script-src"] if s.startswith("https://")] == list(app_module.CDN_SCRIPTS)
+    assert [s for s in directives["style-src"] if s.startswith("https://")] == list(app_module.CDN_STYLES)
+    assert [s for s in directives["font-src"] if s.startswith("https://")] == list(app_module.CDN_FONTS)
+    # a bare CDN host would allow every package on that CDN
+    for source in directives["script-src"] + directives["style-src"]:
+        if source.startswith("https://"):
+            assert len(source.split("/")) > 3 and source.split("/")[3], source
+
+
+def test_page_and_script_have_no_inline_event_handlers(client):
+    # The CSP blocks onclick="..." attributes, so nothing may rely on them
+    page = client.get("/").text
+    script = (app_module.FRONTEND_DIR / "static" / "js" / "script.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"<[^>]*\son[a-z]+\s*=", page)
+    assert not re.search(r"\son[a-z]+=[\"']", script)
