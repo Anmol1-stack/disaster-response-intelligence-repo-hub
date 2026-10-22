@@ -1,0 +1,902 @@
+{
+  "models": [
+    {
+      "model": "qwen/qwen3.8-27b",
+      "note": "Groq, 4 key(s) in the chain",
+      "questions": 6,
+      "served_by": [
+        "qwen/qwen3.8-27b"
+      ],
+      "rerank": {
+        "runs": 0,
+        "ok": 0,
+        "latency_mean_ms": null,
+        "latency_p95_ms": null,
+        "queries": 0,
+        "mrr": 0.0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "hit@5": 0.0,
+        "hybrid_mrr": 0.0,
+        "hybrid_hit@1": 0.0,
+        "ranks": []
+      },
+      "answer": {
+        "runs": 6,
+        "ok": 6,
+        "latency_mean_ms": 26701.5,
+        "latency_p95_ms": 41998,
+        "json_valid_rate": 1.0,
+        "grounded_rate": 1.0,
+        "correct_file_rate": 0.6666666666666666,
+        "diagram_rate": 1.0,
+        "mean_length": 1778.8333333333333
+      },
+      "failures": 0,
+      "rate_limit_events": 0,
+      "tokens_est": 9270
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "note": "Groq, 4 key(s) in the chain",
+      "questions": 6,
+      "served_by": [
+        "openai/gpt-oss-20b"
+      ],
+      "rerank": {
+        "runs": 0,
+        "ok": 0,
+        "latency_mean_ms": null,
+        "latency_p95_ms": null,
+        "queries": 0,
+        "mrr": 0.0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "hit@5": 0.0,
+        "hybrid_mrr": 0.0,
+        "hybrid_hit@1": 0.0,
+        "ranks": []
+      },
+      "answer": {
+        "runs": 6,
+        "ok": 6,
+        "latency_mean_ms": 1599.5,
+        "latency_p95_ms": 1910,
+        "json_valid_rate": 1.0,
+        "grounded_rate": 0.6666666666666666,
+        "correct_file_rate": 0.6666666666666666,
+        "diagram_rate": 1.0,
+        "mean_length": 1214.6666666666667
+      },
+      "failures": 0,
+      "rate_limit_events": 0,
+      "tokens_est": 8035
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "note": "Groq, 4 key(s) in the chain",
+      "questions": 6,
+      "served_by": [
+        "openai/gpt-oss-120b"
+      ],
+      "rerank": {
+        "runs": 0,
+        "ok": 0,
+        "latency_mean_ms": null,
+        "latency_p95_ms": null,
+        "queries": 0,
+        "mrr": 0.0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "hit@5": 0.0,
+        "hybrid_mrr": 0.0,
+        "hybrid_hit@1": 0.0,
+        "ranks": []
+      },
+      "answer": {
+        "runs": 6,
+        "ok": 6,
+        "latency_mean_ms": 2435.0,
+        "latency_p95_ms": 3103,
+        "json_valid_rate": 1.0,
+        "grounded_rate": 0.8333333333333334,
+        "correct_file_rate": 0.6666666666666666,
+        "diagram_rate": 1.0,
+        "mean_length": 1575.5
+      },
+      "failures": 0,
+      "rate_limit_events": 0,
+      "tokens_est": 8977
+    }
+  ],
+  "rows": [
+    {
+      "model": "qwen/qwen3.8-27b",
+      "number": 3,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 2139,
+        "tokens_est": 1260,
+        "served_by": "qwen/qwen3.8-27b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1547,
+        "preview": "The method `verifyEntityLoaded` is declared as an abstract method in two places and implemented in one place:\n\n*   **Declared Abstract:**\n    *   In the `VerifyFormLoaded` class (SOURCE 2).\n    *   In the `VerifyStageLoa"
+      }
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "number": 8,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 848,
+        "tokens_est": 1038,
+        "served_by": "qwen/qwen3.8-27b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php"
+        ],
+        "cites_correct_file": false,
+        "has_diagram": true,
+        "length": 786,
+        "preview": "Based on the provided code, I could not determine which specific use cases call the `verifyEntityLoaded` method. The context only shows the definition of the method itself and abstract declarations in two traits, but doe"
+      }
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "number": 13,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 37054,
+        "tokens_est": 1482,
+        "served_by": "qwen/qwen3.8-27b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/UpdateUsecase.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 2079,
+        "preview": "The `UpdateUsecase` class is responsible for handling the process of updating data in the system. Based on the provided code, here is what we can see:\n\n*   **Main Action (`interact`)**: This is the main method that perfo"
+      }
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "number": 21,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 40246,
+        "tokens_est": 1707,
+        "served_by": "qwen/qwen3.8-27b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php",
+          "src/Ushahidi/Modules/V5/Actions/Post/Handlers/UpdatePostLockCommandHandler.php"
+        ],
+        "cites_correct_file": false,
+        "has_diagram": true,
+        "length": 2399,
+        "preview": "Based on the provided code snippets, the system prevents unauthorized users from creating posts by checking specific permissions and ownership:\n\n*   **Permission Checks:** The system uses a permission tool to verify if a"
+      }
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "number": 27,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 41998,
+        "tokens_est": 1861,
+        "served_by": "qwen/qwen3.8-27b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php",
+          "src/Ushahidi/Core/Tool/Authorizer/ApiKeyAuthorizer.php",
+          "src/Ushahidi/Core/Usecase/CreateUsecase.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1979,
+        "preview": "The API prevents unauthorized access to usecases through a multi-step security check. Here is how it works:\n\n*   **Check Login Status:** First, it checks if the user is logged in. If the system is set to 'private', only "
+      }
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "number": 31,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 37924,
+        "tokens_est": 1922,
+        "served_by": "qwen/qwen3.8-27b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php",
+          "src/Ushahidi/DataSource/Sislog/SislogController.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1883,
+        "preview": "Incoming SMS reports are parsed in two main places depending on the service provider:\n\n*   **SMSSync**: The `SMSSyncController` class handles these. It first checks the request in `handleRequest` (SOURCE 3). If it's a ne"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "number": 3,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 1876,
+        "tokens_est": 1204,
+        "served_by": "openai/gpt-oss-20b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1476,
+        "preview": "- **Abstract declaration**: The method `verifyEntityLoaded` is declared as abstract in two concern classes:\n  - `Ushahidi\\Core\\Usecase\\Concerns\\VerifyFormLoaded` (SOURCE 2)\n  - `Ushahidi\\Core\\Usecase\\Concerns\\VerifyStage"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "number": 8,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 1024,
+        "tokens_est": 800,
+        "served_by": "openai/gpt-oss-20b",
+        "json_valid": true,
+        "grounded": false,
+        "cited": [],
+        "invalid_citations": [],
+        "cited_files": [],
+        "cites_correct_file": false,
+        "has_diagram": true,
+        "length": 130,
+        "preview": "I could not determine this from the retrieved repository context."
+      }
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "number": 13,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 1670,
+        "tokens_est": 1452,
+        "served_by": "openai/gpt-oss-20b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/UpdateUsecase.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1853,
+        "preview": "- The **UpdateUsecase** class handles updating an entity.\n- It fetches the entity, applies changes, checks permissions, validates, updates the repository, sends notifications, and returns the updated entity if readable.\n"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "number": 21,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 1459,
+        "tokens_est": 971,
+        "served_by": "openai/gpt-oss-20b",
+        "json_valid": true,
+        "grounded": false,
+        "cited": [],
+        "invalid_citations": [],
+        "cited_files": [],
+        "cites_correct_file": false,
+        "has_diagram": true,
+        "length": 130,
+        "preview": "I could not determine this from the retrieved repository context."
+      }
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "number": 27,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 1910,
+        "tokens_est": 1762,
+        "served_by": "openai/gpt-oss-20b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php",
+          "src/Ushahidi/Core/Tool/Authorizer/ApiKeyAuthorizer.php",
+          "src/Ushahidi/Core/Usecase/CreateUsecase.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1892,
+        "preview": "- The API uses a policy and authorizer to check if a user is allowed to perform actions.\n- In `APIKeyPolicy::isAllowed` (SOURCE\u00a01) it checks:\n  * The user must be logged in and able to access the deployment.\n  * The user"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "number": 31,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 1658,
+        "tokens_est": 1846,
+        "served_by": "openai/gpt-oss-20b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php",
+          "src/Ushahidi/DataSource/Sislog/SislogController.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1807,
+        "preview": "- Incoming SMS reports are parsed in the **SMSSyncController**'s `incoming` method (see SOURCE\u202f1).  \n- They are also parsed in the **SislogController**'s `incoming` method (see SOURCE\u202f2)."
+      }
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "number": 3,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 2113,
+        "tokens_est": 1230,
+        "served_by": "openai/gpt-oss-120b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1424,
+        "preview": "- The abstract `verifyEntityLoaded` method is declared in two concern classes:\n  - `VerifyFormLoaded` (src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php)\n  - `VerifyStageLoaded` (src/Ushahidi/Core/Usecase/Concerns/"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "number": 8,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 1652,
+        "tokens_est": 941,
+        "served_by": "openai/gpt-oss-120b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php",
+          "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php"
+        ],
+        "cites_correct_file": false,
+        "has_diagram": true,
+        "length": 613,
+        "preview": "- I could not determine which use cases call `verifyEntityLoaded` from the provided repository context."
+      }
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "number": 13,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 2958,
+        "tokens_est": 1534,
+        "served_by": "openai/gpt-oss-120b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Core/Usecase/UpdateUsecase.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 2169,
+        "preview": "- The **UpdateUsecase** class is part of the `Ushahidi\\Core\\Usecase` namespace.\n- It contains three main methods that we can see:\n  1. **interact()** \u2013 runs the whole update process: loads the entity, applies the payload"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "number": 21,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 2213,
+        "tokens_est": 1445,
+        "served_by": "openai/gpt-oss-120b",
+        "json_valid": true,
+        "grounded": false,
+        "cited": [],
+        "invalid_citations": [],
+        "cited_files": [],
+        "cites_correct_file": false,
+        "has_diagram": true,
+        "length": 1580,
+        "preview": "- The provided code snippets do not show any logic that checks whether a user is allowed to create a post.\n- Permissions shown are only for viewing post locks and authors, and for verifying lock ownership.\n- Therefore, f"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "number": 27,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 3103,
+        "tokens_est": 1955,
+        "served_by": "openai/gpt-oss-120b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php",
+          "src/Ushahidi/Core/Tool/Authorizer/ApiKeyAuthorizer.php",
+          "src/Ushahidi/Core/Usecase/CreateUsecase.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 2266,
+        "preview": "### How the API blocks unauthorized usecase actions\n- Every request runs inside a **user context** (the logged\u2011in user).\n- The authorizer first checks if the user can even reach the deployment; if the deployment is priva"
+      }
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "number": 31,
+      "answer": {
+        "ok": true,
+        "error": null,
+        "rate_limited": false,
+        "latency_ms": 2571,
+        "tokens_est": 1872,
+        "served_by": "openai/gpt-oss-120b",
+        "json_valid": true,
+        "grounded": true,
+        "cited": [
+          1,
+          2,
+          3
+        ],
+        "invalid_citations": [],
+        "cited_files": [
+          "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php",
+          "src/Ushahidi/DataSource/Sislog/SislogController.php"
+        ],
+        "cites_correct_file": true,
+        "has_diagram": true,
+        "length": 1401,
+        "preview": "- Incoming SMS reports are parsed in the **SMSSync** data source.\n  - The `SMSSyncController::incoming` method extracts the sender (`from`), message text, destination number, and timestamp from the HTTP request.\n  - It a"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "number": 3,
+      "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+      "category": "Architecture & Contracts",
+      "relevant": [
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php",
+        "src/Ushahidi/Core/Usecase/Set/VerifySetExistsTrait.php",
+        "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php",
+        "src/Ushahidi/Core/Usecase/Post/Concerns/FindPost.php"
+      ],
+      "candidates": [
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php:108",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php:60",
+        "src/Ushahidi/Core/Usecase/Post/Concerns/FindPost.php:59",
+        "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php:39",
+        "src/Ushahidi/Core/Usecase/Set/VerifySetExistsTrait.php:41",
+        "src/Ushahidi/Core/Usecase/Post/ImportPost.php:144",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyParentLoaded.php:30",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php:54",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php:39",
+        "src/Ushahidi/Core/Usecase/Post/Concerns/PostLock.php:39",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123",
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php:84",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php:90",
+        "src/Ushahidi/Core/Usecase/Post/Concerns/PostLock.php:56",
+        "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:61",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:149",
+        "src/Ushahidi/Core/Usecase/Message/ReceiveMessage.php:197",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:81",
+        "src/Ushahidi/Core/Usecase/User/RegisterUser.php:57",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:135",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php:67",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:93",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:69",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:121"
+      ],
+      "answer_chunks": [
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php:108",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php:60"
+      ],
+      "hybrid_rank": 1,
+      "retrieval_ms": 90
+    },
+    {
+      "number": 8,
+      "question": "Which use cases call verifyEntityLoaded?",
+      "category": "Architecture & Contracts",
+      "relevant": [
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php",
+        "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php",
+        "src/Ushahidi/Core/Usecase/Set/ReadSetPost.php",
+        "src/Ushahidi/Core/Usecase/User/LoginUser.php",
+        "src/Ushahidi/Core/Usecase/Form/SearchFormAttribute.php",
+        "src/Ushahidi/Core/Usecase/Post/Concerns/PostLock.php"
+      ],
+      "candidates": [
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php:108",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php:60",
+        "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php:39",
+        "src/Ushahidi/Core/Usecase/Post/Concerns/FindPost.php:59",
+        "src/Ushahidi/Core/Usecase/Set/VerifySetExistsTrait.php:41",
+        "src/Ushahidi/Core/Usecase/Post/ImportPost.php:144",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123",
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php:84",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php:90",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php:54",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php:39",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyParentLoaded.php:30",
+        "src/Ushahidi/Core/Usecase/User/LoginUser.php:70",
+        "src/Ushahidi/Core/Usecase/Post/Concerns/PostLock.php:39",
+        "src/Ushahidi/Core/Usecase/Set/CreateSetPost.php:61",
+        "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php:23",
+        "src/Ushahidi/Core/Usecase/Message/ReceiveMessage.php:197",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:149",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:111",
+        "src/Ushahidi/Core/Usecase/User/RegisterUser.php:57",
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php:67",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:106",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:81"
+      ],
+      "answer_chunks": [
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyEntityLoaded.php:32",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php:108",
+        "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php:60"
+      ],
+      "hybrid_rank": 8,
+      "retrieval_ms": 89
+    },
+    {
+      "number": 13,
+      "question": "Show me the code for the UpdateUsecase class.",
+      "category": "Posts & Usecases",
+      "relevant": [
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php"
+      ],
+      "candidates": [
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:53",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:66",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:111",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:105",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:60",
+        "src/Ushahidi/Core/Usecase/Form/UpdateFormAttribute.php:1",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:70",
+        "src/Ushahidi/Core/Usecase/Form/UpdateFormContact.php:42",
+        "src/Ushahidi/Core/Usecase/Form/UpdateFormStage.php:1",
+        "src/Ushahidi/Core/Usecase/SearchUsecase.php:78",
+        "src/Ushahidi/Core/Usecase/User/UpdateUser.php:9",
+        "src/Ushahidi/Modules/V3/Factory/UsecaseFactory.php:97",
+        "src/Ushahidi/Core/Usecase/SearchUsecase.php:143",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:106",
+        "src/Ushahidi/Core/Usecase/SearchUsecase.php:162",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php:67",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:64",
+        "src/Ushahidi/Core/Usecase/SearchUsecase.php:43",
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php:61",
+        "src/Ushahidi/Modules/V3/Listener/SendToHDXEventListener.php:20",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php:61",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:129",
+        "src/Ushahidi/Core/Usecase/SearchUsecase.php:128"
+      ],
+      "answer_chunks": [
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:53",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:66"
+      ],
+      "hybrid_rank": 1,
+      "retrieval_ms": 100
+    },
+    {
+      "number": 21,
+      "question": "How does the system prevent an unauthorized user from creating a post?",
+      "category": "Security & Permissions",
+      "relevant": [
+        "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+        "src/Ushahidi/Core/Tool/Authorizer/PostAuthorizer.php",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php"
+      ],
+      "candidates": [
+        "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32",
+        "src/Ushahidi/Modules/V5/Actions/Post/Handlers/UpdatePostLockCommandHandler.php:74",
+        "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:48",
+        "src/Ushahidi/Modules/V5/Actions/Post/Handlers/UpdatePostLockCommandHandler.php:91",
+        "src/Ushahidi/Core/Tool/Authorizer/PostAuthorizer.php:72",
+        "src/Ushahidi/Modules/V5/Models/PostLock.php:80",
+        "src/Ushahidi/Modules/V5/Http/Resources/Post/PostResource.php:32",
+        "src/Ushahidi/Core/Tool/Authorizer/PostAuthorizer.php:172",
+        "src/Ushahidi/Core/Tool/Authorizer/PostAuthorizer.php:122",
+        "src/Ushahidi/Modules/V3/Repository/Post/LockRepository.php:108",
+        "src/Ushahidi/Modules/V5/Actions/Post/Handlers/UpdatePostLockCommandHandler.php:40",
+        "src/Ushahidi/Core/Usecase/Post/CreatePost.php:22",
+        "src/Ushahidi/Core/Tool/Authorizer/PostAuthorizer.php:202",
+        "src/Ushahidi/Modules/V5/Scopes/PostAllowed.php:29",
+        "src/Ushahidi/Modules/V5/Http/Resources/PostResource.php:69",
+        "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php:97",
+        "src/Ushahidi/Modules/V5/Policies/PostPolicy.php:138",
+        "src/Ushahidi/Modules/V5/Models/PostLock.php:103",
+        "src/Ushahidi/Modules/V3/Validator/Post/Create.php:173",
+        "src/Ushahidi/Modules/V5/Policies/PostPolicy.php:188",
+        "src/Ushahidi/Modules/V5/Actions/Post/Handlers/UpdatePostLockCommandHandler.php:59",
+        "src/Ushahidi/Core/Usecase/Post/CreatePostLock.php:22",
+        "src/Ushahidi/Modules/V3/Console/ObfuscateDataCommand.php:243",
+        "src/Ushahidi/Modules/V5/Http/Resources/User/UserResource.php:17",
+        "src/Ushahidi/Modules/V3/Console/ObfuscateDataCommand.php:228"
+      ],
+      "answer_chunks": [
+        "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:32",
+        "src/Ushahidi/Modules/V5/Actions/Post/Handlers/UpdatePostLockCommandHandler.php:74",
+        "src/Ushahidi/Core/Tool/Permissions/PostPermissions.php:48"
+      ],
+      "hybrid_rank": 5,
+      "retrieval_ms": 142
+    },
+    {
+      "number": 27,
+      "question": "How does the API prevent unauthorized access to usecases?",
+      "category": "Security & Permissions",
+      "relevant": [
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php",
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php"
+      ],
+      "candidates": [
+        "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103",
+        "src/Ushahidi/Core/Tool/Authorizer/ApiKeyAuthorizer.php:41",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:70",
+        "src/Ushahidi/Core/Usecase/SearchUsecase.php:78",
+        "src/Ushahidi/Core/Usecase/OptionsUsecase.php:64",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:72",
+        "src/Ushahidi/Modules/V5/Http/Resources/Apikey/ApikeyResource.php:16",
+        "src/Ushahidi/Modules/V5/Requests/ApiKeyRequest.php:9",
+        "src/Ushahidi/Modules/V3/Factory/UsecaseFactory.php:97",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php:67",
+        "src/Ushahidi/Core/Usecase/SearchUsecase.php:143",
+        "src/Ushahidi/Core/Usecase/DeleteUsecase.php:90",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:123",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:106",
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php:84",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:129",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:118",
+        "docs/tech-stack/use-case-internals.md:73",
+        "src/Ushahidi/Core/Usecase/ReadUsecase.php:67",
+        "src/Ushahidi/Core/Usecase/UpdateUsecase.php:111",
+        "docs/tech-stack/use-case-internals.md:85",
+        "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php:49",
+        "src/Ushahidi/Core/Usecase/Set/AuthorizeSet.php:46",
+        "docs/development-and-code/setup_alternatives/installing-for-production-environments.md:314",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:64"
+      ],
+      "answer_chunks": [
+        "src/Ushahidi/Modules/V5/Policies/APIKeyPolicy.php:103",
+        "src/Ushahidi/Core/Tool/Authorizer/ApiKeyAuthorizer.php:41",
+        "src/Ushahidi/Core/Usecase/CreateUsecase.php:70"
+      ],
+      "hybrid_rank": 3,
+      "retrieval_ms": 108
+    },
+    {
+      "number": 31,
+      "question": "Where is an incoming SMS report parsed?",
+      "category": "Crisis onboarding (from the project brief)",
+      "relevant": [
+        "src/Ushahidi/DataSource/Twilio/TwilioController.php",
+        "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php",
+        "src/Ushahidi/DataSource/Nexmo/NexmoController.php",
+        "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMSController.php",
+        "src/Ushahidi/DataSource/Twilio/Twilio.php",
+        "src/Ushahidi/DataSource/SMSSync/SMSSync.php",
+        "src/Ushahidi/DataSource/DataSourceStorage.php",
+        "src/Ushahidi/DataSource/data-flows.md"
+      ],
+      "candidates": [
+        "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53",
+        "src/Ushahidi/DataSource/Sislog/SislogController.php:49",
+        "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:23",
+        "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:101",
+        "src/Ushahidi/DataSource/SMSSync/SMSSync.php:78",
+        "src/Ushahidi/DataSource/SMSSync/SMSSync.php:44",
+        "src/Ushahidi/DataSource/SMSSync/SMSSync.php:49",
+        "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php:58",
+        "src/Ushahidi/Modules/V3/Listener/HandleTargetedSurveyResponse.php:122",
+        "src/Ushahidi/DataSource/Console/IncomingCommand.php:71",
+        "src/Ushahidi/DataSource/SMSSync/SMSSync.php:34",
+        "src/Ushahidi/DataSource/DataSourceController.php:44",
+        "src/Ushahidi/DataSource/SMSSync/SMSSync.php:96",
+        "src/Ushahidi/DataSource/Console/OutgoingCommand.php:129",
+        "docs/untitled/security-for-deployment-admins.md:49",
+        "src/Ushahidi/DataSource/Twilio/Twilio.php:48",
+        "src/Ushahidi/DataSource/Nexmo/NexmoController.php:23",
+        "src/Ushahidi/DataSource/Sislog/Sislog.php:56",
+        "src/Ushahidi/DataSource/Nexmo/Nexmo.php:54",
+        "src/Ushahidi/Modules/V5/Requests/MessageRequest.php:56",
+        "src/Ushahidi/Addons/AfricasTalking/AfricasTalkingSource.php:48",
+        "src/Ushahidi/Modules/V5/Requests/MessageRequest.php:35",
+        "docs/tech-stack/tables-overview.md:180",
+        "docs/tech-stack/api-documentation.md:803",
+        "src/Ushahidi/Modules/V3/Console/NotificationCommand.php:100"
+      ],
+      "answer_chunks": [
+        "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53",
+        "src/Ushahidi/DataSource/Sislog/SislogController.php:49",
+        "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:23"
+      ],
+      "hybrid_rank": 1,
+      "retrieval_ms": 109
+    }
+  ],
+  "skipped": {},
+  "llm_calls": 18,
+  "duration_s": 321.1,
+  "when": "2026-10-22 01:03",
+  "settings": {
+    "retrieval": "GET http://localhost:8080/api/search",
+    "repo": "ushahidi",
+    "candidates": 25,
+    "answer_k": 3,
+    "pause_s": 8.0,
+    "skip_rerank": true,
+    "skip_answer": false,
+    "models_requested": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b"
+    ],
+    "benchmark_questions": 33,
+    "ushahidi_commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382"
+  },
+  "json_file": "reports/model-comparison-2026-10-22.json"
+}
