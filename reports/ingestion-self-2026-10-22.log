@@ -1,0 +1,11 @@
+Loading embedding model...
+[self] commit 365e0cf: 52 code files, 27 markdown files, 1821 chunks
+[self] creating embeddings...
+[self] stored 1821 chunks (replaced 663); collection now holds 7519
+--------------------------------------------------
+INGESTION COMPLETE
+--------------------------------------------------
+self       commit 365e0cf      code files    52  docs   27  chunks   1821  (replaced 663)
+ChromaDB documents: 7519
+Database path: /data/chroma_db
+--------------------------------------------------

@@ -71,7 +71,7 @@ from documentation), an issue-to-patch tool and a CI pipeline.
    `repo` and `commit`.
 3. **Embedding and storage**: one repository at a time (`python ingestion.py --repo self`)
    replaces only that repository's chunks; `--rebuild` recreates everything. Today: 5,698 Ushahidi
-   chunks (commit `78f81b4`) and 663 project chunks.
+   chunks (commit `78f81b4`) and 1,821 project chunks (re-indexed 2026-10-22).
 
 ### Phase B: answering a question
 1. The browser sends the question (and, for a follow-up, the recent conversation) to `/api/ask`.
