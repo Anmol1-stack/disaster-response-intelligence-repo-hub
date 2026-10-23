@@ -1,11 +1,14 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Disaster Response Intelligence Repo Hub: one Ubuntu EC2 instance that
-  installs Docker, clones the repository and starts the RAG assistant with
-  deploy/install_on_ubuntu.sh. The first start builds the vector database
-  (20-40 minutes); afterwards the app answers at the URL in the Outputs tab,
-  only to AllowedCidr. The LLM features need the access token this stack
-  generates (Outputs: AccessTokenCommand).
+  Disaster Response Intelligence Repo Hub: one Ubuntu EC2 instance with a
+  fixed public IP that installs Docker, clones the repository and starts the
+  RAG assistant with deploy/install_on_ubuntu.sh. Access=public-https (the
+  default) puts Caddy in front: HTTPS with an automatic certificate for
+  DomainName, or for <ip>.sslip.io when no domain is given, open to everyone;
+  the LLM features still need the access token this stack generates
+  (Outputs: AccessTokenCommand). Access=private-http serves plain HTTP on
+  AppPort to AllowedCidr only. The first start builds the vector database
+  (20-40 minutes on 4 vCPU) unless deploy/seed_database.sh copies one in.
 
 Parameters:
   GroqApiKeys:
@@ -15,35 +18,79 @@ Parameters:
     Description: >-
       Groq API key(s), comma-separated, tried in order. Leave empty for
       search-only mode (no LLM answers).
+  GitHubDeployKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: >-
+      For a private repository with an SSH RepoUrl (git@github.com:owner/repo.git):
+      the private half of a read-only deploy key, base64-encoded on one line
+      (base64 -w0 key). Kept in Secrets Manager and installed as root's SSH key
+      for github.com only.
   GitHubToken:
     Type: String
     NoEcho: true
     Default: ""
     Description: >-
-      Read-only GitHub token for a private RepoUrl (fine-grained, Contents
-      read-only, this repository only). Kept in Secrets Manager and handed to
-      git through GIT_ASKPASS, so it never appears in user data, the remote URL
-      or .git/config. Leave empty for a public repository.
+      For a private repository with an https RepoUrl: a read-only GitHub token
+      (fine-grained, Contents read-only, this repository only). Kept in Secrets
+      Manager and handed to git through GIT_ASKPASS, so it never appears in user
+      data, the remote URL or .git/config. Leave both empty for a public repository.
   InstanceType:
     Type: String
-    Default: t3.large
-    AllowedValues: [t3.large, t3.xlarge, c5.xlarge, c5.2xlarge, m5.large, m5.xlarge]
-    Description: 2 vCPU / 8 GB is the minimum; 4 vCPU halves the first database build.
+    Default: m7i-flex.large
+    AllowedValues: [m7i-flex.large, t3.large, t3.xlarge, m5.large, m5.xlarge, c5.xlarge, c5.2xlarge]
+    Description: >-
+      2 vCPU / 8 GB is the minimum. m7i-flex.large is free-plan eligible on
+      accounts created after 2025-07-15 (paid from the sign-up credits).
   KeyPairName:
     Type: String
     Default: ""
     Description: Name of an existing EC2 key pair for SSH access (optional).
+  Access:
+    Type: String
+    Default: public-https
+    AllowedValues: [public-https, private-http]
+    Description: >-
+      public-https - ports 80/443 open to everyone, Caddy terminates HTTPS and is
+      the only way in (the app listens on localhost). private-http - plain HTTP
+      on AppPort, reachable from AllowedCidr only.
+  DomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$
+    ConstraintDescription: a lower-case host name such as hub.example.org, or empty
+    Description: >-
+      public-https only. Your own host name (create a DNS A record pointing to
+      the PublicIp output). Empty = <public-ip-with-dashes>.sslip.io, a free
+      name that resolves to this IP.
+  IdleShutdownMinutes:
+    Type: Number
+    Default: 60
+    MinValue: 0
+    MaxValue: 1440
+    Description: >-
+      Stop the instance after this many minutes without anyone using the site
+      (no /api/ request), so compute stops costing money; 0 = never. WakeUrl
+      starts it again.
+  WakeOnVisit:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      Create WakeUrl, a small Lambda function URL to share instead of AppUrl:
+      it starts the stopped instance, shows a "starting" page that reloads
+      itself, and forwards to the site once it is ready (about two minutes).
   AllowedCidr:
     Type: String
     AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/([89]|[12]\d|3[0-2])$
     ConstraintDescription: >-
       must be an IPv4 range from /8 to /32, e.g. 203.0.113.4/32 for your own
-      address. 0.0.0.0/0 is refused on purpose: the app speaks plain HTTP and
-      its LLM endpoints spend your Groq keys; for public access put a TLS
-      reverse proxy in front (deploy/README.md).
+      address. 0.0.0.0/0 is refused on purpose: it guards SSH and, with
+      Access=private-http, the plain-HTTP app port.
     Description: >-
-      Required. Who may reach SSH and the web UI, e.g. your-ip/32
-      (curl -s https://checkip.amazonaws.com).
+      Required. Who may reach SSH (and the app port with Access=private-http),
+      e.g. your-ip/32 (curl -s https://checkip.amazonaws.com).
   AppPort:
     Type: Number
     Default: 8000
@@ -52,8 +99,10 @@ Parameters:
   RepoUrl:
     Type: String
     Default: https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub.git
-    AllowedPattern: ^https://[^@\s]+$
-    ConstraintDescription: an https:// URL without credentials (https://user:token@... would end up in .git/config); use the GitHubToken parameter.
+    AllowedPattern: ^(https://[^@\s]+|git@github\.com:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$
+    ConstraintDescription: >-
+      an https:// URL without credentials (https://user:token@... would end up in
+      .git/config; use GitHubToken), or git@github.com:owner/repo.git with GitHubDeployKey.
   RepoRef:
     Type: String
     Default: main
@@ -67,6 +116,10 @@ Conditions:
   HasKeyPair: !Not [!Equals [!Ref KeyPairName, ""]]
   HasGroqKeys: !Not [!Equals [!Ref GroqApiKeys, ""]]
   HasGitHubToken: !Not [!Equals [!Ref GitHubToken, ""]]
+  HasDeployKey: !Not [!Equals [!Ref GitHubDeployKey, ""]]
+  IsPublic: !Equals [!Ref Access, public-https]
+  HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  HasWake: !Equals [!Ref WakeOnVisit, "true"]
 
 Resources:
   SecurityGroup:
@@ -79,14 +132,45 @@ Resources:
           ToPort: 22
           CidrIp: !Ref AllowedCidr
           Description: SSH
-        - IpProtocol: tcp
-          FromPort: !Ref AppPort
-          ToPort: !Ref AppPort
-          CidrIp: !Ref AllowedCidr
-          Description: Web UI and API
+        - !If
+          - IsPublic
+          - IpProtocol: tcp
+            FromPort: 443
+            ToPort: 443
+            CidrIp: 0.0.0.0/0
+            Description: HTTPS (Caddy)
+          - IpProtocol: tcp
+            FromPort: !Ref AppPort
+            ToPort: !Ref AppPort
+            CidrIp: !Ref AllowedCidr
+            Description: Web UI and API (plain HTTP)
+        - !If
+          - IsPublic
+          - IpProtocol: tcp
+            FromPort: 80
+            ToPort: 80
+            CidrIp: 0.0.0.0/0
+            Description: HTTP - certificate challenge and redirect to HTTPS
+          - !Ref AWS::NoValue
       Tags:
         - Key: Name
           Value: !Sub "${AWS::StackName}-sg"
+
+  # A fixed address: the sslip.io name and a DNS record stay valid when the
+  # instance is stopped and started again
+  ElasticIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Ref AWS::StackName
+
+  ElasticIPAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ElasticIP.AllocationId
+      InstanceId: !Ref Instance
 
   # Secrets never appear in user data (which any process on the instance and
   # anyone with ec2:DescribeInstanceAttribute can read): they are stored in
@@ -99,7 +183,7 @@ Resources:
       Description: Groq API keys for the RAG assistant, comma-separated, tried in order
       SecretString: !Ref GroqApiKeys
 
-  # HUB_ACCESS_TOKEN: without it, anyone who can reach the port could spend
+  # HUB_ACCESS_TOKEN: without it, anyone who can reach the site could spend
   # the Groq keys. Generated here (letters and digits only, so it is a valid
   # header value); the web page asks each browser for it once.
   AccessTokenSecret:
@@ -119,6 +203,14 @@ Resources:
       Name: !Sub "${AWS::StackName}/github-read-token"
       Description: Read-only GitHub token used by git (GIT_ASKPASS) to clone and update the private repository
       SecretString: !Ref GitHubToken
+
+  DeployKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasDeployKey
+    Properties:
+      Name: !Sub "${AWS::StackName}/github-deploy-key"
+      Description: Read-only GitHub deploy key (base64 of the private key) used by git over SSH
+      SecretString: !Ref GitHubDeployKey
 
   InstanceRole:
     Type: AWS::IAM::Role
@@ -158,6 +250,16 @@ Resources:
                   Action: secretsmanager:GetSecretValue
                   Resource: !Ref GitHubTokenSecret
           - !Ref AWS::NoValue
+        - !If
+          - HasDeployKey
+          - PolicyName: read-github-deploy-key
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref DeployKeySecret
+          - !Ref AWS::NoValue
 
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
@@ -171,6 +273,8 @@ Resources:
       IamInstanceProfile: !Ref InstanceProfile
       ImageId: !Ref LatestUbuntuAmi
       InstanceType: !Ref InstanceType
+      # a power-off from inside (idle shutdown) stops the instance, it is not terminated
+      InstanceInitiatedShutdownBehavior: stop
       KeyName: !If [HasKeyPair, !Ref KeyPairName, !Ref "AWS::NoValue"]
       SecurityGroupIds:
         - !GetAtt SecurityGroup.GroupId
@@ -195,6 +299,12 @@ Resources:
             export REPO_URL='${RepoUrl}'
             export REPO_REF='${RepoRef}'
             export APP_DIR=/opt/disaster-response-rag
+            export IDLE_SHUTDOWN_MINUTES='${IdleShutdownMinutes}'
+            if [ '${Access}' = public-https ]; then
+                # docker publishes the app on localhost only; Caddy is the way in
+                # and replaces X-Forwarded-For, so the rate limit sees real clients
+                export BIND_ADDRESS=127.0.0.1 FORWARDED_ALLOW_IPS='*'
+            fi
             apt-get update -qq
             apt-get install -y -qq git
             # Ubuntu 24.04 has no awscli package any more: AWS publishes the CLI as a snap
@@ -227,19 +337,171 @@ Resources:
                 chmod 700 /root/.config/drih/git-askpass
                 export GIT_ASKPASS=/root/.config/drih/git-askpass GIT_TERMINAL_PROMPT=0
             fi
+            if [ -n '${DeployKeySecretId}' ]; then
+                echo "[deploy] installing the read-only GitHub deploy key from Secrets Manager"
+                install -d -m 700 /root/.ssh
+                (umask 077 && secret '${DeployKeySecretId}' | base64 -d > /root/.ssh/github-deploy-key)
+                # GitHub's published host keys (api.github.com/meta), so the first
+                # connection cannot be intercepted
+                cat >> /root/.ssh/known_hosts <<'KEYS'
+            github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+            github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+            github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+            KEYS
+                # also used by later update runs of install_on_ubuntu.sh
+                printf 'Host github.com\n    IdentityFile /root/.ssh/github-deploy-key\n    IdentitiesOnly yes\n' >> /root/.ssh/config
+                chmod 600 /root/.ssh/known_hosts /root/.ssh/config
+            fi
             git clone -q --branch "$REPO_REF" --depth 1 "$REPO_URL" "$APP_DIR"
             bash "$APP_DIR/deploy/install_on_ubuntu.sh"
+            if [ '${Access}' = public-https ]; then
+                echo "[deploy] HTTPS for ${Hostname} with Caddy (automatic certificate)"
+                apt-get install -y -qq caddy
+                printf '%s {\n    encode gzip\n    reverse_proxy 127.0.0.1:%s\n}\n' '${Hostname}' '${AppPort}' > /etc/caddy/Caddyfile
+                systemctl enable caddy
+                systemctl restart caddy
+            fi
+            echo "[deploy] done"
           - GroqSecretId: !If [HasGroqKeys, !Ref GroqSecret, ""]
             GitHubSecretId: !If [HasGitHubToken, !Ref GitHubTokenSecret, ""]
+            DeployKeySecretId: !If [HasDeployKey, !Ref DeployKeySecret, ""]
+            Hostname: !If
+              - HasDomain
+              - !Ref DomainName
+              - !Join ["", [!Join ["-", !Split [".", !Ref ElasticIP]], ".sslip.io"]]
+
+  # Wake on visit: the instance stops itself when idle (IdleShutdownMinutes);
+  # this public function URL starts it again and forwards to the site.
+  WakeRole:
+    Type: AWS::IAM::Role
+    Condition: HasWake
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: start-this-instance
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:StartInstances
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}"
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: "*"
+
+  WakeFunction:
+    Type: AWS::Lambda::Function
+    Condition: HasWake
+    Properties:
+      Description: Starts the RAG assistant's instance on a visit and forwards to the site once it is ready
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 15
+      MemorySize: 128
+      Role: !GetAtt WakeRole.Arn
+      Environment:
+        Variables:
+          INSTANCE_ID: !Ref Instance
+          SITE_URL: !If
+            - IsPublic
+            - !Join ["", ["https://", !If [HasDomain, !Ref DomainName, !Join ["", [!Join ["-", !Split [".", !Ref ElasticIP]], ".sslip.io"]]]]]
+            - !Sub "http://${ElasticIP}:${AppPort}"
+      Code:
+        ZipFile: |
+          import html, json, os, urllib.request
+          import boto3
+
+          EC2 = boto3.client("ec2")
+          INSTANCE = os.environ["INSTANCE_ID"]
+          SITE = os.environ["SITE_URL"]
+          PAGE = (
+              '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+              '<meta name="viewport" content="width=device-width,initial-scale=1">'
+              '<meta http-equiv="refresh" content="10"><title>Starting the hub</title>'
+              '<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;'
+              'font-family:system-ui,sans-serif;background:#0f1115;color:#e8e8e8}}'
+              'main{{max-width:34rem;padding:16px;text-align:center}}p{{color:#b8b8b8}}</style></head>'
+              '<body><main><h1>Waking up the Disaster Response Intelligence Hub</h1>'
+              '<p>The server sleeps when nobody uses it, to save cost. It is starting now '
+              '(state: {state}). This page reloads by itself and opens the hub in about two minutes.</p>'
+              '</main></body></html>')
+
+
+          def ready():
+              try:
+                  with urllib.request.urlopen(SITE + "/healthz", timeout=4) as response:
+                      return json.load(response).get("database_ready") is True
+              except Exception:
+                  return False
+
+
+          def handler(event, context):
+              instance = EC2.describe_instances(InstanceIds=[INSTANCE])["Reservations"][0]["Instances"][0]
+              state = instance["State"]["Name"]
+              if state == "running" and ready():
+                  return {"statusCode": 302, "headers": {"Location": SITE + "/", "Cache-Control": "no-store"}}
+              if state == "stopped":
+                  EC2.start_instances(InstanceIds=[INSTANCE])
+                  state = "starting"
+              return {"statusCode": 200,
+                      "headers": {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"},
+                      "body": PAGE.format(state=html.escape(state))}
+
+  WakeUrl:
+    Type: AWS::Lambda::Url
+    Condition: HasWake
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: !GetAtt WakeFunction.Arn
+
+  WakeUrlPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasWake
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref WakeFunction
+      FunctionUrlAuthType: NONE
+      Principal: "*"
+
+  WakeInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasWake
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WakeFunction
+      InvokedViaFunctionUrl: true
+      Principal: "*"
 
 Outputs:
   AppUrl:
     Description: >-
-      The assistant (ready when /healthz reports database_ready true, 20-40 min
-      after creation). Plain HTTP, reachable from AllowedCidr only.
-    Value: !Sub "http://${Instance.PublicIp}:${AppPort}"
+      The assistant. Ready when HealthUrl reports database_ready true (20-40 min
+      after creation, or a minute after deploy/seed_database.sh). With your own
+      DomainName, create its DNS A record (PublicIp) first.
+    Value: !If
+      - IsPublic
+      - !Join ["", ["https://", !If [HasDomain, !Ref DomainName, !Join ["", [!Join ["-", !Split [".", !Ref ElasticIP]], ".sslip.io"]]]]]
+      - !Sub "http://${ElasticIP}:${AppPort}"
   HealthUrl:
-    Value: !Sub "http://${Instance.PublicIp}:${AppPort}/healthz"
+    Value: !If
+      - IsPublic
+      - !Join ["", ["https://", !If [HasDomain, !Ref DomainName, !Join ["", [!Join ["-", !Split [".", !Ref ElasticIP]], ".sslip.io"]]], "/healthz"]]
+      - !Sub "http://${ElasticIP}:${AppPort}/healthz"
+  WakeUrl:
+    Condition: HasWake
+    Description: Share this link. It starts the server if it is asleep and opens the site when it is ready.
+    Value: !GetAtt WakeUrl.FunctionUrl
+  PublicIp:
+    Description: Fixed public IP (Elastic IP); point your domain's A record here
+    Value: !Ref ElasticIP
   AccessTokenSecretArn:
     Description: The generated access token for the LLM features; give it to the people who use the hub (the page asks for it once)
     Value: !Ref AccessTokenSecret
@@ -248,10 +510,10 @@ Outputs:
     Value: !Sub "aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id ${AccessTokenSecret} --query SecretString --output text"
   SshCommand:
     Condition: HasKeyPair
-    Value: !Sub "ssh -i ${KeyPairName}.pem ubuntu@${Instance.PublicIp}"
+    Value: !Sub "ssh -i ${KeyPairName}.pem ubuntu@${ElasticIP}"
   InstallLog:
     Description: Follow the first-start progress after SSH-ing in
-    Value: "sudo tail -f /var/log/rag-install.log; docker compose -f /opt/disaster-response-rag/docker-compose.yml logs -f"
+    Value: "sudo tail -f /var/log/rag-install.log; sudo docker compose -f /opt/disaster-response-rag/docker-compose.yml logs -f"
   GroqSecretArn:
     Condition: HasGroqKeys
     Description: Where the key(s) live; rotate them here, then restart the app (docker compose up -d)
