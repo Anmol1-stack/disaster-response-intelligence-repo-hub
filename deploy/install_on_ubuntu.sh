@@ -22,6 +22,9 @@
 #   LLM_MAX_CONCURRENT LLM requests running at once (default 4)
 #   BIND_ADDRESS       127.0.0.1 publishes the port on this machine only (TLS reverse proxy in front)
 #   FORWARDED_ALLOW_IPS  with that proxy: whose X-Forwarded-For the app trusts (the proxy's address; * only behind a proxy that replaces X-Forwarded-For, see deploy/README.md)
+#   IDLE_SHUTDOWN_MINUTES  power the machine off after this many minutes without anyone using the
+#                      site (no /api/ request); on EC2 a power-off is a stop, so compute stops
+#                      costing money. 0 or unset = never. deploy/aws-cloudformation.yml sets 60.
 #   REPO_URL           git repository to deploy (default: the project repo over HTTPS).
 #                      Never put a token in it (https://user:token@...): it would be stored in
 #                      .git/config. Use GIT_TOKEN_FILE, or a deploy key with an SSH URL.
@@ -136,7 +139,7 @@ if [ -n "${HUB_ACCESS_TOKEN:-}" ]; then
     log "access token written to $ENV_FILE (the web page asks for it once per browser)"
 fi
 
-for name in OLLAMA_MODEL HUB_ACCESS_SCOPE LLM_RATE_LIMIT LLM_MAX_CONCURRENT BIND_ADDRESS FORWARDED_ALLOW_IPS; do
+for name in OLLAMA_MODEL HUB_ACCESS_SCOPE LLM_RATE_LIMIT LLM_MAX_CONCURRENT BIND_ADDRESS FORWARDED_ALLOW_IPS IDLE_SHUTDOWN_MINUTES; do
     if [ -n "${!name:-}" ]; then
         set_env "$name" "${!name}"
     fi
@@ -156,6 +159,41 @@ fi
 log "building and starting (first start builds the vector DB, 20-40 min)"
 cd "$APP_DIR"
 docker compose up -d --build
+
+# ---- Idle shutdown (optional) ------------------------------------------------
+IDLE=$(sed -n 's/^IDLE_SHUTDOWN_MINUTES=//p' "$ENV_FILE" | tail -n 1)
+case "$IDLE" in ''|0) IDLE= ;; *[!0-9]*) echo "IDLE_SHUTDOWN_MINUTES must be a number of minutes."; exit 1 ;; esac
+if [ -n "$IDLE" ]; then
+    log "idle shutdown: power off after $IDLE minutes without a request to /api/"
+    cat > /usr/local/sbin/drih-idle-shutdown <<'CHECK'
+#!/bin/sh
+# drih-idle-shutdown MINUTES APP_DIR - written by deploy/install_on_ubuntu.sh.
+# Powers the machine off when nobody used the site for MINUTES: no /api/
+# request in the app's access log (the page calls /api/* as soon as a person
+# opens it; health checks and bots that do not run the page are ignored).
+# On EC2 a power-off is a stop. DRY_RUN=1 only prints the decision.
+IDLE=$1; APP_DIR=$2
+up=$(cut -d. -f1 /proc/uptime)
+if [ "$up" -lt $((IDLE * 60)) ]; then echo "up ${up}s < ${IDLE} min: keep running"; exit 0; fi
+used=$(docker compose -f "$APP_DIR/docker-compose.yml" logs --since "${IDLE}m" rag 2>/dev/null | grep -cE '"(GET|POST) /api/')
+if [ "$used" -gt 0 ]; then echo "$used /api/ requests in the last $IDLE min: keep running"; exit 0; fi
+if [ "${DRY_RUN:-0}" = 1 ]; then echo "idle for $IDLE min: would power off"; exit 0; fi
+logger -t drih-idle "no /api/ request for $IDLE minutes: powering off"
+systemctl poweroff
+CHECK
+    chmod 755 /usr/local/sbin/drih-idle-shutdown
+    printf '[Unit]\nDescription=Power off when the hub has been idle\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/drih-idle-shutdown %s %s\n' \
+        "$IDLE" "$APP_DIR" > /etc/systemd/system/drih-idle-shutdown.service
+    printf '[Unit]\nDescription=Check every 5 minutes whether the hub is idle\n[Timer]\nOnBootSec=10min\nOnUnitActiveSec=5min\n[Install]\nWantedBy=timers.target\n' \
+        > /etc/systemd/system/drih-idle-shutdown.timer
+    systemctl daemon-reload
+    systemctl enable --now drih-idle-shutdown.timer
+elif [ -f /etc/systemd/system/drih-idle-shutdown.timer ]; then
+    systemctl disable --now drih-idle-shutdown.timer
+    rm -f /etc/systemd/system/drih-idle-shutdown.timer /etc/systemd/system/drih-idle-shutdown.service /usr/local/sbin/drih-idle-shutdown
+    systemctl daemon-reload
+    log "idle shutdown removed"
+fi
 
 cat <<EOF
 

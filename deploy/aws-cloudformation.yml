@@ -64,6 +64,23 @@ Parameters:
       public-https only. Your own host name (create a DNS A record pointing to
       the PublicIp output). Empty = <public-ip-with-dashes>.sslip.io, a free
       name that resolves to this IP.
+  IdleShutdownMinutes:
+    Type: Number
+    Default: 60
+    MinValue: 0
+    MaxValue: 1440
+    Description: >-
+      Stop the instance after this many minutes without anyone using the site
+      (no /api/ request), so compute stops costing money; 0 = never. WakeUrl
+      starts it again.
+  WakeOnVisit:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      Create WakeUrl, a small Lambda function URL to share instead of AppUrl:
+      it starts the stopped instance, shows a "starting" page that reloads
+      itself, and forwards to the site once it is ready (about two minutes).
   AllowedCidr:
     Type: String
     AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/([89]|[12]\d|3[0-2])$
@@ -102,6 +119,7 @@ Conditions:
   HasDeployKey: !Not [!Equals [!Ref GitHubDeployKey, ""]]
   IsPublic: !Equals [!Ref Access, public-https]
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  HasWake: !Equals [!Ref WakeOnVisit, "true"]
 
 Resources:
   SecurityGroup:
@@ -255,6 +273,8 @@ Resources:
       IamInstanceProfile: !Ref InstanceProfile
       ImageId: !Ref LatestUbuntuAmi
       InstanceType: !Ref InstanceType
+      # a power-off from inside (idle shutdown) stops the instance, it is not terminated
+      InstanceInitiatedShutdownBehavior: stop
       KeyName: !If [HasKeyPair, !Ref KeyPairName, !Ref "AWS::NoValue"]
       SecurityGroupIds:
         - !GetAtt SecurityGroup.GroupId
@@ -279,6 +299,7 @@ Resources:
             export REPO_URL='${RepoUrl}'
             export REPO_REF='${RepoRef}'
             export APP_DIR=/opt/disaster-response-rag
+            export IDLE_SHUTDOWN_MINUTES='${IdleShutdownMinutes}'
             if [ '${Access}' = public-https ]; then
                 # docker publishes the app on localhost only; Caddy is the way in
                 # and replaces X-Forwarded-For, so the rate limit sees real clients
@@ -349,6 +370,117 @@ Resources:
               - !Ref DomainName
               - !Join ["", [!Join ["-", !Split [".", !Ref ElasticIP]], ".sslip.io"]]
 
+  # Wake on visit: the instance stops itself when idle (IdleShutdownMinutes);
+  # this public function URL starts it again and forwards to the site.
+  WakeRole:
+    Type: AWS::IAM::Role
+    Condition: HasWake
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: start-this-instance
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:StartInstances
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}"
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: "*"
+
+  WakeFunction:
+    Type: AWS::Lambda::Function
+    Condition: HasWake
+    Properties:
+      Description: Starts the RAG assistant's instance on a visit and forwards to the site once it is ready
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 15
+      MemorySize: 128
+      ReservedConcurrentExecutions: 5
+      Role: !GetAtt WakeRole.Arn
+      Environment:
+        Variables:
+          INSTANCE_ID: !Ref Instance
+          SITE_URL: !If
+            - IsPublic
+            - !Join ["", ["https://", !If [HasDomain, !Ref DomainName, !Join ["", [!Join ["-", !Split [".", !Ref ElasticIP]], ".sslip.io"]]]]]
+            - !Sub "http://${ElasticIP}:${AppPort}"
+      Code:
+        ZipFile: |
+          import html, json, os, urllib.request
+          import boto3
+
+          EC2 = boto3.client("ec2")
+          INSTANCE = os.environ["INSTANCE_ID"]
+          SITE = os.environ["SITE_URL"]
+          PAGE = (
+              '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+              '<meta name="viewport" content="width=device-width,initial-scale=1">'
+              '<meta http-equiv="refresh" content="10"><title>Starting the hub</title>'
+              '<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;'
+              'font-family:system-ui,sans-serif;background:#0f1115;color:#e8e8e8}}'
+              'main{{max-width:34rem;padding:16px;text-align:center}}p{{color:#b8b8b8}}</style></head>'
+              '<body><main><h1>Waking up the Disaster Response Intelligence Hub</h1>'
+              '<p>The server sleeps when nobody uses it, to save cost. It is starting now '
+              '(state: {state}). This page reloads by itself and opens the hub in about two minutes.</p>'
+              '</main></body></html>')
+
+
+          def ready():
+              try:
+                  with urllib.request.urlopen(SITE + "/healthz", timeout=4) as response:
+                      return json.load(response).get("database_ready") is True
+              except Exception:
+                  return False
+
+
+          def handler(event, context):
+              instance = EC2.describe_instances(InstanceIds=[INSTANCE])["Reservations"][0]["Instances"][0]
+              state = instance["State"]["Name"]
+              if state == "running" and ready():
+                  return {"statusCode": 302, "headers": {"Location": SITE + "/", "Cache-Control": "no-store"}}
+              if state == "stopped":
+                  EC2.start_instances(InstanceIds=[INSTANCE])
+                  state = "starting"
+              return {"statusCode": 200,
+                      "headers": {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"},
+                      "body": PAGE.format(state=html.escape(state))}
+
+  WakeUrl:
+    Type: AWS::Lambda::Url
+    Condition: HasWake
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: !GetAtt WakeFunction.Arn
+
+  WakeUrlPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasWake
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref WakeFunction
+      FunctionUrlAuthType: NONE
+      Principal: "*"
+
+  WakeInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasWake
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WakeFunction
+      InvokedViaFunctionUrl: true
+      Principal: "*"
+
 Outputs:
   AppUrl:
     Description: >-
@@ -364,6 +496,10 @@ Outputs:
       - IsPublic
       - !Join ["", ["https://", !If [HasDomain, !Ref DomainName, !Join ["", [!Join ["-", !Split [".", !Ref ElasticIP]], ".sslip.io"]]], "/healthz"]]
       - !Sub "http://${ElasticIP}:${AppPort}/healthz"
+  WakeUrl:
+    Condition: HasWake
+    Description: Share this link. It starts the server if it is asleep and opens the site when it is ready.
+    Value: !GetAtt WakeUrl.FunctionUrl
   PublicIp:
     Description: Fixed public IP (Elastic IP); point your domain's A record here
     Value: !Ref ElasticIP

@@ -196,8 +196,21 @@ The container then fetches the Ushahidi checkout by itself
 (`rag/docker-entrypoint.sh`) and reports `database_ready` within a minute or
 two.
 
+**Sleep when idle, wake on visit** (defaults `IdleShutdownMinutes=60`,
+`WakeOnVisit=true`): a timer on the instance powers it off after 60 minutes
+without a request to `/api/` (the page calls `/api/stats` as soon as a person
+opens it; health checks and bots that do not run the page do not count), and
+EC2 turns that into a stop, so compute stops costing money. Share the
+**WakeUrl** output instead of AppUrl: a small Lambda function that starts the
+stopped instance, shows a "starting" page that reloads itself, and forwards
+to the site once `/healthz` reports the database ready (about two minutes).
+While stopped, only the disk, the Elastic IP and the secrets cost money. Check
+the timer with `sudo DRY_RUN=1 /usr/local/sbin/drih-idle-shutdown 60
+/opt/disaster-response-rag`; `IDLE_SHUTDOWN_MINUTES=0` with the install
+script removes it.
+
 Delete the stack to remove everything (the instance, the IP, the disk, the
-security group, the secrets and the role). The first-start log is
+security group, the secrets, the roles and the wake function). The first-start log is
 `/var/log/rag-install.log`. Cost: an `m7i-flex.large` running all month is
 roughly USD 70 in us-east-1 (less in some regions), plus the public IPv4
 address; on the free plan it is paid from the sign-up credits. Stop the
