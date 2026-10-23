@@ -406,7 +406,6 @@ Resources:
       Handler: index.handler
       Timeout: 15
       MemorySize: 128
-      ReservedConcurrentExecutions: 5
       Role: !GetAtt WakeRole.Arn
       Environment:
         Variables:
