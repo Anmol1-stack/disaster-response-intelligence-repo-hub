@@ -48,7 +48,7 @@ reach:
    ```bash
    # /opt/disaster-response-rag/.env (root-only)
    BIND_ADDRESS=127.0.0.1        # docker publishes 8000 on this machine only
-   FORWARDED_ALLOW_IPS=*         # only local processes (the proxy) can connect now
+   FORWARDED_ALLOW_IPS=*         # only with a proxy that replaces X-Forwarded-For (see below)
    ```
    ```text
    # /etc/caddy/Caddyfile
@@ -56,6 +56,18 @@ reach:
        reverse_proxy 127.0.0.1:8000
    }
    ```
+   Only use `FORWARDED_ALLOW_IPS=*` with a proxy that **replaces** the
+   client's `X-Forwarded-For` (Caddy does for untrusted clients). With `*`,
+   uvicorn takes the leftmost address of that header; nginx
+   (`$proxy_add_x_forwarded_for`), Apache and AWS ALB **append** the real
+   address after whatever the client sent, so a client could pick a new
+   rate-limit identity per request. With those proxies, trust only the
+   proxy's address instead of `*` (e.g. `FORWARDED_ALLOW_IPS=172.17.0.1`, the
+   Docker bridge gateway, or the ALB's subnet), or have nginx set
+   `proxy_set_header X-Forwarded-For $remote_addr;`.
+   Note: `GET /api/search` and `GET /api/sourcegraph` are not rate-limited;
+   set `HUB_ACCESS_SCOPE=api` to require the token for them too on a public
+   server.
    Then `docker compose up -d`, open TCP 80/443 in the security group and
    close 8000. Without `BIND_ADDRESS`, port 8000 stays published on every
    interface and the proxy can be bypassed.
