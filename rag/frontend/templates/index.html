@@ -102,10 +102,10 @@
                     <div class="search-box">
                         <i class="ph ph-sparkle search-icon"></i>
                         <input type="text" id="searchInput" placeholder="Ask anything about the indexed code…" autocomplete="off" maxlength="1000">
-                        <select id="askRepo" class="repo-select" title="Repository to search (default: the course project's main code base; 'all' searches every indexed repository)" aria-label="Repository">
+                        <select id="askRepo" class="repo-select" title="Repository to search (default: the Ushahidi platform repository; 'all' searches every indexed repository)" aria-label="Repository">
                             <option value="">repo…</option>
                         </select>
-                        <select id="askModel" class="model-select" title="LLM that reranks and writes the answer (blank = server default)" aria-label="Model">
+                        <select id="askModel" class="model-select" title="LLM that reranks the evidence and writes the answer (blank = server default); the local model writes a short answer without reranking" aria-label="Model">
                             <option value="">default model</option>
                         </select>
                         <button class="send-btn" id="askSendBtn" title="Ask (Enter)">
@@ -115,7 +115,7 @@
                     <div class="input-hint">
                         <span><kbd>Enter</kbd> ask</span>
                         <span><kbd>/</kbd> focus</span>
-                        <span><kbd>⌘K</kbd> focus</span>
+                        <span><kbd>Ctrl/⌘ K</kbd> focus</span>
                         <span id="inputHintText">Answers cite real files and line numbers</span>
                     </div>
                 </div>
@@ -215,6 +215,7 @@
                                 </label>
                             </div>
                             <p class="column-caption" id="sourcegraphCaption">Exact keyword / symbol search on <span id="sourcegraphHost">sourcegraph.com</span> (pinned to the indexed commit) vs. semantic search in the local index. The question is rewritten into Sourcegraph query syntax; fallbacks run until one query matches.</p>
+                            <p class="repo-note" id="sourcegraphRepoNote"></p>
                             <div id="sourcegraphQuery" class="sg-query"></div>
                             <div id="sourcegraphMeta" class="search-meta"></div>
                             <div id="sourcegraphResults" class="results-list">

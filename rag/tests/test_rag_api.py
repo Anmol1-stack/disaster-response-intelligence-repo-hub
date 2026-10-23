@@ -320,6 +320,7 @@ def test_get_rag_answer_reports_model_prompt_citations_and_why(monkeypatch, fake
     assert why == {
         "similarity": 0.8, "distance": 0.2, "exact_identifier_score": 1, "identifier_matches": ["run"],
         "code_matches": [], "structural_matches": ["method"], "implementation_score": 0,
+        "verbatim_identifiers": [], "defined_identifiers": [],
         "semantic_rank": 3, "hybrid_rank": 3, "final_rank": 1, "reranked_by_llm": True,
     }
     assert [s["why"]["final_rank"] for s in out["sources"]] == [1, 2, 3, 4]
@@ -361,6 +362,23 @@ def test_explicitly_chosen_local_model_gets_a_neutral_note(retriever, fake_gener
     assert out["llm_provider"] == "ollama:llama3.2:3b" and out["prompt_version"] == "local_answer@v2"
     # the compact local prompt holds only LOCAL_CONTEXT_CHUNKS chunks
     assert [s["in_prompt"] for s in out["sources"]] == [True] * generator.LOCAL_CONTEXT_CHUNKS + [False, False]
+
+
+def test_local_answer_citing_a_chunk_outside_its_compact_prompt_is_invalid(retriever, fake_generation):
+    """
+    The citation check must see the same chunks the model read: the local
+    prompt holds LOCAL_CONTEXT_CHUNKS (2), so "(SOURCE 3)" cites code the
+    model never saw and is invalid, like the UI's toast says (review 2026-10-23).
+    """
+    fake_generation["provider"] = "ollama:llama3.2:3b"
+    fake_generation["answer"] = {**ANSWER, "simple": "Parsed in A::run (SOURCE 1); validated in (SOURCE 3)."}
+
+    out = rag_api.get_rag_answer("Where is SMS parsed?", model="ollama:llama3.2:3b")
+
+    assert [s["in_prompt"] for s in out["sources"]] == [True, True, False, False]
+    assert out["answer"]["citations"] == {
+        "cited": [1, 3], "invalid": [3], "cited_files": ["src/A.php"], "uncited_sources": [2], "grounded": False,
+    }
 
 
 @pytest.mark.parametrize("reason", [

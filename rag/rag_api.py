@@ -168,6 +168,8 @@ def score_breakdown(result, ranks, llm_used):
         "code_matches": list(result.get("code_matches") or []),
         "structural_matches": list(result.get("structural_matches") or []),
         "implementation_score": result.get("implementation_score") or 0,
+        "verbatim_identifiers": list(result.get("verbatim_identifiers") or []),
+        "defined_identifiers": list(result.get("defined_identifiers") or []),
         "semantic_rank": ranks["semantic"].get(result_key(result), result.get("semantic_rank")),
         "hybrid_rank": hybrid_rank,
         "final_rank": ranks["final"].get(result_key(result)),
@@ -477,6 +479,15 @@ def get_rag_answer(question, history=None, repo=None, model=None):
 
     generation_ms = round((time.perf_counter() - generation_started) * 1000)
 
+    provider = llm.last_provider() if answer is not None else None
+
+    local = bool(provider) and provider.startswith("ollama")
+
+    # How many of `shown` the prompt held: all ANSWER_CONTEXT_K for a Groq
+    # answer, LOCAL_CONTEXT_CHUNKS for the compact local prompt, none without
+    # an answer. The citation check and the "in_prompt" flags use the same count.
+    read = generator.chunks_in_prompt(shown, local=local) if answer is not None else 0
+
     if answer is not None:
 
         # Backup diagram built from the retrieved code. The page uses it
@@ -488,11 +499,9 @@ def get_rag_answer(question, history=None, repo=None, model=None):
             answer["diagram_type"] = "mermaid"
             answer["diagram_code"] = answer["fallback_diagram_code"]
 
-        answer["citations"] = check_citations(answer, shown)
-
-    provider = llm.last_provider() if answer is not None else None
-
-    local = bool(provider) and provider.startswith("ollama")
+        # Only the chunks the model read count: a "(SOURCE 3)" from the local
+        # model (which saw 2) is invalid, matching the UI's "not in the prompt" toast
+        answer["citations"] = check_citations(answer, shown[:read])
 
     if local and warning is None:
 
@@ -503,8 +512,6 @@ def get_rag_answer(question, history=None, repo=None, model=None):
         warning = "No LLM configured (GROQ_API_KEY / GROQ_API_KEYS or OLLAMA_MODEL): showing search results only."
 
     sources = sources_with_why(retrieval, EVIDENCE_K)
-
-    read = generator.chunks_in_prompt(shown, local=local) if answer is not None else 0
 
     for position, source in enumerate(sources):
 
