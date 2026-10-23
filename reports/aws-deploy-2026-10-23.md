@@ -39,3 +39,25 @@ deploy/seed_database.sh 13.210.119.136 ~/.ssh/drih-aws.pem
   ended it early; now `-T` and `</dev/null`.
 - Dev VM clock was ~5 h behind after the Mac slept (chrony `makestep 1 3`), which made `aws login`
   fail with TOKEN_EXPIRED; set to `makestep 1 -1`.
+
+## Sleep when idle, wake on visit (added the same evening)
+
+Stack update with `IdleShutdownMinutes=60`, `WakeOnVisit=true`; idle timer installed on the
+running server with `IDLE_SHUTDOWN_MINUTES=60 REPO_REF=deploy/public-https bash deploy/install_on_ubuntu.sh`.
+
+| Check | Result |
+|---|---|
+| Wake link while the server runs | 302 to https://13-210-119-136.sslip.io/ |
+| Site while the instance is stopped | unreachable (no compute running) |
+| First visit to the wake link while stopped | starting page, instance start requested |
+| Time until the wake link forwards to the site | 25 s |
+| /healthz and search after the wake | database_ready true; search 200 |
+| Idle check, dry run right after boot | "keep running" (uptime below 60 min) |
+
+Costs (AWS price list, Sydney): m7i-flex.large USD 0.1197 per hour while running; paid from the Free
+plan credits (USD 100 on 2026-10-23, plan valid to 2027-04-23).
+
+Two deployment problems found and fixed: `ReservedConcurrentExecutions` is refused on new
+accounts (Lambda concurrency limit 10), and the failed update's rollback of the instance stopped
+with "No attributes specified" (EC2 cannot unset InstanceInitiatedShutdownBehavior); resolved with
+`continue-update-rollback --resources-to-skip Instance`, then the corrected update.
