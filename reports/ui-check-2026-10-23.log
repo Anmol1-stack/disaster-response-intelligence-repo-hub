@@ -1,0 +1,74 @@
+INFO desktop viewport 1440x900, console capture: BiDi
+PASS stats loaded | Live · LLM + search | 7,519 chunks
+PASS page sends its CSP (script nonce, no inline handlers, frame-ancestors 'self'), nosniff and no-referrer | default-src 'self'; script-src 'self' 'nonce-m4eiukLgrafyl8mDY1NiJg' https://cdn.jsdelivr.net/npm/marked@15.0.…
+PASS pinned CDN libraries loaded through their integrity checks (marked, DOMPurify, mermaid, highlight.js, Phosphor) | scripts marked, DOMPurify, mermaid, hljs | phosphor sheets [True, True] font '"Phosphor"' | all sha384: True
+PASS 6 question cards
+PASS hero lists the 2 indexed repositories | ushahidi 5,698 chunks · php + markdown @ 78f81b4b · self 1,821 chunks · python + markdown @ 365e0cf
+PASS #askRepo repo select has >= 3 options incl. ushahidi, self, all | ['ushahidi', 'self', 'all'], selected 'ushahidi'
+PASS #codeSearchRepo repo select has >= 3 options incl. ushahidi, self, all | ['ushahidi', 'self', 'all'], selected 'ushahidi'
+PASS model select lists the /api/stats models | default · qwen3.8-27b | qwen3.8-27b | gpt-oss-20b | gpt-oss-120b | llama3.2:3b (local)
+INFO screenshot docs/screenshots/ui-home.png
+PASS light theme applied
+INFO screenshot docs/screenshots/ui-home-light.png
+PASS dark theme restored
+PASS '/' focuses the search box
+PASS code search returned 10 local results for 'where is the map pin logic' (want 10) | 10 results in 527 ms retrieval 516 ms ushahidi
+PASS local results render without waiting for Sourcegraph | local results after 0.8 s, Sourcegraph still pending then: yes
+PASS code is syntax-highlighted
+PASS GitHub link pinned to the indexed commit with a line anchor | https://github.com/ushahidi/platform/blob/78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/src/Ushahidi/Modules/V2/Mappers/MessageMapper.php#L114-L117
+PASS Explain, Suggest refactor and Why buttons present and enabled | Explain, Suggest refactor, Why this result
+PASS Explain / Refactor would POST the chunk id of the result | {"chunk_id": "1489"}
+PASS why toggle opens a panel with 6 bars | Semantic similarity 0.606 1 − cosine distance 0.394 | Exact identifier 0.000 | Identifier words 0.000
+PASS why bars are scaled per component (each term on its own scale, not a share of the score) | bars 61%, 0%, 0%, 40%, 40%, 100% | expected 61%, 0%, 0%, 40%, 40%, 100%
+PASS why panel shows semantic / hybrid / final ranks | semantic #2 hybrid #1 final #1 not reranked by the LLM
+INFO screenshot docs/screenshots/ui-why.png
+PASS Sourcegraph panel answered within 60 s (results) | 4.1 s | 1 shown · 10 matches server 3.2 s total 3.7 s limit hit Open in Sourcegraph
+PASS formulated Sourcegraph query shown | repo:^github\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs
+PASS Sourcegraph deep link pinned to the indexed commit | https://sourcegraph.com/github.com/ushahidi/platform@78f81b4be6c9/-/blob/src/Ushahidi/Modules/V2/Contracts/ImportMappingRepository.php?L14
+INFO screenshot docs/screenshots/ui-sourcegraph.png
+INFO screenshot docs/screenshots/ui-codesearch.png
+PASS light theme applied on Code Search
+INFO screenshot docs/screenshots/ui-codesearch-light.png
+PASS Sourcegraph switch off: panel dimmed, off message shown, remembered | localStorage='off'
+PASS Sourcegraph switch back on
+PASS repo 'self' returns results linking to github.com/Anmol1-stack/disaster-response-intelligence-repo-hub | 10 results, first https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub/blob/365e0cf/reports/phase2-2026-10-07.md?plain=1#L8-L18
+PASS pipeline stepper shown (or answer already in)
+INFO screenshot docs/screenshots/ui-thinking.png
+PASS answer rendered | 3.0 s search 297 ms rerank 880 ms answer 1.9 s 5 sources qwen3.8-27b answer@v3 key 1 grounded · all 3 sources cited Copy
+PASS citation (grounding) badge shown | grounded · all 3 sources cited
+PASS diagram svg rendered
+PASS evidence list present | 5 chunks
+PASS 'in prompt' chip on exactly the evidence the model read (sources[].in_prompt) | cards [1, 2, 3] | 5 retrieved chunks | 3 sent to the model
+PASS last-answer latency shown: 3.0 s
+INFO screenshot docs/screenshots/ui-answer.png
+INFO screenshot docs/screenshots/ui-diagram.png
+PASS diagram modal opens
+INFO screenshot docs/screenshots/ui-diagram-modal.png
+PASS Esc closes the modal
+PASS citation link opens evidence card 1
+PASS evidence why panel opens with 6 bars | semantic #1 hybrid #1 final #1 position confirmed by the LLM reranker
+INFO screenshot docs/screenshots/ui-evidence.png
+PASS Explain renders an LLM explanation | Purpose Updates a specific entity using a provided payload. Enforces authorization for both the update action and subsequent read access. Va
+PASS Explain shows model and prompt version | Explanation qwen3.8-27b explain@v1 23.1 s Copy
+INFO screenshot docs/screenshots/ui-explain.png
+PASS New chat resets the view
+PASS history: 1 SAVED | nav badge 1
+INFO screenshot docs/screenshots/ui-history.png
+INFO screenshot docs/screenshots/ui-dataset.png
+PASS 33 dataset questions clickable
+INFO screenshot docs/screenshots/ui-repository.png
+INFO screenshot docs/screenshots/ui-about.png
+PASS phone viewport is 390x844
+PASS Ask box pickers fit the phone width | model picker right edge 293px
+PASS no horizontal scroll at 390x844: Ask | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot docs/screenshots/ui-mobile-home.png
+PASS Code Search columns stack on a phone
+PASS no horizontal scroll at 390x844: Code Search with code, why panel and Sourcegraph | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot docs/screenshots/ui-mobile.png
+INFO screenshot docs/screenshots/ui-mobile-why.png
+PASS no horizontal scroll at 390x844: History | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: Test Dataset | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: Repository | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: About | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no page errors in the console | 0 console lines, 0 errors
+ALL PASS
