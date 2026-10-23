@@ -180,7 +180,10 @@ def test_the_real_subset_run_renders(tmp_path):
     questions = load_questions()
     for number, item in enumerate(questions, 1):
         item["number"] = number
-    rag_ranks = sourcegraph_eval.rag_ranks_from_file(sourcegraph_eval.EVAL_DIR / "rerank25-subset.json")
+    subset = sourcegraph_eval.EVAL_DIR / "rerank25-subset.json"
+    if not subset.exists():
+        pytest.skip("reports/eval/rerank25-subset.json is not available here (e.g. inside the CI image)")
+    rag_ranks = sourcegraph_eval.rag_ranks_from_file(subset)
 
     report = sourcegraph_eval.render_markdown(canned_rows(questions), rag_ranks, "now", "x", "`rerank25-subset.json`")
 

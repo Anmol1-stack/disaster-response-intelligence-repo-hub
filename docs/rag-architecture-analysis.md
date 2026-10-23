@@ -20,7 +20,7 @@ and moving one question from rank 1 to rank 2 changes MRR@10 by 0.015.
 
 | what | number | source |
 |---|---|---|
-| index | 7,519 chunks since 2026-10-22: Ushahidi 5,698 (commit `78f81b4b`) + this project 1,821 (commit `365e0cf`, with module and class units); the measurements in this document used the 2026-10-21 index of 6,361 chunks (this project: 663, commit `a79c605`) | `GET /api/stats`, `reports/ingestion-self-2026-10-21.log` |
+| index | 7,519 chunks since 2026-10-22: Ushahidi 5,698 (commit `78f81b4b`) + this project 1,821 (commit `365e0cf`, with module and class units); the measurements in this document used the 2026-10-21 index of 6,361 chunks (this project: 663, commit `a79c605`) | `GET /api/stats`, `reports/ingestion-self-2026-10-21.log`, `reports/ingestion-self-2026-10-22.log` |
 | retrieval served by the API (Chroma, 30 candidates, repo filter `ushahidi`) | semantic MRR@10 0.587, **hybrid MRR@10 0.614**, Hit@1 51.5%, Hit@5 75.8%, 0.07 s per question | `reports/eval/2026-10-21-2140-semantic-hybrid.json` |
 | with LLM reranking of the top 25 (Groq `qwen/qwen3.8-27b`, repo filter `ushahidi`, 2026-10-21) | **MRR@10 0.853**, Hit@1 78.8%, Hit@3 87.9%, Hit@5 97.0%; 23 s per question | `reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json` |
 | other reranking models, same retrieval | `openai/gpt-oss-120b` 0.845, `openai/gpt-oss-20b` 0.840 (Hit@1 81.8% each, Hit@5 87.9% / 84.8%) | `reports/model-rerank-comparison-2026-10-21.md` |
@@ -50,7 +50,7 @@ flowchart TD
         VS --> HY["hybrid score<br/>similarity + identifier, code, structural, implementation bonuses"]
         HY -->|Code Search stops here| CS["GET /api/search"]
         HY --> RR["LLM rerank of the hybrid top 25<br/>prompt rerank@v1, Groq keys only"]
-        RR --> GEN["top 3 chunks to the answer prompt<br/>answer@v1, or v2 with history"]
+        RR --> GEN["top 3 chunks to the answer prompt<br/>answer@v3 (conversation block when there is history)"]
         GEN --> OUT["JSON answer + citation check + backup diagram<br/>top 5 evidence chunks with a why-this-result breakdown"]
     end
 ```

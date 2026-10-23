@@ -1,4 +1,6 @@
 import pytest
+
+import config
 import retrieval
 from retrieval import (
     apply_llm_order,
@@ -605,3 +607,87 @@ def test_follow_up_context_reaches_the_reranker_as_a_labelled_line(fake_retrieve
     assert seen[1] == "where is it validated?"
     # the embedding saw question + context, the identifier matching did not
     assert fake_retriever.embeddings[0][0] == "where is it validated? How does CreatePost work?"
+
+
+
+# ---- exact-identifier candidates (2026-10-23) --------------------------------
+
+def test_question_identifiers_keeps_code_names_only():
+    from retrieval import question_identifiers
+
+    assert question_identifiers("What is the RERANK_TOP_K default?") == ["RERANK_TOP_K"]
+    assert question_identifiers("Where is verifyEntityLoaded called, and what does EntityExists::exists() do?") == [
+        "verifyEntityLoaded", "EntityExists", "exists"]
+    assert question_identifiers("how does the hybrid score work") == []
+    assert question_identifiers("where is the map pin logic") == []
+    assert question_identifiers("show REPOS and the chroma_db path") == ["REPOS", "chroma_db"]
+    assert question_identifiers("$this->repo and SMS and JSON") == ["repo", "JSON"]   # $this: stopword; SMS: 3 letters
+    assert question_identifiers(" ".join(f"Name{i}X" for i in range(10)))[:4] == ["Name0X", "Name1X", "Name2X", "Name3X"]
+
+
+def test_identifier_candidates_add_chunks_the_vector_search_missed(fake_collection_class, monkeypatch):
+    from tests.fakes import make_rows
+
+    rows = make_rows() + [{
+        "id": "self:9", "document": "# tunables\nRERANK_TOP_K = int(os.environ.get('RERANK_TOP_K', '25'))",
+        "embedding": [0.0, 0.0, 1.0],                       # far from every question vector [1, 0, 0]
+        "metadata": {"repo": "self", "commit": "abc1234", "source": "rag/config.py", "filename": "config.py", "class": "",
+                     "method": "", "type": "module", "abstract": False, "start_line": 90, "end_line": 118, "namespace": "rag.config"},
+    }]
+    import retrieval
+    retriever = retrieval.Retriever.__new__(retrieval.Retriever)
+    retriever.collection = fake_collection_class(rows)
+    retriever.lexical = None
+    retriever.store = None
+    retriever.vector_store = "chroma"
+    retriever._faiss = None
+    retriever._stats = None
+    retriever.embed_question = lambda question, use_query_instruction=None: [1.0, 0.0, 0.0]
+
+    monkeypatch.setattr(config, "IDENTIFIER_CANDIDATES", 5)
+    found = retriever.search("What is the RERANK_TOP_K default?", use_llm=False, repo="self", candidates=2)
+    ids = [r["id"] for r in found["hybrid"]]
+    assert "self:9" in ids
+    hit = next(r for r in found["hybrid"] if r["id"] == "self:9")
+    assert hit["identifier_hit"] == "RERANK_TOP_K" and hit["semantic_rank"] > 2 and hit["distance"] > 0.9
+    assert hit["verbatim_identifiers"] == ["RERANK_TOP_K"]
+    assert hit["score"] == pytest.approx(hit["similarity"] + retrieval.WEIGHTS["verbatim_identifier"]
+                                         + retrieval.WEIGHTS["code"] * len(hit["code_matches"]), abs=1e-6)
+    assert all(r["repo"] == "self" for r in found["hybrid"])                 # repo filter respected
+    assert len(ids) == len(set(ids))                                           # never duplicated
+
+    # the same chunk is not added twice when the vector search already had it,
+    # and nothing is added with the feature off
+    monkeypatch.setattr(config, "IDENTIFIER_CANDIDATES", 0)
+    assert "self:9" not in [r["id"] for r in retriever.search("What is the RERANK_TOP_K default?", use_llm=False, repo="self", candidates=2)["hybrid"]]
+    assert retriever.search("what is a post", use_llm=False, repo="self")["hybrid"]   # no identifier: unchanged path
+
+
+
+def test_verbatim_identifier_bonus_applies_to_every_candidate():
+    from retrieval import WEIGHTS, score_candidate
+
+    metadata = {"filename": "config.py", "class": "", "method": "", "type": "module", "abstract": False,
+                "calls": "", "parameter_types": "", "assignments": ""}
+    with_name = score_candidate({"default"}, "RERANK_TOP_K = 25", metadata, 0.5, asked_identifiers=["RERANK_TOP_K"])
+    without = score_candidate({"default"}, "RERANK_TOP_K = 25", metadata, 0.5)
+
+    assert with_name["verbatim_identifiers"] == ["RERANK_TOP_K"] and without["verbatim_identifiers"] == []
+    assert with_name["score"] - without["score"] == pytest.approx(WEIGHTS["verbatim_identifier"])
+    # case-sensitive and whole-string: a different spelling earns nothing
+    assert score_candidate(set(), "rerank_top_k = 25", metadata, 0.5, asked_identifiers=["RERANK_TOP_K"])["verbatim_identifiers"] == []
+
+
+
+def test_an_assignment_of_the_identifier_counts_as_its_definition():
+    from retrieval import WEIGHTS, score_candidate
+
+    base = {"filename": "config.py", "class": "", "method": "", "type": "module", "abstract": False,
+            "calls": "", "parameter_types": ""}
+    defining = score_candidate(set(), "RERANK_TOP_K = 25", {**base, "assignments": "A=1 | RERANK_TOP_K=int(25)"},
+                               0.5, asked_identifiers=["RERANK_TOP_K"])
+    mentioning = score_candidate(set(), "x = RERANK_TOP_K", {**base, "assignments": "x=RERANK_TOP_K"},
+                                 0.5, asked_identifiers=["RERANK_TOP_K"])
+
+    assert defining["defined_identifiers"] == ["RERANK_TOP_K"] and mentioning["defined_identifiers"] == []
+    assert defining["score"] - mentioning["score"] == pytest.approx(WEIGHTS["exact_identifier"])

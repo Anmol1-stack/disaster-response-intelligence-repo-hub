@@ -385,6 +385,8 @@ def check_code_search(ui, stats, ask):
     if not ask:
         ui.skip("click Explain / Suggest refactor", "--no-ask: the click calls the LLM (checked in ask mode on the answer's evidence)")
 
+    why_panel = None
+
     if "why" in buttons:
         buttons["why"].click()
         time.sleep(0.5)
@@ -412,13 +414,18 @@ def check_code_search(ui, stats, ask):
         ranks = ui.one(".why-panel .why-ranks", first).text.replace("\n", " ")
         ui.check("why panel shows semantic / hybrid / final ranks",
                  all(word in ranks for word in ("semantic #", "hybrid #", "final #")) and "not reranked by the LLM" in ranks, ranks)
-        ui.scroll_to(ui.one(".why-panel", first), "center")
-        ui.shot("why")
+        why_panel = ui.one(".why-panel", first)
 
     # ---- Sourcegraph: results OR an in-panel warning within SOURCEGRAPH_WAIT --
     remaining = max(1.0, SOURCEGRAPH_WAIT - (time.monotonic() - started))
     outcome = wait_for(lambda: sourcegraph_outcome(ui), remaining, interval=0.5)
     waited = time.monotonic() - started
+
+    if why_panel is not None:
+        # Taken after the Sourcegraph panel settled, so the screenshot never
+        # shows a half-rendered card on the right (seen on 2026-10-22)
+        ui.scroll_to(why_panel, "center")
+        ui.shot("why")
     detail = ui.text("sourcegraphMeta").replace("\n", " ")[:120]
     if outcome == "warning":
         detail = ui.one("#sourcegraphResults .warning-card").text.replace("\n", " ")[:160]
