@@ -489,10 +489,10 @@ def test_generated_tests_run_without_network_or_secrets(tmp_path, monkeypatch):
         "import os\nimport socket\n\nimport pytest\n\n\n"
         "def test_no_secret():\n    assert os.environ.get('GROQ_API_KEYS') == ''\n\n\n"
         "def test_no_network():\n"
-        "    with pytest.raises(Exception, match='network access is disabled'):\n"
+        "    with pytest.raises(Exception, match='sandbox'):\n"
         "        socket.create_connection(('127.0.0.1', 9), timeout=1)\n\n\n"
         "def test_no_dns():\n"
-        "    with pytest.raises(Exception, match='network access is disabled'):\n"
+        "    with pytest.raises(Exception, match='sandbox'):\n"
         "        socket.getaddrinfo('example.com', 80)\n",
         encoding="utf-8",
     )
@@ -501,3 +501,44 @@ def test_generated_tests_run_without_network_or_secrets(tmp_path, monkeypatch):
 
     assert passed, output
     assert "3 passed" in output
+
+
+def test_sandbox_blocks_c_level_sockets_and_the_secrets_file(tmp_path, monkeypatch):
+    """The escapes the security review of 2026-10-23 demonstrated: _socket and pkgutil.get_data."""
+    g = generate_tests
+
+    probe = tmp_path / "test_escape.py"
+    probe.write_text(
+        "import _socket\nimport os\nimport pkgutil\n\nimport pytest\n\n\n"
+        "def test_c_level_socket():\n"
+        "    with pytest.raises(Exception, match='sandbox'):\n"
+        "        _socket.SocketType(2, 1).connect(('127.0.0.1', 9))\n\n\n"
+        "def test_c_level_dns():\n"
+        "    with pytest.raises(Exception, match='sandbox'):\n"
+        "        _socket.getaddrinfo('example.com', 80)\n\n\n"
+        "def test_secrets_file():\n"
+        "    with pytest.raises(Exception, match='sandbox'):\n"
+        "        pkgutil.get_data('tools', '../../.env')\n\n\n"
+        "def test_write_outside_temp():\n"
+        "    with pytest.raises(Exception, match='sandbox'):\n"
+        "        open(os.path.join(os.path.expanduser('~'), 'drih-sandbox-probe.py'), 'w')\n\n\n"
+        "def test_process():\n"
+        "    import subprocess\n"
+        "    with pytest.raises(Exception, match='sandbox'):\n"
+        "        subprocess.run(['true'])\n",
+        encoding="utf-8",
+    )
+
+    passed, output = g.run_pytest(probe, timeout=120)
+
+    assert passed, output
+    assert "5 passed" in output
+
+
+def test_static_filter_refuses_the_demonstrated_escapes():
+    g = generate_tests
+    for source in (
+        "import unittest.mock as mk\n\n\ndef test_x():\n    mk.pkgutil.resolve_name('x')\n",
+        "import pathlib\n\n\ndef test_x():\n    pathlib.Path('tests/conftest.py').write_text('x')\n",
+    ):
+        assert g.safety_problems(source), source

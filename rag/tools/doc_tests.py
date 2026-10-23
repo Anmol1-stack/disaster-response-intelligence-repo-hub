@@ -1326,6 +1326,12 @@ def _patch(owner, name, replacement):
         setattr(owner, name, replacement)
 
 
+AUDIT_NETWORK_EVENTS = {
+    "socket.connect", "socket.bind", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyname_ex",
+    "socket.gethostbyaddr", "socket.getnameinfo", "socket.sendto", "socket.sendmsg",
+}
+
+
 def install_guards(results, writable):
     """
     Replace what a generated test must never reach with guards that record
@@ -1369,6 +1375,32 @@ def install_guards(results, writable):
     for name in ("system", "fork", "forkpty", "posix_spawn", "posix_spawnp", "execv", "execve"):
 
         _patch(os, name, blocker("subprocess", f"os.{name}"))
+
+    # The patches above miss the C level (_socket.SocketType, pkgutil.get_data
+    # reading ../.env: security review of 2026-10-23). An audit hook sees
+    # every socket and open event wherever it comes from and cannot be
+    # removed; it records the same violations.
+    def audit(event, args):
+
+        if event in AUDIT_NETWORK_EVENTS:
+
+            sock = args[0] if args else None
+
+            if getattr(sock, "family", None) == getattr(socket, "AF_UNIX", object()):
+
+                return
+
+            violation("network", event)
+
+        if event == "open" and args and isinstance(args[0], (str, bytes, os.PathLike)):
+
+            name = os.path.basename(os.fsdecode(args[0]))
+
+            if name.startswith(".env"):
+
+                violation("secrets", f"open {name}")
+
+    sys.addaudithook(audit)
 
     try:
 

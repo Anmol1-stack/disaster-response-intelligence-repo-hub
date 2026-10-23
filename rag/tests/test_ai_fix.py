@@ -551,7 +551,8 @@ def test_tests_run_without_secrets_and_report_timeouts(fake_worktree, monkeypatc
     result = ai_fix.run_tests(fake_worktree, python="/venv/python", runner=runner)
 
     assert result == {"ok": False, "returncode": 1, "summary": "1 failed, 2 passed in 0.1s", "output": result["output"]}
-    assert seen["command"] == ["/venv/python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    assert seen["command"] == ["/venv/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "sandbox_plugin"]
+    assert seen["env"]["SANDBOX_ALLOW_SUBPROCESS"] == "1" and seen["env"]["PYTHONPATH"].split(os.pathsep)[0].endswith("tools")
     assert seen["cwd"] == str(fake_worktree / "rag") and seen["timeout"] == ai_fix.TEST_TIMEOUT
     env = seen["env"]
     assert env["GROQ_API_KEYS"] == "" and env["OLLAMA_MODEL"] == "" and "MY_SERVICE_TOKEN" not in env and "GH_TOKEN" not in env
