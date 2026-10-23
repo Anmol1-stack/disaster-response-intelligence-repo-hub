@@ -1103,3 +1103,22 @@ def test_page_and_script_have_no_inline_event_handlers(client):
 
     assert not re.search(r"<[^>]*\son[a-z]+\s*=", page)
     assert not re.search(r"\son[a-z]+=[\"']", script)
+
+
+
+def test_busy_refusals_do_not_consume_the_rate_limit_budget(client):
+    """A request refused for lack of a slot never ran: it must not count (review of 2026-10-22)."""
+    app_module.configure_guard(token="", rate_limit="2/minute", max_concurrent=1)
+    guard = app_module.guard
+
+    assert guard.slots.try_acquire()        # a long LLM request holds the only slot
+    try:
+        for _ in range(3):
+            response = client.post("/api/explain", json={"chunk_id": "does-not-exist"})
+            assert response.status_code == 429 and "LLM_MAX_CONCURRENT" in response.json()["error"]
+    finally:
+        guard.slots.release()
+
+    # the budget of 2 per minute is untouched: two requests get through, the third is rate-limited
+    codes = [client.post("/api/explain", json={"chunk_id": "does-not-exist"}).status_code for _ in range(3)]
+    assert codes[:2] != [429, 429] and codes[2] == 429

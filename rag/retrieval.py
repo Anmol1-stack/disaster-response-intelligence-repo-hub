@@ -927,10 +927,12 @@ class Retriever:
                        previous turn): ONLY the question embedding uses
                        question + " " + context, so "and where is it called?"
                        lands near the earlier topic. Identifier/word
-                       extraction, filename detection, the keyword index and
-                       the LLM reranker keep the question as asked, so words
-                       of an earlier turn never earn identifier bonuses or
-                       pin the search to a file named in that turn.
+                       extraction, filename detection and the keyword index
+                       keep the question as asked, so words of an earlier
+                       turn never earn identifier bonuses or pin the search
+                       to a file named in that turn. The LLM reranker sees
+                       the question plus a labelled "(Follow-up to: ...)"
+                       line, because it picks the chunks the answer uses.
         """
 
         started = time.perf_counter()
@@ -1001,7 +1003,13 @@ class Retriever:
 
             rerank_started = time.perf_counter()
 
-            order = llm.rerank(question, top, model=model) if model is not None else llm.rerank(question, top)
+            # The reranker chooses the chunks the answer sees, so a follow-up
+            # ("where is it validated?") shows it the previous turn as well -
+            # as a labelled line, never mixed into the question itself, and
+            # still kept out of the identifier and filename matching above
+            rerank_question = f"{question}\n(Follow-up to: {context})" if context else question
+
+            order = llm.rerank(rerank_question, top, model=model) if model is not None else llm.rerank(rerank_question, top)
 
             rerank_ms = round((time.perf_counter() - rerank_started) * 1000)
 

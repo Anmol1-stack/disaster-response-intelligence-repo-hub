@@ -512,3 +512,17 @@ def test_local_model_is_capped_for_explain_and_refused_for_refactor(monkeypatch)
     assert isinstance(info.value, llm.ModelNotAllowedError) and isinstance(info.value, ValueError)
     assert not isinstance(info.value, generator.GenerationError)
     assert len(calls) == 2                     # refused before any LLM call
+
+
+
+@pytest.mark.parametrize("opening", ['"diff": "\n', '"diff": "```diff\n'])
+def test_parse_refactor_reply_salvage_strips_the_json_tail_when_the_diff_starts_later(opening):
+    # json.loads rejects the undoubled PHP backslash; the header does not
+    # follow the opening quote at once (review of 2026-10-22)
+    raw = ('{' + opening + '--- a/src/Foo.php\n+++ b/src/Foo.php\n@@ -1,2 +1,2 @@\n-$a = 1;\n+$a = 2;\n'
+           + ('```\n' if '```' in opening else '') + '", "rationale": "Use \\Ushahidi\\Core here"}')
+
+    out = generator.parse_refactor_reply(raw, "src/Foo.php")
+
+    assert out["diff"] == "--- a/src/Foo.php\n+++ b/src/Foo.php\n@@ -1,2 +1,2 @@\n-$a = 1;\n+$a = 2;\n"
+    assert '"rationale"' not in out["diff"] and out["rationale"] == "Use \\Ushahidi\\Core here"

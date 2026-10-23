@@ -424,7 +424,7 @@ def test_context_changes_only_the_question_embedding(fake_retriever, monkeypatch
     followup = fake_retriever.search("what calls it?", use_llm=True, context="  PostRepository.php store  ")
 
     assert fake_retriever.embeddings[-1] == ("what calls it? PostRepository.php store", None)
-    assert asked == ["what calls it?"]                                           # reranker: question as asked
+    assert asked == ["what calls it?\n(Follow-up to: PostRepository.php store)"]  # reranker: question + labelled context
     # The file named in the context does not pin the search to that file...
     assert [r["id"] for r in followup["semantic"]] == [r["id"] for r in plain["semantic"]]
     assert {r["source"] for r in followup["semantic"]} != {"src/PostRepository.php"}
@@ -584,3 +584,24 @@ def test_query_errors_other_than_a_dropped_collection_propagate():
         retriever.query(query_embeddings=[[1.0, 0.0, 0.0]], n_results=2)
 
     assert client.calls == 0
+
+
+
+def test_follow_up_context_reaches_the_reranker_as_a_labelled_line(fake_retriever, monkeypatch):
+    import llm
+
+    seen = []
+
+    def fake_rerank(question, results, model=None, **kwargs):
+        seen.append(question)
+        return list(range(1, len(results) + 1))
+
+    monkeypatch.setattr(llm, "rerank", fake_rerank)
+
+    fake_retriever.search("where is it validated?", use_llm=True, context="How does CreatePost work?")
+    fake_retriever.search("where is it validated?", use_llm=True)
+
+    assert seen[0] == "where is it validated?\n(Follow-up to: How does CreatePost work?)"
+    assert seen[1] == "where is it validated?"
+    # the embedding saw question + context, the identifier matching did not
+    assert fake_retriever.embeddings[0][0] == "where is it validated? How does CreatePost work?"

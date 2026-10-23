@@ -419,19 +419,8 @@ async def guard_llm_endpoints(request: Request, call_next):
 
         return await call_next(request)
 
-    if guard.limiter is not None:
-
-        retry_after = guard.limiter.hit(client_address(request))
-
-        if retry_after:
-
-            return error_json(
-                429,
-                f"Too many LLM requests from this address: the limit is {guard.rate_text} per client "
-                f"(LLM_RATE_LIMIT). Try again in {retry_after} s.",
-                headers={"Retry-After": str(retry_after)},
-            )
-
+    # The slot first: a request refused as "busy" never ran, so it must not
+    # use up the client's per-minute budget (review of 2026-10-22)
     if not guard.slots.try_acquire():
 
         return error_json(
@@ -441,6 +430,21 @@ async def guard_llm_endpoints(request: Request, call_next):
             f"Try again in {BUSY_RETRY_AFTER_SECONDS} s.",
             headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
         )
+
+    if guard.limiter is not None:
+
+        retry_after = guard.limiter.hit(client_address(request))
+
+        if retry_after:
+
+            guard.slots.release()
+
+            return error_json(
+                429,
+                f"Too many LLM requests from this address: the limit is {guard.rate_text} per client "
+                f"(LLM_RATE_LIMIT). Try again in {retry_after} s.",
+                headers={"Retry-After": str(retry_after)},
+            )
 
     try:
 

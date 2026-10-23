@@ -179,9 +179,12 @@ embeds badly alone. Since 2026-10-22 a question counts as a follow-up only when 
 "is there", "this project") **and names no code identifier of its own**
 (`rag_api.needs_conversation_context`, a rule, not an LLM call). The previous user
 turn (300 chars) is then passed to `Retriever.search(..., context=...)`, which adds
-it **to the embedding only**: file-name filters, identifier bonuses and the LLM
-reranker still use the question as asked. The API returns `retrieval_query` (the
-question) and `retrieval_context` (the added turn, or null).
+it **to the embedding only**: file-name filters and identifier bonuses still use the
+question as asked, and the LLM reranker sees the question plus a labelled
+"(Follow-up to: ...)" line, because it chooses the chunks the answer is written
+from. Elliptical follow-ups ("and the tests?", "what about the controller?") count
+as follow-ups too. The API returns `retrieval_query` (the question) and
+`retrieval_context` (the added turn, or null).
 
 The first version (2026-10-21) appended the previous turn to the question itself
 and also treated every question of 4 words or fewer as a follow-up. The correctness
