@@ -1360,6 +1360,20 @@ def test_environment(environ=None):
     return env
 
 
+def sandbox_test_environment():
+    """test_environment() plus what the sandbox plugin needs: its folder on PYTHONPATH, processes allowed."""
+
+    env = test_environment()
+
+    tools_dir = str(Path(__file__).resolve().parent)
+
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (tools_dir, env.get("PYTHONPATH", "")) if p)
+
+    env["SANDBOX_ALLOW_SUBPROCESS"] = "1"
+
+    return env
+
+
 def run_tests(worktree, python=None, runner=None, timeout=TEST_TIMEOUT, worktrees_dir=None):
     """
     The unit suite in <worktree>/rag with the host venv's interpreter and
@@ -1372,13 +1386,17 @@ def run_tests(worktree, python=None, runner=None, timeout=TEST_TIMEOUT, worktree
 
     require_scratch(worktree, worktrees_dir)
 
-    command = [python or sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    # The patched code is model-written: run it inside the audit-hook sandbox
+    # (no network, no .env, writes only in the temp dir; review of 2026-10-23)
+    # (loaded from this project's tools/ via PYTHONPATH, so it also works for a repository without one)
+    command = [python or sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "sandbox_plugin"]
 
     cwd = Path(worktree) / "rag"
 
     try:
 
-        result = runner(command, cwd=str(cwd), capture_output=True, text=True, timeout=timeout, env=test_environment())
+        result = runner(command, cwd=str(cwd), capture_output=True, text=True, timeout=timeout,
+                        env=sandbox_test_environment())
 
     except subprocess.TimeoutExpired:
 

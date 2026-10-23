@@ -89,7 +89,9 @@ FORBIDDEN_NAMES = {
     "os", "sys", "system", "popen", "spawn", "environ", "getenv", "putenv",
     "load_env_file", "groq_api_keys", "ollama_model",
     # reading or writing files outside what pytest's tmp_path gives a test
-    "read_text", "read_bytes", "write_bytes", "unlink", "rmtree", "chmod",
+    "read_text", "read_bytes", "write_text", "write_bytes", "unlink", "rmtree", "chmod", "touch", "mkdir",
+    "rename", "symlink_to", "hardlink_to", "pkgutil", "resolve_name", "get_data", "SocketType", "_socket",
+    "__loader__", "__spec__",
     "__builtins__", "__dict__", "__class__", "__subclasses__", "__globals__", "__code__",
 }
 
