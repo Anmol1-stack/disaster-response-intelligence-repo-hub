@@ -58,7 +58,7 @@ the hybrid top 10 (`docs/rag-architecture-analysis.md`, section 11).
   date 2026-07-17). A crisis deployment may run another version; the hub
   describes this one. Evidence links open GitHub at the pinned commit, so a link
   always shows the code the answer was based on.
-- This project is indexed at `a79c605`; its code has changed since. Re-index
+- This project is indexed at `b81eced`; its code has changed since. Re-index
   with `python ingestion.py --repo self` (about 3 minutes).
 - Moving the Ushahidi pin means changing `config.USHAHIDI_COMMIT`, checking the
   benchmark's ground truth against the new commit (a unit test does that) and

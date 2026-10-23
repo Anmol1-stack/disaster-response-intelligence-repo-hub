@@ -20,7 +20,7 @@ and moving one question from rank 1 to rank 2 changes MRR@10 by 0.015.
 
 | what | number | source |
 |---|---|---|
-| index | 7,519 chunks since 2026-10-22: Ushahidi 5,698 (commit `78f81b4b`) + this project 1,821 (commit `365e0cf`, with module and class units); the measurements in this document used the 2026-10-21 index of 6,361 chunks (this project: 663, commit `a79c605`) | `GET /api/stats`, `reports/ingestion-self-2026-10-21.log`, `reports/ingestion-self-2026-10-22.log` |
+| index | 7,519 chunks since 2026-10-22: Ushahidi 5,698 (commit `78f81b4b`) + this project 1,821 (commit `7e1da81`, with module and class units); the measurements in this document used the 2026-10-21 index of 6,361 chunks (this project: 663, commit `b81eced`) | `GET /api/stats`, `reports/ingestion-self-2026-10-21.log`, `reports/ingestion-self-2026-10-22.log` |
 | retrieval served by the API (Chroma, 30 candidates, repo filter `ushahidi`) | semantic MRR@10 0.587, **hybrid MRR@10 0.614**, Hit@1 51.5%, Hit@5 75.8%, 0.07 s per question | `reports/eval/2026-10-21-2140-semantic-hybrid.json` |
 | with LLM reranking of the top 25 (Groq `qwen/qwen3.8-27b`, repo filter `ushahidi`, 2026-10-21) | **MRR@10 0.853**, Hit@1 78.8%, Hit@3 87.9%, Hit@5 97.0%; 23 s per question | `reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json` |
 | other reranking models, same retrieval | `openai/gpt-oss-120b` 0.845, `openai/gpt-oss-20b` 0.840 (Hit@1 81.8% each, Hit@5 87.9% / 84.8%) | `reports/model-rerank-comparison-2026-10-21.md` |
@@ -245,7 +245,7 @@ reranks.
 One collection holds both repositories: `ushahidi` (5,698 chunks, PHP and
 markdown, commit `78f81b4b`) and `self`, this project (1,821 chunks since 2026-10-22, 663 when measured; Python and
 markdown from `rag/`, `deploy/`, `scripts/`, `docs/`, `reports/` and the root,
-commit `a79c605`). `config.REPOS` defines each repository's folders and
+commit `b81eced`). `config.REPOS` defines each repository's folders and
 exclusions (`.venv`, `chroma_db`, `tests/generated`, `tests/fixtures`, slides,
 screenshots, the session logs and the nested `ushahidi/` checkout are never
 indexed). Search, ask and the UI take a `repo` parameter: a repository name, or
@@ -335,7 +335,7 @@ filter on by default (the `repo = ushahidi` row).
 4. **Reranker non-determinism**, despite temperature 0 (section 7).
 5. **Cross-repository noise** when searching `all` (section 8).
 6. **Stale snapshot.** The index describes Ushahidi at `78f81b4b` and this
-   project at `a79c605`; the project's code has moved on since, so answers about
+   project at `b81eced`; the project's code has moved on since, so answers about
    it can be out of date until `python ingestion.py --repo self` is re-run.
 
 ## 12. What to try next (not implemented, not measured)

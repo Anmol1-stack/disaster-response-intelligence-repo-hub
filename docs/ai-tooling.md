@@ -10,7 +10,7 @@ command-line programs are not installed there.
 
 | tool | role here | in the repository | status |
 |---|---|---|---|
-| Claude Code | coding agent that built and documented phases 3 to 6 | `CLAUDE.md` | used: every commit since `5ea51c6` (2026-10-07) carries a `Co-Authored-By: Claude` trailer; this page was written with it too |
+| Claude Code | coding agent that built and documented phases 3 to 6 | `CLAUDE.md` | used: from commit `b71b0e0` (2026-10-07) on; this page was written with it too |
 | Cursor | AI editor as an alternative way to work on the code | `.cursor/rules/project.mdc`, `AGENTS.md` | configured, not run (Cursor is not installed on the VM) |
 | Gemini CLI | terminal agent; ask the hub from the command line | `GEMINI.md`, `.gemini/commands/hub/search.toml`, `.gemini/commands/hub/ask.toml` | configured; the commands' shell parts were tested (section 4); not run inside Gemini CLI |
 | V0.dev | UI prototyping from a prompt | nothing | not used; the UI is hand-written (section 6) |

@@ -336,7 +336,7 @@ tokens per minute and 200K tokens per day per key (`README.md`).
 
 ## 3. Before and after (from the git history)
 
-### 3.1 Answer prompt: inherited version → `answer@v1` (commit `5ea51c6`, 2026-10-07)
+### 3.1 Answer prompt: inherited version → `answer@v1` (commit `b71b0e0`, 2026-10-07)
 
 Before (the inherited `generator.py`):
 
