@@ -35,6 +35,52 @@ DEFAULT_INCLUDE = ("documents", "metadatas")
 # 1. Where-filter Evaluation (Chroma subset)
 # ============================================================
 
+def matches_document(document, where_document):
+    """
+    True when `document` satisfies a Chroma-style where_document clause:
+    {"$contains": "text"}, {"$not_contains": "text"}, {"$and": [...]},
+    {"$or": [...]}. None/{} matches everything.
+    """
+
+    if not where_document:
+
+        return True
+
+    document = document or ""
+
+    for key, condition in where_document.items():
+
+        if key == "$and":
+
+            if not all(matches_document(document, clause) for clause in condition):
+
+                return False
+
+        elif key == "$or":
+
+            if not any(matches_document(document, clause) for clause in condition):
+
+                return False
+
+        elif key == "$contains":
+
+            if str(condition) not in document:
+
+                return False
+
+        elif key == "$not_contains":
+
+            if str(condition) in document:
+
+                return False
+
+        else:
+
+            raise ValueError(f"unsupported where_document operator {key!r}")
+
+    return True
+
+
 def matches_where(metadata, where):
     """
     True when `metadata` satisfies a Chroma-style where clause:
@@ -255,16 +301,21 @@ class FaissStore:
 
         return [(int(p), float(s)) for p, s in zip(positions[0], scores[0], strict=True) if p >= 0]
 
-    def _filtered_search(self, vector, n_results, where):
+    def _filtered_search(self, vector, n_results, where, where_document=None):
 
-        if not where:
+        if not where and not where_document:
 
             return self._search(vector, n_results)
+
+        def allowed(position):
+
+            return (matches_where(self.metadatas[position], where)
+                    and matches_document(self.documents[position], where_document))
 
         hits = [
             (position, score)
             for position, score in self._search(vector, n_results * FILTER_OVERFETCH)
-            if matches_where(self.metadatas[position], where)
+            if allowed(position)
         ]
 
         if len(hits) >= n_results or len(self.ids) <= n_results * FILTER_OVERFETCH:
@@ -277,13 +328,13 @@ class FaissStore:
 
         scores = self.vectors @ np.asarray(vector, dtype="float32")
 
-        allowed = [index for index in range(len(self.ids)) if matches_where(self.metadatas[index], where)]
+        candidates = [index for index in range(len(self.ids)) if allowed(index)]
 
-        allowed.sort(key=lambda index: -scores[index])
+        candidates.sort(key=lambda index: -scores[index])
 
-        return [(index, float(scores[index])) for index in allowed[:n_results]]
+        return [(index, float(scores[index])) for index in candidates[:n_results]]
 
-    def query(self, query_embeddings, n_results=10, where=None, include=None, **_ignored):
+    def query(self, query_embeddings, n_results=10, where=None, include=None, where_document=None, **_ignored):
         """
         Nearest neighbours in Chroma's result shape:
         {"ids": [[...]], "documents": [[...]], "metadatas": [[...]], "distances": [[...]]}
@@ -300,7 +351,7 @@ class FaissStore:
 
         for vector in query_embeddings:
 
-            hits = self._filtered_search(vector, n_results, where) if len(self.ids) else []
+            hits = self._filtered_search(vector, n_results, where, where_document) if len(self.ids) else []
 
             ids, documents, metadatas, distances, embeddings = [], [], [], [], []
 

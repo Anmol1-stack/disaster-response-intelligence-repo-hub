@@ -162,3 +162,17 @@ def test_get_by_ids_where_and_include(store):
     assert embeddings[0] == pytest.approx(unit([0.0, 0.1, 1.0]), abs=1e-6)
     assert store.get(limit=2, include=[])["ids"] == ["0", "1"]
     assert store.get(limit=2, offset=1, include=[])["ids"] == ["1", "2"]
+
+
+
+def test_matches_document_operators():
+    from vectorstore import matches_document
+
+    assert matches_document("RERANK_TOP_K = 25", {"$contains": "RERANK_TOP_K"})
+    assert not matches_document("rerank_top_k = 25", {"$contains": "RERANK_TOP_K"})       # case-sensitive like Chroma
+    assert matches_document("abc", {"$not_contains": "x"}) and not matches_document("abc", {"$not_contains": "b"})
+    assert matches_document("ab", {"$and": [{"$contains": "a"}, {"$contains": "b"}]})
+    assert matches_document("ab", {"$or": [{"$contains": "z"}, {"$contains": "b"}]})
+    assert matches_document(None, None) and matches_document("", {})
+    with pytest.raises(ValueError):
+        matches_document("ab", {"$regex": "a"})

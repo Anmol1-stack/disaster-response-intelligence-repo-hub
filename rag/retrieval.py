@@ -43,6 +43,13 @@ WEIGHTS = {
     "code": 0.01,
     "structural": 0.01,
     "implementation": 0.02,
+    # A question identifier (RERANK_TOP_K, verifyEntityLoaded) that occurs
+    # verbatim in the chunk text, per distinct identifier - the same weight
+    # as an exact metadata match, because a settings block or a caller
+    # that names the identifier is as direct an answer as the definition.
+    # Added 2026-10-23 for module-level code of this project; measured on
+    # the 33-question Ushahidi benchmark in the same commit.
+    "verbatim_identifier": 0.10,
 }
 
 # Vector-search candidates per question. Measured 2026-10-21 (tools/
@@ -111,6 +118,56 @@ def extract_question_words(question):
     return words
 
 
+_IDENTIFIER_TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def question_identifiers(question, limit=4):
+    """
+    Identifiers named verbatim in the question, in order, without
+    duplicates, at most `limit`: snake_case / UPPER_CASE (an inner
+    underscore), CamelCase / camelCase (a capital after the first letter),
+    all-caps names of 4+ letters, and names written as code (`name()`,
+    `Class::name`, `->name`, `$name`). Plain English words never qualify,
+    so "where is the map pin logic" yields nothing.
+    """
+
+    question = question or ""
+
+    found = []
+
+    for match in _IDENTIFIER_TOKEN.finditer(question):
+
+        token = match.group(0)
+
+        if len(token) < 4 or token in found or token.lower() in STOPWORDS:
+
+            continue
+
+        before = question[max(0, match.start() - 2):match.start()]
+
+        after = question[match.end():match.end() + 1]
+
+        inner = token.strip("_")
+
+        shaped = (
+            "_" in inner
+            or any(c.isupper() for c in token[1:]) and any(c.islower() for c in token)
+            or (token.isupper() and len(token) >= 4)
+        )
+
+        written_as_code = after == "(" or before.endswith(("::", "->", "$"))
+
+        if shaped or written_as_code:
+
+            found.append(token)
+
+        if len(found) == limit:
+
+            break
+
+    return found
+
+
 def detect_filename(question):
     """A source/doc file name mentioned in the question ("UpdateUsecase.php", "retrieval.py")."""
 
@@ -162,7 +219,7 @@ def normalize_code(text):
     return text.replace("_", " ").lower()
 
 
-def score_candidate(question_words, document, metadata, distance):
+def score_candidate(question_words, document, metadata, distance, asked_identifiers=()):
 
     identifiers = [
         strip_extension(metadata.get("filename", "")),
@@ -220,6 +277,15 @@ def score_candidate(question_words, document, metadata, distance):
     # Cosine distance -> similarity
     similarity = 1.0 - distance
 
+    verbatim_identifiers = [name for name in asked_identifiers if name and name in (document or "")]
+
+    # An identifier the chunk assigns ("RERANK_TOP_K = ...") is defined
+    # there: as direct an answer as a class or method of that name, so it
+    # earns the exact-identifier weight too (2026-10-23)
+    assigned = {part.split("=", 1)[0].strip() for part in str(metadata.get("assignments") or "").split(" | ")}
+
+    defined_identifiers = [name for name in asked_identifiers if name in assigned]
+
     score = (
         similarity
         + WEIGHTS["exact_identifier"] * exact_identifier_score
@@ -227,6 +293,8 @@ def score_candidate(question_words, document, metadata, distance):
         + WEIGHTS["code"] * len(code_matches)
         + WEIGHTS["structural"] * len(structural_matches)
         + WEIGHTS["implementation"] * implementation_score
+        + WEIGHTS["verbatim_identifier"] * len(verbatim_identifiers)
+        + WEIGHTS["exact_identifier"] * len(defined_identifiers)
     )
 
     return {
@@ -238,10 +306,12 @@ def score_candidate(question_words, document, metadata, distance):
         "code_matches": code_matches,
         "structural_matches": structural_matches,
         "implementation_score": implementation_score,
+        "verbatim_identifiers": verbatim_identifiers,
+        "defined_identifiers": defined_identifiers,
     }
 
 
-def build_result(document, metadata, distance, semantic_rank, question_words):
+def build_result(document, metadata, distance, semantic_rank, question_words, identifiers=()):
 
     result = {
         "semantic_rank": semantic_rank,
@@ -260,7 +330,7 @@ def build_result(document, metadata, distance, semantic_rank, question_words):
         "content": document,
     }
 
-    result.update(score_candidate(question_words, document, metadata, distance))
+    result.update(score_candidate(question_words, document, metadata, distance, identifiers))
 
     return result
 
@@ -815,6 +885,8 @@ class Retriever:
 
         question_words = extract_question_words(question)
 
+        identifiers = question_identifiers(question)
+
         if embedding is None:
 
             embedding = self.embed_question(question)
@@ -854,11 +926,75 @@ class Retriever:
             1,
         ):
 
-            result = build_result(document, metadata, distance, rank, question_words)
+            result = build_result(document, metadata, distance, rank, question_words, identifiers)
 
             result["id"] = chunk_id
 
             results.append(result)
+
+        return results
+
+    def identifier_candidates(self, question, embedding, exclude_ids, repo=None, include_docs=True, k=None, offset=None):
+        """
+        Chunks whose text contains an identifier of the question verbatim
+        and that the vector search did not return: at most `k` nearest
+        per identifier (where_document $contains, same repo/doc filters),
+        with their real cosine distance so the hybrid scoring treats them
+        like every other candidate. Their semantic_rank continues after
+        `offset`. Why: a module-level constant such as RERANK_TOP_K lives
+        in a settings block whose embedding is far from a short question
+        about it, so it never reached the 30 vector candidates.
+        """
+
+        if k is None:
+
+            k = config.IDENTIFIER_CANDIDATES
+
+        identifiers = question_identifiers(question) if k > 0 else []
+
+        if not identifiers:
+
+            return []
+
+        if offset is None:
+
+            offset = CANDIDATES
+
+        where = build_where(repo=repo, include_docs=include_docs)
+
+        question_words = extract_question_words(question)
+
+        seen = set(exclude_ids)
+
+        results = []
+
+        for identifier in identifiers:
+
+            kwargs = {"query_embeddings": [embedding], "n_results": k, "where_document": {"$contains": identifier}}
+
+            if where is not None:
+
+                kwargs["where"] = where
+
+            raw = self.query(**kwargs)
+
+            for chunk_id, document, metadata, distance in zip(
+                raw["ids"][0], raw["documents"][0], raw["metadatas"][0], raw["distances"][0], strict=True,
+            ):
+
+                if chunk_id in seen:
+
+                    continue
+
+                seen.add(chunk_id)
+
+                result = build_result(document, metadata, distance, offset + len(results) + 1, question_words, identifiers)
+
+                result["id"] = chunk_id
+
+                result["identifier_hit"] = identifier
+
+                results.append(result)
 
         return results
 
@@ -889,6 +1025,8 @@ class Retriever:
 
         question_words = extract_question_words(question)
 
+        identifiers = question_identifiers(question)
+
         results = []
 
         for position, (chunk_id, document, metadata, vector) in enumerate(
@@ -898,7 +1036,7 @@ class Retriever:
 
             distance = cosine_distance(embedding, [float(x) for x in vector])
 
-            result = build_result(document, metadata, distance, candidates + position, question_words)
+            result = build_result(document, metadata, distance, candidates + position, question_words, identifiers)
 
             result["id"] = chunk_id
 
@@ -982,6 +1120,13 @@ class Retriever:
             if not include_docs:
 
                 extras = [r for r in extras if r.get("type") != "doc"]
+
+        # Chunks that name an identifier of the question verbatim but sit
+        # outside the vector neighbourhood (see identifier_candidates)
+        extras += self.identifier_candidates(
+            question, embedding, {r.get("id") for r in semantic} | {r.get("id") for r in extras},
+            repo=repo, include_docs=include_docs, offset=candidates + len(extras),
+        )
 
         hybrid = hybrid_rank(semantic + extras)
 

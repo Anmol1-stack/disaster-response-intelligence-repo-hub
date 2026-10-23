@@ -244,8 +244,11 @@ def test_the_published_ablation_names_the_questions_that_moved(tmp_path):
     """reports/rag-ablation-2026-10-21.json: candidates=50 moved q18, q24, q26 at ~equal MRR."""
     import shutil
 
+    source = config.PROJECT_DIR / "reports" / "rag-ablation-2026-10-21.json"
+    if not source.exists():
+        pytest.skip("reports/rag-ablation-2026-10-21.json is not available here (e.g. inside the CI image)")
     copy = tmp_path / "rag-ablation-2026-10-21.json"
-    shutil.copy(config.PROJECT_DIR / "reports" / "rag-ablation-2026-10-21.json", copy)
+    shutil.copy(source, copy)
 
     text = candidates_finding(rag_ablation.rerender(copy, progress=lambda *_: None))
 

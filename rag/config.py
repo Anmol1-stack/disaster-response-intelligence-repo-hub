@@ -115,6 +115,15 @@ LEXICAL_CANDIDATES = int(os.environ.get("LEXICAL_CANDIDATES", "0"))
 # Groq's free tier allows ~8K input tokens per minute.
 RERANK_TOP_K = int(os.environ.get("RERANK_TOP_K", "25"))
 
+# Extra candidates for identifiers named in the question: chunks that
+# contain the identifier verbatim (ChromaDB where_document $contains), at
+# most this many per identifier, scored like every other candidate. Needed
+# for this project's module-level constants: a settings block embeds too
+# vaguely to be a vector neighbour of "RERANK_TOP_K default" (found by the
+# runtime verification of 2026-10-22). 0 disables. Measured 2026-10-23 on
+# the 33-question Ushahidi benchmark without the LLM: see the commit.
+IDENTIFIER_CANDIDATES = int(os.environ.get("IDENTIFIER_CANDIDATES", "15"))
+
 RERANK_PREVIEW_CHARS = int(os.environ.get("RERANK_PREVIEW_CHARS", "320"))
 
 

@@ -45,11 +45,14 @@ class FakeCollection:
             ids = ids[offset:offset + limit]
         return self._include(ids, include)
 
-    def query(self, query_embeddings, n_results=10, where=None, include=None):
+    def query(self, query_embeddings, n_results=10, where=None, include=None, where_document=None):
+        from vectorstore import matches_document
+
         import retrieval
         vector = query_embeddings[0]
         scored = sorted(
-            ((retrieval.cosine_distance(vector, row[2]), chunk_id) for chunk_id, row in self.rows.items() if self._matches(row[1], where)),
+            ((retrieval.cosine_distance(vector, row[2]), chunk_id) for chunk_id, row in self.rows.items()
+             if self._matches(row[1], where) and matches_document(row[0], where_document)),
             key=lambda pair: (pair[0], pair[1]),
         )[:n_results]
         ids = [chunk_id for _, chunk_id in scored]
