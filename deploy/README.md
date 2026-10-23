@@ -172,13 +172,13 @@ in **GitHubToken** with the https `RepoUrl`.
 From the AWS CLI:
 
 ```bash
-aws cloudformation deploy --stack-name rag-assistant --region ap-south-1 \
+aws cloudformation deploy --stack-name rag-assistant --region ap-southeast-2 \
   --template-file deploy/aws-cloudformation.yml --capabilities CAPABILITY_IAM \
   --parameter-overrides AllowedCidr=203.0.113.4/32 KeyPairName=my-key \
       RepoUrl=git@github.com:Anmol1-stack/disaster-response-intelligence-repo-hub.git \
       GitHubDeployKey="$(base64 -w0 ~/.ssh/drih-deploy-key)" \
       GroqApiKeys="$(cat ~/.secrets/groq-keys)"
-aws cloudformation describe-stacks --stack-name rag-assistant --region ap-south-1 --query 'Stacks[0].Outputs'
+aws cloudformation describe-stacks --stack-name rag-assistant --region ap-southeast-2 --query 'Stacks[0].Outputs'
 ```
 
 In the console: **CloudFormation, Create stack, Upload a template file**,

@@ -27,8 +27,9 @@ echo "[seed] replacing the server's database"
 set -euo pipefail
 cd "$1"
 docker compose stop rag
-docker compose run --rm --no-deps --entrypoint "" -u root -v /tmp/chroma_db.tgz:/seed.tgz:ro rag \
-    sh -c 'rm -rf /data/chroma_db && tar -xzf /seed.tgz -C /data && chown -R app:app /data/chroma_db'
+# -T and </dev/null: this script itself arrives on stdin, which docker would otherwise swallow
+docker compose run -T --rm --no-deps --entrypoint "" -u root -v /tmp/chroma_db.tgz:/seed.tgz:ro rag \
+    sh -c 'rm -rf /data/chroma_db && tar -xzf /seed.tgz -C /data && chown -R app:app /data/chroma_db' </dev/null
 rm -f /tmp/chroma_db.tgz
 docker compose start rag
 for _ in $(seq 1 60); do
