@@ -464,7 +464,10 @@ the indexed chunk covering that line or reads those lines from the checkout
 panel turns Sourcegraph off for that browser (stored in `localStorage`), for
 offline use or when the public instance is throttled; a failure shows
 "Sourcegraph unavailable" with the server's reason while the local column keeps
-working.
+working. The Sourcegraph column always searches the Ushahidi repository
+(`config.SOURCEGRAPH_REPO`, github.com/ushahidi/platform at the pinned commit),
+whatever the Code Search repository picker says; when another repository is
+picked the panel says so and is dimmed.
 
 ## 7. Limits observed
 

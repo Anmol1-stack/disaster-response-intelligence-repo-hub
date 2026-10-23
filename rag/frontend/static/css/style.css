@@ -241,6 +241,16 @@ a { color: inherit; }
 .pill-teal { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 35%, transparent); background: color-mix(in srgb, var(--teal) 10%, transparent); }
 .pill-amber { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
+/* Light theme: the amber (#d97706) and teal (#0f9d8f) chip text reached only
+   2.5-3.0:1 on its tinted background. Darker text keeps the tint and gives
+   >= 5.6:1 (amber-800 / teal-800); the dark theme keeps the bright tones. */
+:root[data-theme="light"] .source-llm,
+:root[data-theme="light"] .pill-amber,
+:root[data-theme="light"] .tag-amber,
+:root[data-theme="light"] .meta-chip.grounding.warn { color: #92400e; }
+:root[data-theme="light"] .tag-teal,
+:root[data-theme="light"] .pill-teal { color: #115e59; }
+
 /* status card at the bottom of the sidebar */
 .status-panel {
     margin-top: auto;
@@ -459,6 +469,7 @@ a { color: inherit; }
 }
 .meta-chip i { font-size: 0.85rem; }
 .meta-chip.strong { color: var(--text); border-color: var(--line-2); background: var(--surf-2); }
+.meta-chip.muted { color: var(--text-3); border-style: dashed; }
 
 .icon-btn {
     margin-left: auto; display: inline-flex; align-items: center; gap: 0.35rem;
@@ -570,6 +581,9 @@ a { color: inherit; }
 
 .green-header { cursor: pointer; transition: background 0.2s ease; }
 .green-header:hover { background: color-mix(in srgb, var(--green) 14%, transparent); }
+.green-header:focus-visible, .history-item-q:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -2px; border-radius: 8px;
+}
 .caret { margin-left: auto; transition: transform 0.3s ease; }
 .card-header .pill { margin-left: 0.2rem; }
 
@@ -955,6 +969,13 @@ a.repo-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--a
 .sourcegraph-panel.disabled .sg-query,
 .sourcegraph-panel.disabled .search-meta,
 .sourcegraph-panel.disabled .results-list { opacity: 0.6; }
+/* the Code Search repo picker chose another repository: Sourcegraph still searches Ushahidi only */
+.sourcegraph-panel .repo-note { display: none; margin-top: 0.5rem; font-size: 0.76rem; line-height: 1.45; color: var(--text-2); }
+.sourcegraph-panel .repo-note i { color: var(--violet); vertical-align: -0.1em; margin-right: 0.25rem; }
+.sourcegraph-panel.other-repo .repo-note { display: block; }
+.sourcegraph-panel.other-repo .sg-query,
+.sourcegraph-panel.other-repo .search-meta,
+.sourcegraph-panel.other-repo .results-list { opacity: 0.75; }
 
 /* on/off switch: a real checkbox, so it stays keyboard and screen-reader friendly */
 .switch { position: relative; margin-left: auto; display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; user-select: none; }

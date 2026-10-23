@@ -134,6 +134,25 @@ def test_page_has_the_repo_model_and_sourcegraph_controls(client):
         assert f'id="{element_id}"' in page, element_id
 
 
+def test_page_copy_matches_the_contract(client):
+    """UI review 2026-10-23: tooltips must not promise what the backend does not do."""
+    page = client.get("/").text
+    script = (app_module.FRONTEND_DIR / "static" / "js" / "script.js").read_text(encoding="utf-8")
+
+    assert "the Ushahidi platform repository" in page                 # askRepo default (finding 10)
+    assert "the local model writes a short answer without reranking" in page   # askModel (3b)
+    assert "Ctrl/⌘ K" in page                                        # the shortcut hint names both keys (9)
+    assert 'id="sourcegraphRepoNote"' in page                        # Sourcegraph searches one repository (7)
+    # prompt names come from /api/stats prompt_versions, never from a hardcoded tooltip (9)
+    assert "(prompt explain@v1)" not in script and "(prompt refactor@v1)" not in script
+    assert "promptVersion('explain', 'explain@v1')" in script
+    # the evidence header and history entries are keyboard-operable (5)
+    assert 'data-action="toggle-sources" role="button" tabindex="0"' in script
+    assert 'data-action="toggle-history" role="button" tabindex="0"' in script
+    # model Markdown: no style attributes or form controls survive sanitising (security review)
+    assert "FORBID_ATTR: ['style']" in script
+
+
 def test_healthz(client):
     response = client.get("/healthz")
     assert response.status_code == 200

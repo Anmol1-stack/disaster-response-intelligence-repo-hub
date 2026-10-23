@@ -56,7 +56,11 @@ function escapeHtml(text) {
 // Render LLM markdown and strip anything dangerous (scripts, handlers)
 function renderMarkdown(text) {
     const html = window.marked ? marked.parse(String(text ?? '')) : escapeHtml(text);
-    return window.DOMPurify ? DOMPurify.sanitize(html) : escapeHtml(text);
+    // Model output: no style attributes (an answer could draw a full-screen overlay;
+    // the CSP allows inline styles) and no form controls
+    return window.DOMPurify
+        ? DOMPurify.sanitize(html, { FORBID_ATTR: ['style'], FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select'] })
+        : escapeHtml(text);
 }
 
 // Syntax-highlight every <pre><code> inside `root`. highlight.js only adds
@@ -107,6 +111,14 @@ function rerankTopK() {
 
 function defaultRepo() {
     return (appStats && appStats.default_repo) || 'ushahidi';
+}
+
+// "answer@v3": the default version of a prompt from /api/stats prompt_versions,
+// or the fallback when the stats have not loaded
+function promptVersion(name, fallback) {
+    const versions = appStats && appStats.prompt_versions;
+    const entry = versions && versions[name];
+    return entry && entry.default ? `${name}@${entry.default}` : fallback;
 }
 
 function indexedRepos() {
@@ -372,6 +384,27 @@ function fillRepoSelects(repoNames) {
             + `<option value="${ALL_REPOS}">all repositories</option>`;
         select.value = names.includes(previous) || previous === ALL_REPOS ? previous : defaultRepo();
     }
+    const askRepo = $('askRepo');
+    if (askRepo) askRepo.title = `Repository to search (default: ${defaultRepo()}; 'all' searches every indexed repository)`;
+    updateSourcegraphRepoNote();
+}
+
+// The Sourcegraph column always searches the configured repository (Ushahidi);
+// when the Code Search picker names another one, say so and dim the column
+function sourcegraphRepository() {
+    return (appStats && appStats.sourcegraph && appStats.sourcegraph.repo) || 'github.com/ushahidi/platform';
+}
+
+function updateSourcegraphRepoNote() {
+    const panel = $('sourcegraphPanel');
+    const note = $('sourcegraphRepoNote');
+    if (!panel || !note) return;
+    const repository = sourcegraphRepository();
+    const covered = repoForRepository(repository) || 'ushahidi';
+    const picked = selectedRepo('codeSearchRepo');
+    const other = Boolean(picked) && picked !== covered;
+    panel.classList.toggle('other-repo', other);
+    note.innerHTML = other ? `<i class="ph ph-info"></i>Sourcegraph searches ${escapeHtml(repository)} only` : '';
 }
 
 function fillModelSelect(models, defaultModel) {
@@ -590,7 +623,13 @@ function renderRichAnswer(aiMsgId, data) {
     html += `<span class="meta-chip strong"><i class="ph ph-timer"></i> ${fmtMs(t.total_ms ?? data.clientMs)}</span>`;
     if (t.retrieval_ms != null) html += `<span class="meta-chip" title="vector + hybrid search"><i class="ph ph-magnifying-glass"></i> search ${fmtMs(t.retrieval_ms)}</span>`;
     if (data.llm_used) {
-        html += `<span class="meta-chip" title="LLM reranking of the top ${topK} hybrid candidates"><i class="ph ph-sort-ascending"></i> rerank ${fmtMs(t.rerank_ms)}</span>`;
+        // The local model never reranks and a Groq rerank is skipped when every key
+        // failed: the chip follows what the "why" data says, not llm_used
+        if (sources.some(s => s.why && s.why.reranked_by_llm)) {
+            html += `<span class="meta-chip" title="LLM reranking of the top ${topK} hybrid candidates"><i class="ph ph-sort-ascending"></i> rerank ${fmtMs(t.rerank_ms)}</span>`;
+        } else {
+            html += `<span class="meta-chip muted" title="The LLM reranker did not run (the local model never reranks; a Groq rerank is skipped when every key failed): the evidence is in hybrid-score order"><i class="ph ph-sort-ascending"></i> no reranking</span>`;
+        }
         html += `<span class="meta-chip" title="LLM answer generation"><i class="ph ph-brain"></i> answer ${fmtMs(t.generation_ms)}</span>`;
     }
     html += `<span class="meta-chip"><i class="ph ph-files"></i> ${sources.length} sources</span>`;
@@ -598,7 +637,7 @@ function renderRichAnswer(aiMsgId, data) {
         html += `<span class="meta-chip" title="Model that wrote this answer (${escapeHtml(data.llm_model)})"><i class="ph ph-robot"></i> ${escapeHtml(String(data.llm_model).split('/').pop())}</span>`;
     }
     if (data.prompt_version) {
-        html += `<span class="meta-chip" title="Prompt template version: answer@v3 is the default (names the repository and its languages; a follow-up adds the conversation to the same template), local_answer@v2 the local model's compact prompt"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>`;
+        html += `<span class="meta-chip" title="Prompt template version: ${escapeHtml(promptVersion('answer', 'answer@v3'))} is the default (names the repository and its languages; a follow-up adds the conversation to the same template), ${escapeHtml(promptVersion('local_answer', 'local_answer@v2'))} the local model's compact prompt"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>`;
     }
     if (data.llm_provider && String(data.llm_provider).startsWith('ollama')) {
         html += `<span class="meta-chip strong" title="Answered by the local model on the server's CPU (the note below says why)"><i class="ph ph-cpu"></i> local ${escapeHtml(String(data.llm_provider).split(':').slice(1).join(':'))}</span>`;
@@ -654,7 +693,7 @@ function renderRichAnswer(aiMsgId, data) {
     if (sources.length > 0) {
         html += `
             <div class="info-card sources-container green-card">
-                <div class="card-header green-header" data-action="toggle-sources">
+                <div class="card-header green-header" data-action="toggle-sources" role="button" tabindex="0" aria-expanded="${answer.simple ? 'false' : 'true'}">
                     <i class="ph ph-file-code"></i> Repository Evidence
                     <span class="pill">${sources.length} retrieved chunks</span>
                     ${inPrompt
@@ -806,8 +845,8 @@ function sourceItemHtml(s, rank, options = {}) {
     const canExplain = opts.actions && file && s.start_line && type !== 'path';
     const buttons = [];
     if (canExplain) {
-        buttons.push(`<button type="button" data-action="explain" title="Ask the LLM what this code does (prompt explain@v1)"><i class="ph ph-sparkle"></i> Explain</button>`);
-        buttons.push(`<button type="button" data-action="refactor" title="Ask the LLM for one small refactor as a unified diff (prompt refactor@v1)"><i class="ph ph-git-diff"></i> Suggest refactor</button>`);
+        buttons.push(`<button type="button" data-action="explain" title="Ask the LLM what this code does (prompt ${escapeHtml(promptVersion('explain', 'explain@v1'))})"><i class="ph ph-sparkle"></i> Explain</button>`);
+        buttons.push(`<button type="button" data-action="refactor" title="Ask the LLM for one small refactor as a unified diff (prompt ${escapeHtml(promptVersion('refactor', 'refactor@v1'))})"><i class="ph ph-git-diff"></i> Suggest refactor</button>`);
     }
     if (opts.why && s.why) {
         buttons.push(`<button type="button" class="why-btn" data-action="why" title="How the hybrid score and the ranks came about"><i class="ph ph-chart-bar-horizontal"></i> Why this result</button>`);
@@ -850,6 +889,20 @@ document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     event.preventDefault();
+    runAction(button);
+});
+
+// The two toggles are divs with role="button" (not <button>s), so Enter and
+// Space must do what a click does
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const target = event.target.closest ? event.target.closest('[data-action][role="button"]') : null;
+    if (!target) return;
+    event.preventDefault();
+    runAction(target);
+});
+
+function runAction(button) {
     const item = button.closest('.source-item');
     const chunk = item && chunkRegistry.get(item.dataset.key);
     switch (button.dataset.action) {
@@ -878,13 +931,15 @@ document.addEventListener('click', (event) => {
         case 'toggle-sources':
             toggleSources(button);
             break;
-        case 'toggle-history':
-            button.nextElementSibling.classList.toggle('hidden');
+        case 'toggle-history': {
+            const hidden = button.nextElementSibling.classList.toggle('hidden');
+            button.setAttribute('aria-expanded', String(!hidden));
             break;
+        }
         default:
             break;
     }
-});
+}
 
 // ------------------------------------------------------------
 // Explainability: "why this result"
@@ -1138,7 +1193,9 @@ window.toggleSources = function (header) {
     const list = header.nextElementSibling;
     const caret = header.querySelector('.caret');
     list.classList.toggle('hidden');
-    caret.style.transform = list.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(180deg)';
+    const open = !list.classList.contains('hidden');
+    caret.style.transform = open ? 'rotate(180deg)' : 'rotate(0deg)';
+    header.setAttribute('aria-expanded', String(open));
 };
 
 // ------------------------------------------------------------
@@ -1316,7 +1373,7 @@ function renderHistoryItem(question, answer, time) {
     const item = document.createElement('div');
     item.className = 'history-item';
     item.innerHTML = `
-        <div class="history-item-q" style="cursor: pointer;" data-action="toggle-history">
+        <div class="history-item-q" style="cursor: pointer;" data-action="toggle-history" role="button" tabindex="0" aria-expanded="false">
             <i class="ph ph-user"></i> ${escapeHtml(question)}
             <span class="history-time">${escapeHtml(when)}</span>
             <i class="ph ph-caret-down"></i>
@@ -1364,6 +1421,7 @@ function wireControls() {
     $('newChatBtn').addEventListener('click', newChat);
     $('askSendBtn').addEventListener('click', askQuestion);
     $('codeSearchSendBtn').addEventListener('click', runCodeSearch);
+    $('codeSearchRepo').addEventListener('change', updateSourcegraphRepoNote);
     $('clearHistoryBtn').addEventListener('click', clearHistory);
     $('diagramModal').addEventListener('click', closeDiagramModal);
     document.querySelectorAll('.qcard[data-question]').forEach(card => card.addEventListener('click', () => askSuggestion(card.dataset.question)));
