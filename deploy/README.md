@@ -15,7 +15,7 @@ reachable from any network: the LLM endpoints spend your Groq keys.
 | OS | Ubuntu 22.04 / 24.04 | |
 | Open port | 8000 (or `PORT`), for your own address only | 443 through a TLS reverse proxy |
 
-On AWS this is a `t3.large` (2 vCPU / 8 GB) or `c5.xlarge` (4 vCPU / 8 GB).
+On AWS this is an `m7i-flex.large` or `t3.large` (2 vCPU / 8 GB) or a `c5.xlarge` (4 vCPU / 8 GB).
 First start fetches Ushahidi at the pinned commit and builds the vector
 database: ~20–40 min on 4 vCPU. Every later start is instant because the
 data lives in the `rag-data` Docker volume.
@@ -77,7 +77,9 @@ reach:
    without any token. Bind it to `127.0.0.1` when only host processes use it,
    or to the Docker bridge address (`172.17.0.1:11434`, the address behind
    `host.docker.internal`) so the app container keeps its fallback, then
-   restart Ollama:
+   restart Ollama. `sudo bash deploy/restrict_ollama.sh` does the
+   equivalent without moving the address: a systemd IP firewall lets only
+   localhost and Docker networks reach the service. By hand:
    ```bash
    sudo systemctl edit ollama      # [Service] Environment="OLLAMA_HOST=172.17.0.1:11434"
    sudo systemctl restart ollama && ss -ltn | grep 11434
@@ -133,42 +135,73 @@ The install script writes them to `/opt/disaster-response-rag/.env`
 
 ## AWS with one click: CloudFormation
 
-`deploy/aws-cloudformation.yml` creates the instance, the security group,
-the 20 GB disk, Secrets Manager secrets for the Groq key(s), a generated
-access token (`HUB_ACCESS_TOKEN`) and the optional GitHub token, and an
-instance role that may read exactly those secrets, then runs the install
-script as user data. No secret appears in user data or in the stack's
-plain-text parameters (`cfn-lint`: no findings). It needs an AWS account
-with a default VPC, and the stack must be allowed to create the IAM role
-(the **CAPABILITY_IAM** checkbox in the console, or the flag below).
+`deploy/aws-cloudformation.yml` creates the instance (default
+`m7i-flex.large`, 2 vCPU / 8 GB, free-plan eligible on accounts created after
+2025-07-15), a fixed public IP (Elastic IP), the security group, the 20 GB
+disk, Secrets Manager secrets for the Groq key(s), a generated access token
+(`HUB_ACCESS_TOKEN`) and the optional repository credential, and an instance
+role that may read exactly those secrets, then runs the install script as
+user data. No secret appears in user data or in the stack's plain-text
+parameters (`cfn-lint`: no findings). It needs an AWS account with a default
+VPC, and the stack must be allowed to create the IAM role (the
+**CAPABILITY_IAM** checkbox in the console, or the flag below).
 
-1. AWS Console → **CloudFormation → Create stack → Upload a template file**
-   → choose `deploy/aws-cloudformation.yml`.
-2. Parameters: **AllowedCidr** is required (your IP/32, from
-   `curl -s https://checkip.amazonaws.com`; anything from /8 to /32, never
-   `0.0.0.0/0`); paste the Groq key(s) into **GroqApiKeys** (comma-separated,
-   tried in order; hidden in the console) and, for the private repository, a
-   read-only token into **GitHubToken** (hidden); pick a **KeyPairName** if
-   you want SSH.
-3. Create the stack. The **Outputs** tab shows `AppUrl`, `HealthUrl` and
-   `AccessTokenCommand`, which prints the generated access token; give it to
-   the people who use the hub. The URL answers when `database_ready` is true
-   (20–40 min).
+**Access** decides who can reach the site:
 
-Or from the AWS CLI:
+| Access | Open ports | URL |
+|---|---|---|
+| `public-https` (default) | 80 and 443 to everyone; 22 to `AllowedCidr` | `https://<DomainName>`, or `https://<ip-with-dashes>.sslip.io` without a domain |
+| `private-http` | 22 and `AppPort` to `AllowedCidr` | `http://<ip>:8000` |
+
+With `public-https`, Caddy on the instance obtains the certificate
+automatically and is the only way in: the app listens on localhost
+(`BIND_ADDRESS=127.0.0.1`, `FORWARDED_ALLOW_IPS=*`, safe because Caddy
+replaces `X-Forwarded-For`). Search works for every visitor; asking,
+Explain and Refactor need the access token. `sslip.io` is a free DNS name
+that resolves to the IP written in it, so no domain is needed. For your own
+domain set **DomainName** and create a DNS A record pointing to the
+**PublicIp** output (Caddy retries until the record resolves).
+
+**Private repository:** the instance needs read access. Either a read-only
+deploy key (`ssh-keygen -t ed25519 -N "" -f key`, add `key.pub` under the
+repository's Settings, Deploy keys, without write access), passed as
+`GitHubDeployKey="$(base64 -w0 key)"` with
+`RepoUrl=git@github.com:owner/repo.git`, or a fine-grained read-only token
+in **GitHubToken** with the https `RepoUrl`.
+
+From the AWS CLI:
 
 ```bash
-aws cloudformation deploy --stack-name rag-assistant \
+aws cloudformation deploy --stack-name rag-assistant --region ap-south-1 \
   --template-file deploy/aws-cloudformation.yml --capabilities CAPABILITY_IAM \
   --parameter-overrides AllowedCidr=203.0.113.4/32 KeyPairName=my-key \
-      GroqApiKeys="$(cat ~/.secrets/groq-keys)" GitHubToken="$(cat ~/.secrets/github-read-token)"
-aws cloudformation describe-stacks --stack-name rag-assistant --query 'Stacks[0].Outputs'
+      RepoUrl=git@github.com:Anmol1-stack/disaster-response-intelligence-repo-hub.git \
+      GitHubDeployKey="$(base64 -w0 ~/.ssh/drih-deploy-key)" \
+      GroqApiKeys="$(cat ~/.secrets/groq-keys)"
+aws cloudformation describe-stacks --stack-name rag-assistant --region ap-south-1 --query 'Stacks[0].Outputs'
 ```
 
-Delete the stack to remove everything (the instance, the disk, the security
-group, the secrets and the role). The first-start log is
-`/var/log/rag-install.log`. The app port is plain HTTP; for public access add
-the TLS reverse proxy from **Security** and open 443 instead of `AppPort`.
+In the console: **CloudFormation, Create stack, Upload a template file**,
+then the same parameters (the secret ones are hidden).
+
+**Skip the first database build** (about an hour on 2 vCPU): when the
+install log shows `[deploy] done`, copy the database of a machine that has
+one:
+
+```bash
+deploy/seed_database.sh <PublicIp> ~/.ssh/my-key.pem
+```
+
+The container then fetches the Ushahidi checkout by itself
+(`rag/docker-entrypoint.sh`) and reports `database_ready` within a minute or
+two.
+
+Delete the stack to remove everything (the instance, the IP, the disk, the
+security group, the secrets and the role). The first-start log is
+`/var/log/rag-install.log`. Cost: an `m7i-flex.large` running all month is
+roughly USD 70 in us-east-1 (less in some regions), plus the public IPv4
+address; on the free plan it is paid from the sign-up credits. Stop the
+instance when nobody needs the site; the IP and the URL stay the same.
 
 ## AWS EC2 by hand, step by step
 
