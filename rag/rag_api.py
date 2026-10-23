@@ -254,22 +254,38 @@ def referring_words(question):
     return found
 
 
+# Follow-ups that refer back without a pronoun: "and the tests?",
+# "what about the controller?", "show me more"
+_ELLIPTICAL_STARTS = ("and ", "also ", "or ", "what about", "how about", "what else", "anything else", "same for", "plus ")
+
+_ELLIPTICAL_ENDS = ("more", "too", "as well", "either", "instead")
+
+
+def elliptical(question):
+    """True for a question that continues the previous one by ellipsis."""
+
+    text = (question or "").strip().lower().rstrip("?!. ")
+
+    return text.startswith(_ELLIPTICAL_STARTS) or text.endswith(_ELLIPTICAL_ENDS)
+
+
 def needs_conversation_context(question):
     """
     True when the question refers back to the conversation: it contains
-    a referring word (referring_words) AND names no code of its own. A
-    code identifier (CamelCase, snake_case, Class::method, $var, name(),
-    `code`, a file name) always anchors the question: the exact-identifier
-    scoring finds it without help. A short question without a referring
-    word ("Where is SMS parsed?") stands alone too - the old "at most 4
-    significant words" rule treated it as a follow-up.
+    a referring word (referring_words) or continues the previous turn by
+    ellipsis ("and the tests?", "what about the controller?"), AND names
+    no code of its own. A code identifier (CamelCase, snake_case,
+    Class::method, $var, name(), `code`, a file name) always anchors the
+    question: the exact-identifier scoring finds it without help. A short
+    question without either ("Where is SMS parsed?") stands alone - the
+    old "at most 4 significant words" rule treated it as a follow-up.
     """
 
     if _IDENTIFIER.search(question or ""):
 
         return False
 
-    return bool(referring_words(question))
+    return bool(referring_words(question)) or elliptical(question)
 
 
 def last_user_turn(history):

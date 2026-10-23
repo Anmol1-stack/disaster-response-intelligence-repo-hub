@@ -148,8 +148,11 @@ def test_mermaid_label_removes_characters_that_break_quoted_labels():
     ("Who reads that feed?", True),
     ("Where is an incoming SMS report parsed?", False),   # the confirmed failing input: no referring word
     ("Where is SMS parsed?", False),                      # short and standalone (the old 4-word rule said follow-up)
-    ("and the tests?", False),                            # no referring word: nothing to resolve
-    ("show me more", False),
+    ("and the tests?", True),                             # elliptical: continues the previous turn
+    ("show me more", True),
+    ("What about the controller?", True),
+    ("How about in the frontend?", True),
+    ("Where is SMS parsed?", False),                      # short but complete: stands alone
     ("Is there a rate limit on SMS sending?", False),     # existential "there"
     ("Show me the code that validates user permissions.", False),               # relative "that" (benchmark question)
     ("How does the system verify that an entity was actually loaded?", False),  # complement "that" (benchmark question)

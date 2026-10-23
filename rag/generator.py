@@ -663,8 +663,15 @@ def parse_refactor_reply(text, file):
             diff = text[start.end():]
 
             # Inside a "diff": "..." string json.loads rejected: cut off the
-            # object's tail, and keep the rationale instead of dropping it
-            if start.group(0):
+            # object's tail, and keep the rationale instead of dropping it.
+            # The header may follow the opening quote at once, on the next
+            # line, or after a ```diff fence inside the string (found by the
+            # review of 2026-10-22: those two left the tail in the diff)
+            before = text[:start.start()]
+
+            in_json = bool(start.group(0)) or bool(re.search(r'"diff"\s*:\s*"\s*(?:```\w*\s*)?$', before))
+
+            if in_json:
 
                 diff = re.split(r'"\s*,\s*"rationale"\s*:', diff, maxsplit=1)[0]
 
