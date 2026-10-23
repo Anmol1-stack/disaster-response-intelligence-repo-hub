@@ -21,7 +21,7 @@
 #   LLM_RATE_LIMIT     LLM requests per client IP, e.g. 20/minute (the app's default)
 #   LLM_MAX_CONCURRENT LLM requests running at once (default 4)
 #   BIND_ADDRESS       127.0.0.1 publishes the port on this machine only (TLS reverse proxy in front)
-#   FORWARDED_ALLOW_IPS  with that proxy: whose X-Forwarded-For the app trusts (e.g. *)
+#   FORWARDED_ALLOW_IPS  with that proxy: whose X-Forwarded-For the app trusts (the proxy's address; * only behind a proxy that replaces X-Forwarded-For, see deploy/README.md)
 #   REPO_URL           git repository to deploy (default: the project repo over HTTPS).
 #                      Never put a token in it (https://user:token@...): it would be stored in
 #                      .git/config. Use GIT_TOKEN_FILE, or a deploy key with an SSH URL.

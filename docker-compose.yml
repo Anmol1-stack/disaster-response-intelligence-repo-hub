@@ -12,7 +12,7 @@
 #   LLM_MAX_CONCURRENT=4                     LLM requests running at once ("0" = no cap)
 #   SOURCEGRAPH_URL / SOURCEGRAPH_TOKEN / SOURCEGRAPH_REV / SOURCEGRAPH_MAX_ATTEMPTS   see docs/sourcegraph.md
 #   BIND_ADDRESS=127.0.0.1                   publish the port on this machine only (TLS reverse proxy in front)
-#   FORWARDED_ALLOW_IPS=*                    with BIND_ADDRESS=127.0.0.1 behind that proxy: take the client IP
+#   FORWARDED_ALLOW_IPS=<proxy address>      with BIND_ADDRESS=127.0.0.1 behind that proxy: take the client IP (see deploy/README.md before using *)
 #                                            from X-Forwarded-For, so the rate limit is per real client
 # Exposing the port to a network: read deploy/README.md ("Security") first.
 services:
