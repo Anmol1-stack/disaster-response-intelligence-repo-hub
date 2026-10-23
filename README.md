@@ -33,9 +33,9 @@ maps every handout topic and course outcome to the code and the saved measuremen
 | Same rerank with other models | `openai/gpt-oss-20b` 0.840 · `openai/gpt-oss-120b` 0.845 (higher Hit@1 81.8%, but Hit@5 only 84.8–87.9%); ~21–23 s per question each | `reports/model-rerank-comparison-2026-10-21.md` |
 | Sourcegraph (sourcegraph.com) on the same questions | MRR@10 0.543 overall; 0.924 on "where is X defined", 0.265 on paraphrased questions | `reports/sourcegraph-vs-rag-2026-10-21.md` |
 | Vector store: Chroma HNSW vs FAISS exact | hybrid MRR@10 0.586 vs 0.571; 5 ms vs 3 ms per vector query | `reports/rag-ablation-2026-10-21.md` |
-| Repository filter | all repositories 0.586 → Ushahidi only 0.614 (this project's reports quote the benchmark questions) | `reports/rag-ablation-2026-10-21.md` |
-| Unit-test line coverage | 91.7% (489 tests); the 48 LLM-generated tests add 1 statement | `reports/coverage-2026-10-21.md` |
-| Browser check (Selenium) | 37 checks pass, including a 390 px phone viewport | `scripts/ui_check.py` |
+| Repository filter | all repositories 0.586 → Ushahidi only 0.614 (measured on 2026-10-21 with the earlier 663-chunk index of this project, whose reports quote the benchmark questions) | `reports/rag-ablation-2026-10-21.md` |
+| Unit-test line coverage | 92.6% (743 tests, 2026-10-22); the 63 LLM-generated tests add 2 statements over the hand-written suite | `reports/coverage-2026-10-22.md` |
+| Browser check (Selenium, headless Firefox) | 53 checks pass, including one real question (answer in 3.0 s, all 3 citations grounded, diagram), Explain, CSP/SRI headers and a 390 px phone viewport | `reports/ui-check-2026-10-23.log`, `scripts/ui_check.py` |
 
 ## How it works
 
@@ -106,7 +106,7 @@ On the development VM the app runs in the container `drih-app` on **port 8080**.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/ask` `{question, history?, repo?, model?}` | Answer with evidence: `answer` (simple, technical, diagram, `citations`), `sources` (file, lines, `why`, `in_prompt`), `llm_model`, `prompt_version`, `retrieval_query`, `retrieval_context` (previous turn used for a follow-up's embedding), `warning`, `timings` |
+| `POST /api/ask` `{question, history?, repo?, model?}` | Answer with evidence: `answer` (simple, technical, diagram_type, diagram_code, `citations`), `sources` (file, lines, `why`, `in_prompt`), `llm_model`, `prompt_version`, `retrieval_query`, `retrieval_context` (previous turn used for a follow-up's embedding), `warning`, `timings` |
 | `GET /api/search?q=&k=&repo=&why=` | Instant search, no LLM; `why=true` adds the score breakdown |
 | `GET /api/sourcegraph?q=&k=` | Sourcegraph search with the formulated query, attempts and deep links |
 | `POST /api/explain` `{chunk_id \| file+start_line, question?, model?}` | Markdown explanation of one chunk |
@@ -123,7 +123,7 @@ repository, 404 unknown chunk, 502 LLM or Sourcegraph unavailable, 503 database 
 cd rag
 pip install -r requirements-dev.txt
 ruff check .
-pytest                          # 489 unit tests in seconds, no ML libraries needed
+pytest                          # 759 unit tests in seconds, no ML libraries needed
 pytest -m integration           # real ChromaDB + embedding model (in Docker: see AGENTS.md)
 cd .. && .venv/bin/python scripts/ui_check.py docs/screenshots/ui --no-ask   # browser check (Firefox)
 scripts/coverage.sh             # coverage with / without the generated tests

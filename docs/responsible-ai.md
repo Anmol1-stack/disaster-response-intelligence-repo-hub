@@ -39,7 +39,7 @@ says so ("Not visible in this chunk").
 
 ### 1.2 Retrieval can miss the right code
 
-The model only sees the top 3 retrieved chunks. When none of them is from the
+The model only sees the top 3 retrieved chunks (2 for the local model). When none of them is from the
 right file, the answer is built on the wrong code, and the model cannot know
 that a better file exists.
 
@@ -97,11 +97,11 @@ tuned on the same questions and there is no held-out set. One question is worth
 
 | feature | what it shows | where |
 |---|---|---|
-| evidence always comes from retrieval | the chunks shown as evidence are the chunks that were retrieved and sent to the model, never a list the model wrote; the first three are marked "LLM" because they were its SOURCE 1 to 3 | `rag_api.get_rag_answer`, evidence cards |
+| evidence always comes from retrieval | the chunks shown as evidence are the chunks that were retrieved and sent to the model, never a list the model wrote; the cards the model actually read are marked "in prompt" (the first 3 for a Groq answer, 2 for the local model), so a SOURCE number can be checked against them | `rag_api.get_rag_answer`, evidence cards |
 | "Why this result" | per evidence chunk: semantic similarity (1 minus cosine distance), each hybrid bonus with its weight and the words that matched, the rank after the vector stage, the hybrid stage and the final order, and whether the LLM reranker moved it | `rag_api.score_breakdown` (`sources[].why`), button on each evidence card |
 | grounding badge | "grounded · all N sources cited", "grounded · SOURCE 1, 3", "no citations" or "invalid citation: SOURCE 5"; every "SOURCE n" in the text links to evidence card n | `generator.check_citations` (`answer.citations`) |
-| retrieval query | for a short follow-up, the text that was actually embedded ("Retrieved with: ...") | `retrieval_query` |
-| model, prompt version, provider | e.g. `qwen3.8-27b`, `answer@v2`, `key 1` or `local llama3.2:3b` on every answer; model and prompt version on every explanation and refactor proposal | `llm_model`, `prompt_version`, `llm_provider` |
+| follow-up context | for a follow-up that refers back ("where is it validated?"), the note "Follow-up: the previous question was added to the search (embedding only)" shows the earlier turn that was used | `retrieval_context` |
+| model, prompt version, provider | e.g. `qwen3.8-27b`, `answer@v3`, `key 1` or `local llama3.2:3b` on every answer; model and prompt version on every explanation and refactor proposal | `llm_model`, `prompt_version`, `llm_provider` |
 | timings | total, search, rerank and answer time per request | `timings` |
 | warnings | why the LLM was not used ("Search results only") or that the local model wrote the answer | `warning` |
 | backup diagram | a diagram built from the retrieved code, used when the model's Mermaid diagram is missing or fails to render | `rag_api.build_fallback_diagram` |
@@ -260,7 +260,7 @@ Before acting on an answer, check:
   the method name through Sourcegraph's content search and read every hit.
 - [ ] **Version.** The hub describes Ushahidi at commit `78f81b4`. If the
   deployment runs another version, compare the file there.
-- [ ] **Follow-ups.** If "Retrieved with: ..." shows a rewritten query that
+- [ ] **Follow-ups.** If the "Follow-up: ..." note shows an earlier question that
   misses your point, ask the full question again.
 - [ ] **Unknowns.** "Not visible in this chunk" in an explanation means unknown;
   open the file.
