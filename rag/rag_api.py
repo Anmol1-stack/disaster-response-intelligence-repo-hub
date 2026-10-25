@@ -5,6 +5,7 @@ from pathlib import Path
 
 import config
 import generator
+import intent as intent_routing
 import llm
 import prompts
 from generator import GenerationError, check_citations, explain_chunk, generate_answer, suggest_refactor
@@ -170,6 +171,7 @@ def score_breakdown(result, ranks, llm_used):
         "implementation_score": result.get("implementation_score") or 0,
         "verbatim_identifiers": list(result.get("verbatim_identifiers") or []),
         "defined_identifiers": list(result.get("defined_identifiers") or []),
+        "intent_bonus": round(float(result.get("intent_bonus") or 0), 4),
         "semantic_rank": ranks["semantic"].get(result_key(result), result.get("semantic_rank")),
         "hybrid_rank": hybrid_rank,
         "final_rank": ranks["final"].get(result_key(result)),
@@ -376,6 +378,24 @@ def search_options(retriever, **options):
     return options
 
 
+def accepted_kwargs(function, **options):
+    """The options `function` accepts (by name or **kwargs): newer arguments reach older fakes and tools safely."""
+
+    try:
+
+        parameters = inspect.signature(function).parameters
+
+    except (TypeError, ValueError):
+
+        return {}
+
+    if any(p.kind == p.VAR_KEYWORD for p in parameters.values()):
+
+        return options
+
+    return {k: v for k, v in options.items() if k in parameters}
+
+
 def retriever_search(query, **options):
     """get_retriever().search(query) with the options it accepts (search_options)."""
 
@@ -410,6 +430,125 @@ def local_model_note(provider, model):
     )
 
 
+EVIDENCE_LABELS = {
+    "insufficient": "Not enough evidence",
+    "weak": "Weak evidence",
+    "moderate": "Moderate evidence",
+    "strong": "Strong evidence",
+}
+
+ABSTAIN_WARNING = (
+    "Not enough evidence in the indexed code to answer this confidently, so no model was asked. "
+    "The closest code is listed below; try naming a feature, class or file, or use Code Search."
+)
+
+_COULD_NOT_DETERMINE = "could not determine"
+
+
+def assess_evidence(retrieval, answer=None, follow_up=False):
+    """
+    How well the retrieved code supports an answer ("confidence scoring").
+
+    Level from the best chunk's hybrid score (config.EVIDENCE_* thresholds,
+    calibrated on answerable vs out-of-scope questions): "insufficient"
+    (below EVIDENCE_ABSTAIN_SCORE; never for a follow-up, which leans on
+    the earlier turn - it reads "weak" instead), "weak", "moderate",
+    "strong". With an answer, the citation check and the model's own
+    "could not determine" sentence can lower it: strong needs grounded
+    citations. Returns {"level", "label", "score", "similarity", "reasons"}.
+    """
+
+    hybrid = retrieval.get("hybrid") or []
+
+    best = hybrid[0] if hybrid else {}
+
+    score = float(best.get("score") or 0)
+
+    similarity = float(best.get("similarity") or 0)
+
+    reasons = [f"best match {Path(str(best.get('source') or '?')).name} scores {score:.2f} "
+               f"(meaning similarity {similarity:.2f})" if best else "nothing was retrieved"]
+
+    if score < config.EVIDENCE_ABSTAIN_SCORE:
+
+        level = "weak" if follow_up else "insufficient"
+
+        reasons.append(f"below {config.EVIDENCE_ABSTAIN_SCORE:.2f}: the code base does not seem to cover this"
+                       + (" (kept as weak: a follow-up leans on the earlier turn)" if follow_up else ""))
+
+    elif score < config.EVIDENCE_WEAK_SCORE:
+
+        level = "weak"
+
+        reasons.append(f"below {config.EVIDENCE_WEAK_SCORE:.2f}: only a loose match")
+
+    elif score >= config.EVIDENCE_STRONG_SCORE:
+
+        level = "strong"
+
+    else:
+
+        level = "moderate"
+
+    if answer is not None:
+
+        citations = answer.get("citations") or {}
+
+        text = f"{answer.get('simple', '')} {answer.get('technical', '')}".lower()
+
+        if _COULD_NOT_DETERMINE in text:
+
+            level = "weak"
+
+            reasons.append("the model said it could not determine the answer from the retrieved code")
+
+        elif not citations.get("grounded"):
+
+            if level == "strong":
+
+                level = "moderate"
+
+            reasons.append("the answer does not cite only retrieved code" if citations.get("invalid")
+                           else "the answer cites no retrieved code")
+
+        else:
+
+            reasons.append(f"every citation points at retrieved code ({len(citations.get('cited') or [])} cited)")
+
+    return {
+        "level": level,
+        "label": EVIDENCE_LABELS[level],
+        "score": round(score, 4),
+        "similarity": round(similarity, 4),
+        "reasons": reasons,
+    }
+
+
+def api_catalog(repo=None):
+    """The endpoint -> controller -> method catalog (api_catalog.py), built once from the route files."""
+
+    import api_catalog as catalog_module
+
+    return catalog_module.get_catalog(lambda name: get_retriever().chunk_metadata(name, types=("method", "class", "file")),
+                                      effective_repo(repo) or config.DEFAULT_REPO)
+
+
+def matching_endpoints(question, repo=None, limit=8):
+    """Catalog endpoints that share words with an API question; [] when the catalog is unavailable."""
+
+    import api_catalog as catalog_module
+
+    try:
+
+        return catalog_module.match_endpoints(api_catalog(repo), question, limit=limit)
+
+    except Exception as error:   # the catalog is an extra: never fail the answer for it
+
+        print(f"API catalog unavailable: {error}")
+
+        return []
+
+
 def get_rag_answer(question, history=None, repo=None, model=None):
     """
     Run retrieval + generation for one question.
@@ -438,6 +577,12 @@ def get_rag_answer(question, history=None, repo=None, model=None):
       warning           - why the LLM was not used, or a note on a local answer
       repo              - the repository searched ("all" = every repository)
       timings           - milliseconds spent in retrieval, reranking, generation
+      intent            - question type (intent.detect_intent): it adds a small
+                          retrieval bonus and shapes the answer (answer@v4)
+      evidence          - {"level", "label", "score", "similarity", "reasons"}
+                          from assess_evidence (confidence scoring)
+      abstained         - True when the evidence was too weak to answer: no
+                          LLM call was made (neither rerank nor answer)
 
     `history` is [{role, content}, ...] (newest last), `repo` filters by
     repository, `model` picks one id from config.LLM_MODELS (an unknown
@@ -454,28 +599,51 @@ def get_rag_answer(question, history=None, repo=None, model=None):
 
     retriever = get_retriever()
 
-    # The question stays the question: only the embedding sees the context
-    options = search_options(retriever, context=retrieval_context(question, history), repo=repo, model=model)
+    # Question type (intent.py): a small retrieval bonus + the answer's shape
+    detected = intent_routing.detect_intent(question)
+
+    context = retrieval_context(question, history)
+
+    # The question stays the question: only the embedding sees the context.
+    # A first question with too weak evidence will not be answered, so the
+    # retriever skips the LLM reranker for it too (no key is spent).
+    options = search_options(
+        retriever, context=context, repo=repo, model=model, intent=detected["intent"],
+        skip_rerank_below=None if context else config.EVIDENCE_ABSTAIN_SCORE,
+    )
 
     retrieval = retriever.search(question, **options)
 
     shown = retrieval["final"][:ANSWER_CONTEXT_K]
 
+    evidence = assess_evidence(retrieval, follow_up=bool(context))
+
+    abstained = evidence["level"] == "insufficient"
+
     warning = None
 
     generation_started = time.perf_counter()
 
-    try:
+    if abstained:
 
-        answer = generate_answer(question, shown, history=history, model=model)
-
-    except GenerationError as error:
-
-        # During a crisis, retrieved code is still useful when the
-        # LLM is down or rate limited - return it with a warning.
         answer = None
 
-        warning = str(error)
+        warning = ABSTAIN_WARNING
+
+    else:
+
+        try:
+
+            answer = generate_answer(question, shown, history=history, model=model,
+                                     **accepted_kwargs(generate_answer, intent=detected["intent"]))
+
+        except GenerationError as error:
+
+            # During a crisis, retrieved code is still useful when the
+            # LLM is down or rate limited - return it with a warning.
+            answer = None
+
+            warning = str(error)
 
     generation_ms = round((time.perf_counter() - generation_started) * 1000)
 
@@ -503,6 +671,8 @@ def get_rag_answer(question, history=None, repo=None, model=None):
         # model (which saw 2) is invalid, matching the UI's "not in the prompt" toast
         answer["citations"] = check_citations(answer, shown[:read])
 
+        evidence = assess_evidence(retrieval, answer=answer, follow_up=bool(context))
+
     if local and warning is None:
 
         warning = local_model_note(provider, model)
@@ -528,6 +698,11 @@ def get_rag_answer(question, history=None, repo=None, model=None):
         "retrieval_context": options.get("context"),
         "warning": warning,
         "repo": repo or ALL_REPOS,
+        "intent": detected,
+        "evidence": evidence,
+        "abstained": abstained,
+        # API questions also list the matching endpoints from the route files
+        "endpoints": matching_endpoints(question, repo) if detected["intent"] == "api" else [],
         "timings": {
             **retrieval["timings"],
             "generation_ms": generation_ms,
@@ -547,12 +722,16 @@ def search_code(query, k=SEARCH_K, repo=None):
 
     repo = effective_repo(repo)
 
-    retrieval = retriever_search(query, use_llm=False, repo=repo)
+    detected = intent_routing.detect_intent(query)
+
+    retrieval = retriever_search(query, use_llm=False, repo=repo, intent=detected["intent"])
 
     return {
         "query": query,
         "repo": repo or ALL_REPOS,
         "results": [to_source(r) for r in retrieval["hybrid"][:k]],
+        "intent": detected,
+        "evidence": assess_evidence(retrieval),
         "timings": retrieval["timings"],
     }
 

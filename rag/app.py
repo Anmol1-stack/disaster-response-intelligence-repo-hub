@@ -811,12 +811,18 @@ def search_with_why(query, k, repo):
 
     repo = rag_api.effective_repo(repo)
 
-    retrieval = rag_api.retriever_search(query, use_llm=False, repo=repo)
+    import intent as intent_routing
+
+    detected = intent_routing.detect_intent(query)
+
+    retrieval = rag_api.retriever_search(query, use_llm=False, repo=repo, intent=detected["intent"])
 
     return {
         "query": query,
         "repo": repo or rag_api.ALL_REPOS,
         "results": rag_api.sources_with_why(retrieval, k),
+        "intent": detected,
+        "evidence": rag_api.assess_evidence(retrieval),
         "timings": retrieval["timings"],
     }
 
@@ -919,6 +925,18 @@ def with_ui_settings(stats):
     })
 
     return stats
+
+
+@app.get("/api/catalog")
+def catalog(repo: Optional[str] = Query(default=None, max_length=100)):
+    """
+    The API catalog: every HTTP endpoint the indexed code base declares
+    (method, path, middleware) -> controller -> method -> handler lines,
+    read from its route files (api_catalog.py). No LLM; built once.
+    """
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.api_catalog(repo))
 
 
 @app.get("/api/stats")

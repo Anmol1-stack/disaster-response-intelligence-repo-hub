@@ -14,6 +14,7 @@ import threading
 import time
 
 import config
+import intent as intent_routing
 
 
 STOPWORDS = {
@@ -812,6 +813,23 @@ class Retriever:
 
         return result_from_row(rows["ids"][0], rows["documents"][0], rows["metadatas"][0])
 
+    def chunk_metadata(self, repo=None, types=("method",)):
+        """
+        Metadata of every chunk of `repo` (None = all) whose type is in
+        `types`, without documents or embeddings: the class / method /
+        line-range map that the API catalog and impact analysis navigate.
+        """
+
+        clauses = [{"type": {"$in": list(types)}}]
+
+        if repo:
+
+            clauses.append({"repo": repo})
+
+        where = clauses[0] if len(clauses) == 1 else {"$and": clauses}
+
+        return list(self.collection.get(where=where, include=["metadatas"])["metadatas"] or [])
+
     def find_chunk(self, repo, file, start_line):
         """
         The chunk of `file` (repo-relative source path, or a bare file
@@ -1047,7 +1065,7 @@ class Retriever:
         return results
 
     def search(self, question, use_llm=True, repo=None, model=None, candidates=None, rerank_top_k=None,
-               use_query_instruction=None, include_docs=True, context=None):
+               use_query_instruction=None, include_docs=True, context=None, intent=None, skip_rerank_below=None):
         """
         Full pipeline. Returns all three orderings so the evaluation
         can compare them:
@@ -1071,6 +1089,12 @@ class Retriever:
                        to a file named in that turn. The LLM reranker sees
                        the question plus a labelled "(Follow-up to: ...)"
                        line, because it picks the chunks the answer uses.
+        intent       - question type from intent.detect_intent ("permission",
+                       "api", ...): chunks where that type is answered get
+                       intent.INTENT_BONUS on their hybrid score (None = off)
+        skip_rerank_below - no LLM rerank when the best hybrid score is
+                       below this (the caller will not answer from such weak
+                       evidence, so the reranker call would be wasted)
         """
 
         started = time.perf_counter()
@@ -1128,7 +1152,23 @@ class Retriever:
             repo=repo, include_docs=include_docs, offset=candidates + len(extras),
         )
 
-        hybrid = hybrid_rank(semantic + extras)
+        pool = semantic + extras
+
+        # Question-type routing: a small bonus for chunks where questions of
+        # this type are answered (intent.py), applied before the hybrid sort
+        if intent:
+
+            for r in pool:
+
+                bonus = intent_routing.intent_bonus(intent, r)
+
+                if bonus:
+
+                    r["score"] += bonus
+
+                    r["intent_bonus"] = bonus
+
+        hybrid = hybrid_rank(pool)
 
         retrieval_ms = round((time.perf_counter() - started) * 1000)
 
@@ -1140,7 +1180,9 @@ class Retriever:
 
         rerank_ms = 0
 
-        if use_llm:
+        weak = skip_rerank_below is not None and (not hybrid or float(hybrid[0].get("score") or 0) < skip_rerank_below)
+
+        if use_llm and not weak:
 
             import llm
 
@@ -1174,6 +1216,7 @@ class Retriever:
             "final": final,
             "llm_used": llm_used,
             "llm_model": llm_model,
+            "intent": intent,
             "timings": {
                 "retrieval_ms": retrieval_ms,
                 "rerank_ms": rerank_ms,

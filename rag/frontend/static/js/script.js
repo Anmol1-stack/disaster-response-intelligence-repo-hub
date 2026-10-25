@@ -7,7 +7,6 @@ const THEME_KEY = 'drih-theme';
 const SOURCEGRAPH_KEY = 'drih-sourcegraph';      // 'off' = do not call sourcegraph.com
 const ACCESS_TOKEN_KEY = 'drih-access-token';    // the server's HUB_ACCESS_TOKEN, once the user gave it
 const TOKEN_HEADER = 'X-Hub-Token';
-const ALL_REPOS = 'all';
 const DEFAULT_RERANK_TOP_K = 25;                 // config.RERANK_TOP_K, overridden by /api/stats
 const HISTORY_TURNS = 6;                         // turns sent with a follow-up (generator.HISTORY_TURNS)
 const HISTORY_TURN_CHARS = 2000;                 // per-turn limit accepted by /api/ask
@@ -306,7 +305,8 @@ function toggleTheme() {
 function switchTab(tabId) {
     document.querySelectorAll('.tab-content').forEach(tab => tab.classList.toggle('active', tab.id === tabId));
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
-    const focus = { home: 'searchInput', codesearch: 'codeSearchInput' }[tabId];
+    if (tabId === 'catalog') loadCatalog();
+    const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter' }[tabId];
     if (focus) setTimeout(() => $(focus).focus(), 50);
 }
 
@@ -556,6 +556,127 @@ function citationBadgeHtml(citations, inPrompt) {
     return `<span class="meta-chip grounding ${level}" title="${escapeHtml(title)}"><i class="ph ${icon}"></i> ${escapeHtml(label)}</span>`;
 }
 
+// ------------------------------------------------------------
+// API Catalog (GET /api/catalog): endpoint -> controller -> method, read from the route files
+// ------------------------------------------------------------
+let catalogData = null;
+const catalogChunks = new Map();
+const METHOD_CLASS = { GET: 'm-get', POST: 'm-post', PUT: 'm-put', PATCH: 'm-patch', DELETE: 'm-delete' };
+
+function endpointKey(e) {
+    return `${e.method} ${e.path} ${e.controller}@${e.action}`;
+}
+
+function handlerLabel(e) {
+    if (!e.controller) return '<span class="muted">no controller</span>';
+    if (e.controller === 'closure') return '<span class="muted">inline function</span>';
+    const inherited = e.handler && e.handler.inherited_from ? ` <span class="catalog-note" title="${escapeHtml(e.controller)} does not define ${escapeHtml(e.action)} itself: the code is in its parent class">inherited from ${escapeHtml(e.handler.inherited_from)}</span>` : '';
+    return `<span class="catalog-handler">${escapeHtml(e.controller)}::${escapeHtml(e.action || '?')}</span>${inherited}`;
+}
+
+function middlewareChips(list) {
+    return (list || []).map(m => {
+        const auth = /^auth/.test(m);
+        const title = auth ? 'Login required (authenticated API token)' : (/^scope:/.test(m) ? 'OAuth scope the client token must have' : 'Middleware');
+        return `<span class="mw-chip ${auth ? 'auth' : ''}" title="${escapeHtml(title)}">${auth ? '<i class="ph ph-lock-simple"></i> ' : ''}${escapeHtml(m)}</span>`;
+    }).join('');
+}
+
+function endpointRowHtml(e, compact = false) {
+    const key = endpointKey(e);
+    const h = e.handler;
+    if (h) catalogChunks.set(key, { file: h.file, start_line: h.start_line, end_line: h.end_line, repo: defaultRepo(), class: e.controller, method: e.action, type: 'method' });
+    const code = h ? safeUrl(githubUrl(h.file, h.start_line, h.end_line, defaultRepo())) : '';
+    const route = safeUrl(githubUrl(e.route_file, e.route_line, e.route_line, defaultRepo()));
+    const buttons = [
+        code ? `<a class="source-link" href="${code}" target="_blank" rel="noopener" title="${escapeHtml(h.file)} lines ${h.start_line}-${h.end_line}"><i class="ph ph-github-logo"></i> Handler code</a>` : '',
+        route ? `<a class="source-link" href="${route}" target="_blank" rel="noopener" title="Where the route is declared: ${escapeHtml(e.route_file)}:${e.route_line}"><i class="ph ph-signpost"></i> Route</a>` : '',
+        h && !compact && !h.class_only ? `<button type="button" data-action="catalog-explain" title="Ask the LLM what this handler does"><i class="ph ph-sparkle"></i> Explain</button>` : '',
+        !compact ? `<button type="button" data-action="catalog-ask" title="Put a question about this endpoint into Ask"><i class="ph ph-chat-circle-dots"></i> Ask about it</button>` : '',
+    ].join('');
+    return `
+        <div class="catalog-row" data-key="${escapeHtml(key)}">
+            <div class="catalog-main">
+                <span class="http-method ${METHOD_CLASS[e.method] || ''}">${escapeHtml(e.method)}</span>
+                <code class="catalog-path">${escapeHtml(e.path)}</code>
+                <i class="ph ph-arrow-right catalog-arrow"></i>
+                ${handlerLabel(e)}
+            </div>
+            <div class="catalog-sub">${middlewareChips(e.middleware)}<span class="spacer"></span><div class="source-actions">${buttons}</div></div>
+            <div class="tool-slot"></div>
+        </div>`;
+}
+
+async function loadCatalog() {
+    if (catalogData) return renderCatalog();
+    try {
+        catalogData = await readJson(await apiFetch('/api/catalog'));
+        $('navCatalogCount').textContent = fmtNum(catalogData.count || 0);
+        renderCatalog();
+    } catch (error) {
+        $('catalogList').innerHTML = renderErrorCard(error.message || 'Could not load the catalog.', 'API catalog unavailable');
+    }
+}
+
+function renderCatalog() {
+    if (!catalogData) return;
+    const words = $('catalogFilter').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const version = $('catalogVersion').value;
+    const method = $('catalogMethod').value;
+    const shown = (catalogData.endpoints || []).filter(e => {
+        if (version && e.version !== version) return false;
+        if (method && e.method !== method) return false;
+        const text = `${e.method} ${e.path} ${e.controller} ${e.action} ${(e.middleware || []).join(' ')} ${e.handler ? e.handler.file : ''}`.toLowerCase();
+        return words.every(w => text.includes(w));
+    });
+    const auth = shown.filter(e => (e.middleware || []).some(m => /^auth/.test(m))).length;
+    $('catalogMeta').innerHTML = `<span class="meta-chip strong"><i class="ph ph-plugs-connected"></i> ${shown.length} of ${catalogData.count} endpoints</span>
+        <span class="meta-chip" title="Endpoints whose route group requires a logged-in user"><i class="ph ph-lock-simple"></i> ${auth} need a login</span>
+        <span class="meta-chip" title="Route files read: ${escapeHtml((catalogData.route_files || []).join(', '))}"><i class="ph ph-files"></i> ${(catalogData.route_files || []).length} route files</span>
+        <span class="meta-chip" title="Endpoints whose handler method was found in the index"><i class="ph ph-link"></i> ${catalogData.resolved} linked to code</span>`;
+    $('catalogList').innerHTML = shown.length
+        ? shown.map(e => endpointRowHtml(e)).join('')
+        : '<div class="empty-state"><i class="ph ph-funnel-x"></i>No endpoint matches this filter.</div>';
+}
+
+function endpointsCardHtml(endpoints) {
+    if (!endpoints || !endpoints.length) return '';
+    return `
+        <div class="info-card catalog-card">
+            <div class="card-header"><i class="ph ph-plugs-connected"></i> Matching endpoints <span class="pill">from the route files</span></div>
+            <div class="card-body catalog-list compact">${endpoints.map(e => endpointRowHtml(e, true)).join('')}</div>
+        </div>`;
+}
+
+// Question type from intent.py (the server routes every question): a chip that says what the
+// hub took the question for and what that changed
+const INTENT_ICONS = { permission: 'ph-shield-check', api: 'ph-plugs-connected', flow: 'ph-flow-arrow', locate: 'ph-map-pin', explain: 'ph-lightbulb' };
+const INTENT_EFFECTS = {
+    permission: 'Policy, authorizer and role classes got a small ranking bonus, and the answer focuses on who may do what and where it is checked.',
+    api: 'Route files and controllers got a small ranking bonus, and the answer leads with endpoint → controller → method.',
+    flow: 'The answer is written as numbered steps in the order they happen.',
+    locate: 'The answer leads with the exact files, classes and methods.',
+    explain: 'The answer explains how it works, from the purpose to the details.',
+};
+
+function intentChipHtml(intent) {
+    if (!intent || !intent.intent) return '';
+    const name = String(intent.intent);
+    const why = intent.matched ? `Detected from “${intent.matched}”. ` : 'No specific type matched, so it is treated as an explanation. ';
+    const title = `Question type: ${intent.label} (${intent.description || ''}). ${why}${INTENT_EFFECTS[name] || ''}`;
+    return `<span class="meta-chip intent" title="${escapeHtml(title)}"><i class="ph ${INTENT_ICONS[name] || 'ph-question'}"></i> ${escapeHtml(intent.label || name)}</span>`;
+}
+
+// Evidence strength from rag_api.assess_evidence (confidence scoring)
+const EVIDENCE_STYLES = { strong: ['ok', 'ph-seal-check'], moderate: ['', 'ph-gauge'], weak: ['warn', 'ph-warning'], insufficient: ['bad', 'ph-prohibit'] };
+
+function evidenceChipHtml(evidence) {
+    if (!evidence || !evidence.level) return '';
+    const [style, icon] = EVIDENCE_STYLES[evidence.level] || ['', 'ph-gauge'];
+    const title = `${evidence.label}: ${(evidence.reasons || []).join('; ')}.\nThe level comes from how well the best retrieved code matches (thresholds calibrated on answerable and unanswerable questions) and, for an answer, from its citations.`;
+    return `<span class="meta-chip grounding evidence ${style}" title="${escapeHtml(title)}"><i class="ph ${icon}"></i> ${escapeHtml(evidence.label)}</span>`;
+}
+
 // data = { answer: {simple, technical, diagram_type, diagram_code, fallback_diagram_code, citations} | null,
 //          sources: [{id, repo, file, start_line, end_line, class, method, type, score, content, why, in_prompt}],
 //          llm_used, llm_provider, llm_model, prompt_version, retrieval_query, retrieval_context, warning, repo, timings }
@@ -572,6 +693,7 @@ function renderRichAnswer(aiMsgId, data) {
     const inPrompt = sources.filter(s => s.in_prompt === true).length;
 
     let html = `<div class="answer-meta">`;
+    html += intentChipHtml(data.intent) + evidenceChipHtml(data.evidence);
     html += `<span class="meta-chip strong"><i class="ph ph-timer"></i> ${fmtMs(t.total_ms ?? data.clientMs)}</span>`;
     if (t.retrieval_ms != null) html += `<span class="meta-chip" title="vector + hybrid search"><i class="ph ph-magnifying-glass"></i> search ${fmtMs(t.retrieval_ms)}</span>`;
     if (data.llm_used) {
@@ -589,7 +711,7 @@ function renderRichAnswer(aiMsgId, data) {
         html += `<span class="meta-chip" title="Model that wrote this answer (${escapeHtml(data.llm_model)})"><i class="ph ph-robot"></i> ${escapeHtml(String(data.llm_model).split('/').pop())}</span>`;
     }
     if (data.prompt_version) {
-        html += `<span class="meta-chip" title="Prompt template version: ${escapeHtml(promptVersion('answer', 'answer@v3'))} is the default (names the repository and its languages; a follow-up adds the conversation to the same template), ${escapeHtml(promptVersion('local_answer', 'local_answer@v2'))} the local model's compact prompt"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>`;
+        html += `<span class="meta-chip" title="Prompt template version: ${escapeHtml(promptVersion('answer', 'answer@v4'))} is the default (names the repository and its languages; a follow-up adds the conversation to the same template), ${escapeHtml(promptVersion('local_answer', 'local_answer@v2'))} the local model's compact prompt"><i class="ph ph-scroll"></i> ${escapeHtml(data.prompt_version)}</span>`;
     }
     if (data.llm_provider && String(data.llm_provider).startsWith('ollama')) {
         html += `<span class="meta-chip strong" title="Answered by the local model on the server's CPU (the note below says why)"><i class="ph ph-cpu"></i> local ${escapeHtml(String(data.llm_provider).split(':').slice(1).join(':'))}</span>`;
@@ -606,13 +728,28 @@ function renderRichAnswer(aiMsgId, data) {
 
     html += `<div class="answer-stack">`;
 
-    if (data.warning) {
+    if (data.abstained) {
+        html += `
+            <div class="info-card warning-card abstain-card">
+                <div class="card-header warning-header"><i class="ph ph-prohibit"></i> Not enough evidence</div>
+                <div class="card-body">
+                    <p>${escapeHtml(data.warning || '')}</p>
+                    <ul class="abstain-tips">
+                        <li>Name the feature, class or file you mean (for example <em>PostController</em> or <em>data sources</em>).</li>
+                        <li>Check that the question is about the Ushahidi platform code.</li>
+                        <li>Use <strong>Code Search</strong> to browse the closest matches instantly.</li>
+                    </ul>
+                </div>
+            </div>`;
+    } else if (data.warning) {
         html += `
             <div class="info-card warning-card">
                 <div class="card-header warning-header"><i class="ph ph-warning-circle"></i> ${data.llm_used ? 'Note' : 'Search results only'}</div>
                 <div class="card-body">${escapeHtml(data.warning)}</div>
             </div>`;
     }
+
+    html += endpointsCardHtml(data.endpoints);
 
     if (answer.simple) {
         html += `
@@ -646,7 +783,7 @@ function renderRichAnswer(aiMsgId, data) {
         html += `
             <div class="info-card sources-container green-card">
                 <div class="card-header green-header" data-action="toggle-sources" role="button" tabindex="0" aria-expanded="${answer.simple ? 'false' : 'true'}">
-                    <i class="ph ph-file-code"></i> Repository Evidence
+                    <i class="ph ph-file-code"></i> ${data.abstained ? 'Closest code (not a confident match)' : 'Repository Evidence'}
                     <span class="pill">${sources.length} retrieved chunks</span>
                     ${inPrompt
                         ? `<span class="pill" title="SOURCE 1-${inPrompt} were in the model's prompt; the rest are shown for context">${inPrompt} sent to the model</span>`
@@ -884,6 +1021,21 @@ function runAction(button) {
         case 'toggle-sources':
             toggleSources(button);
             break;
+        case 'catalog-explain': {
+            const row = button.closest('.catalog-row');
+            const handler = row && catalogChunks.get(row.dataset.key);
+            if (handler) runTool('explain', row, handler, button);
+            break;
+        }
+        case 'catalog-ask': {
+            const row = button.closest('.catalog-row');
+            if (row) {
+                const [method, path] = row.dataset.key.split(' ');
+                switchTab('home');
+                fillSearch(`What does ${method} ${path} do, and who is allowed to call it?`);
+            }
+            break;
+        }
         case 'toggle-history': {
             const hidden = button.nextElementSibling.classList.toggle('hidden');
             button.setAttribute('aria-expanded', String(!hidden));
@@ -1218,7 +1370,7 @@ async function runLocalSearch(query, k, repo) {
         const ms = Math.round(performance.now() - started);
         meta.innerHTML = `<span class="meta-chip strong"><i class="ph ph-lightning"></i> ${results.length} results in ${fmtMs(ms)}</span>
                           <span class="meta-chip" title="embedding + vector query + hybrid scoring"><i class="ph ph-magnifying-glass"></i> retrieval ${fmtMs(data.timings && data.timings.retrieval_ms)}</span>
-                          <span class="meta-chip" title="repository filter"><i class="ph ph-books"></i> ${escapeHtml(data.repo || repo || ALL_REPOS)}</span>`;
+                          ${intentChipHtml(data.intent)}${evidenceChipHtml(data.evidence)}`;
         releaseChunks(list);
         list.innerHTML = results.length
             ? results.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: true })).join('')
@@ -1374,6 +1526,9 @@ function wireControls() {
     $('newChatBtn').addEventListener('click', newChat);
     $('askSendBtn').addEventListener('click', askQuestion);
     $('codeSearchSendBtn').addEventListener('click', runCodeSearch);
+    $('catalogFilter').addEventListener('input', renderCatalog);
+    $('catalogVersion').addEventListener('change', renderCatalog);
+    $('catalogMethod').addEventListener('change', renderCatalog);
     $('clearHistoryBtn').addEventListener('click', clearHistory);
     $('diagramModal').addEventListener('click', closeDiagramModal);
     document.querySelectorAll('.qcard[data-question]').forEach(card => card.addEventListener('click', () => askSuggestion(card.dataset.question)));

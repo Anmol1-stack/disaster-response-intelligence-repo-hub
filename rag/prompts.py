@@ -96,6 +96,27 @@ REPOSITORY CONTEXT:
 )
 
 
+# v4 (the default since 2026-10-25) = v3 + the question type from intent.py
+# ({intent_label}) and its answer-shape instruction ({intent_instruction}):
+# file locations first for "Find code", numbered steps for "Trace a flow",
+# who may do what for "Permissions", endpoint -> controller -> method for
+# "API & routes". Grounding, citation and JSON rules are unchanged (rule 7
+# only says the type shapes the content, not the keys).
+ANSWER_V4 = _ANSWER_HEAD_V3 + """
+QUESTION TYPE: {intent_label}
+{intent_instruction}
+{history}
+REPOSITORY CONTEXT:
+{context}""" + _ANSWER_TAIL.replace(
+    "\n\nCRITICAL:",
+    "\n6. If a PREVIOUS CONVERSATION is shown, it only tells you what words like \"it\" or \"that method\" refer to. "
+    "Evidence must still come from the REPOSITORY CONTEXT above; never cite the conversation as a SOURCE."
+    "\n7. Follow the QUESTION TYPE guidance for what the \"simple\" and \"technical\" texts focus on; "
+    "the JSON keys and every rule above stay the same."
+    "\n\nCRITICAL:",
+)
+
+
 # ---- rerank ----------------------------------------------------------------
 # v1 stays the default although it says "a PHP repository" for every
 # repository: the benchmark numbers (MRR@10 0.853 with qwen/qwen3.8-27b
@@ -255,6 +276,16 @@ PROMPTS = {
                          "for questions with and without history, so one template serves both",
             "since": "2026-10-21",
         },
+        "v4": {
+            "template": ANSWER_V4,
+            "purpose": "Default answer prompt: v3 plus the question type detected by intent.py and an instruction for "
+                       "the shape of the answer (locations first, numbered steps, who may do what, or endpoint -> "
+                       "controller -> method).",
+            "technique": "everything in v3; rule-based query-intent routing feeds a QUESTION TYPE line and a "
+                         "type-specific instruction (rule 7) that shapes the content while the JSON keys, the "
+                         "grounding contract and the citation rule stay unchanged",
+            "since": "2026-10-25",
+        },
     },
     "rerank": {
         "v1": {
@@ -324,7 +355,7 @@ PROMPTS = {
 }
 
 DEFAULTS = {
-    "answer": "v3",
+    "answer": "v4",
     "rerank": "v1",
     "local_answer": "v2",
     "explain": "v1",

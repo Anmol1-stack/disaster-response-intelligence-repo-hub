@@ -292,6 +292,21 @@ REPOS = {
     },
 }
 
+# Evidence strength of the best retrieved chunk (its hybrid score: cosine
+# similarity plus the name / word / question-type bonuses). Calibrated on
+# 2026-10-25 against the 33 answerable benchmark questions (lowest 0.68)
+# and 12 questions the code base cannot answer (eval/out_of_scope.json;
+# 8 of them below 0.60): reports/evidence-calibration-2026-10-25.json.
+# Below EVIDENCE_ABSTAIN_SCORE the hub says "not enough evidence" and makes
+# no LLM call (a first question only: a follow-up leans on the earlier
+# turn); below EVIDENCE_WEAK_SCORE the answer is flagged as weak; from
+# EVIDENCE_STRONG_SCORE on (with grounded citations) as strong.
+EVIDENCE_ABSTAIN_SCORE = float(os.environ.get("EVIDENCE_ABSTAIN_SCORE", "0.60"))
+
+EVIDENCE_WEAK_SCORE = float(os.environ.get("EVIDENCE_WEAK_SCORE", "0.70"))
+
+EVIDENCE_STRONG_SCORE = float(os.environ.get("EVIDENCE_STRONG_SCORE", "0.85"))
+
 # Repository searched when a request names none (the course project's
 # main code base); the API/UI default, and the default of evaluate.py,
 # search.py and tools/sourcegraph_eval.py ("all" = every repository)

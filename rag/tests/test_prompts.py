@@ -29,7 +29,7 @@ def test_list_prompts_reports_default_and_versions():
     listing = prompts.list_prompts()
 
     assert listing["answer"] == {
-        "default": "v3", "versions": ["v1", "v2", "v3"], "purpose": prompts.PROMPTS["answer"]["v3"]["purpose"],
+        "default": "v4", "versions": ["v1", "v2", "v3", "v4"], "purpose": prompts.PROMPTS["answer"]["v4"]["purpose"],
     }
     assert listing["local_answer"]["default"] == "v2" and listing["local_answer"]["versions"] == ["v1", "v2"]
     # rerank v1 stays the default: MRR@10 0.853 was measured with its exact text
@@ -230,10 +230,10 @@ HISTORY_BLOCK = "PREVIOUS CONVERSATION (oldest first; for reference resolution o
 def test_answer_prompt_is_v3_and_shows_the_history_block_only_with_usable_history():
     for history in (None, [], [{"role": "user", "content": "   "}]):
         text, tag = generator.answer_prompt("q", [RESULT], history=history)
-        assert tag == "answer@v3" and HISTORY_BLOCK not in text
+        assert tag == "answer@v4" and HISTORY_BLOCK not in text
 
     text, tag = generator.answer_prompt("q", [RESULT], history=[{"role": "user", "content": "Where is X?"}])
-    assert tag == "answer@v3"
+    assert tag == "answer@v4"
     assert HISTORY_BLOCK in text and "User: Where is X?" in text
     assert text.index("USER QUESTION:") < text.index(HISTORY_BLOCK) < text.index("REPOSITORY CONTEXT:")
     assert text.startswith("\nYou are a codebase assistant for the Ushahidi crisis-mapping platform (PHP).\n")

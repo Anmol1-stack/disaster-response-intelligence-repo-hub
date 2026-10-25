@@ -343,6 +343,7 @@ def why_pipeline(fake_pipeline):
     fake_pipeline.effective_repo = lambda repo: None if repo == "all" else (repo or "ushahidi")
     fake_pipeline.retriever_search = retriever_search
     fake_pipeline.sources_with_why = sources_with_why
+    fake_pipeline.assess_evidence = lambda result: {"level": "strong", "checked": result is retrieval}
     fake_pipeline.search_code = raising(AssertionError("why=true must not go through search_code"))
 
     return fake_pipeline
@@ -358,11 +359,13 @@ def test_search_with_why_adds_the_score_breakdown_without_the_llm(client, why_pi
         "repo": "ushahidi",
         "results": [{"file": "a.php", "why": {"semantic_rank": 2, "hybrid_rank": 1, "final_rank": 1,
                                               "reranked_by_llm": False}}],
+        "intent": {"intent": "explain", "label": "Explain", "description": "How something works", "matched": ""},
+        "evidence": {"level": "strong", "checked": True},
         "timings": {"retrieval_ms": 12},
     }
-    # the default repository is filled in and the LLM reranker stays off
+    # the default repository is filled in, the LLM reranker stays off, the question type is routed
     assert why_pipeline.calls == [
-        ("retriever_search", "map pin", {"use_llm": False, "repo": "ushahidi"}),
+        ("retriever_search", "map pin", {"use_llm": False, "repo": "ushahidi", "intent": "explain"}),
         ("sources_with_why", True, 1),
     ]
 

@@ -205,6 +205,8 @@ def main(argv=None):
                         help=f"only chunks of this repository (default: config.DEFAULT_REPO = {config.DEFAULT_REPO}, "
                              f"like the API; '{ALL_REPOS}' = every repository)")
 
+    parser.add_argument("--intent", action="store_true", help="route each question by type (intent.detect_intent): type bonus in the hybrid score")
+
     parser.add_argument("--label", default=None, help="free text stored with the results (e.g. 'phase6 baseline')")
 
     parser.add_argument("--model", default=None, help="LLM model id for the reranker (default: config.GROQ_MODEL)")
@@ -229,6 +231,10 @@ def main(argv=None):
         "docs": not args.no_docs,
         "repo": repo or ALL_REPOS,
     }
+
+    if args.intent:
+
+        settings["intent"] = "routed"
 
     search_options = {
         "repo": repo,
@@ -269,6 +275,12 @@ def main(argv=None):
             time.sleep(args.pause)
 
         started = time.perf_counter()
+
+        if args.intent:
+
+            from intent import detect_intent
+
+            search_options["intent"] = detect_intent(item["question"])["intent"]
 
         retrieval = retriever.search(item["question"], use_llm=use_llm, **search_options)
 

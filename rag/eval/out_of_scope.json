@@ -1,0 +1,17 @@
+{
+  "note": "Questions the Ushahidi code base cannot answer: each topic was checked absent (grep over the indexed folders at the pinned commit, 2026-10-25). Used to calibrate the 'not enough evidence' threshold together with the 33 answerable benchmark questions (eval/questions.json); never used for training.",
+  "questions": [
+    "How is the Kubernetes Helm chart configured for autoscaling?",
+    "Where is the TensorFlow model that classifies uploaded images?",
+    "Where is the GraphQL schema for reports defined?",
+    "How is the blockchain ledger of reports validated?",
+    "Which Kafka topic receives new crisis reports?",
+    "Where are the Django models for user profiles?",
+    "How do I bake a chocolate cake?",
+    "What is the weather forecast for tomorrow?",
+    "Where is the WebAssembly module compiled?",
+    "How does the recommendation engine train its embeddings?",
+    "How are credit card payments processed?",
+    "Which machine learning model predicts disaster severity?"
+  ]
+}

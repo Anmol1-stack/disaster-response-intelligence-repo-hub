@@ -1098,3 +1098,34 @@ a.meta-chip.link:hover { background: color-mix(in srgb, var(--violet) 12%, trans
     .why-panel, .tool-result:not(.error) { padding-left: 0.75rem; padding-right: 0.75rem; }
     .repo-chip { border-radius: 10px; }
 }
+
+/* ---------- question type + evidence (intent routing, confidence scoring) ---------- */
+.meta-chip.intent { color: var(--text); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.meta-chip.intent i { color: var(--accent); }
+.abstain-card .card-body p { margin: 0 0 0.5rem; }
+.abstain-tips { margin: 0; padding-left: 1.2rem; line-height: 1.6; color: var(--text-2); }
+
+/* ---------- API catalog ---------- */
+.catalog-controls { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.8rem; }
+.catalog-controls .search-box { flex: 1 1 280px; margin: 0; }
+.catalog-controls select { background: var(--surface-2, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 0.45rem 0.6rem; }
+.catalog-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.8rem; }
+.catalog-list.compact { margin-top: 0; }
+.catalog-row { border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 0.8rem; background: color-mix(in srgb, var(--text) 3%, transparent); min-width: 0; }
+.catalog-main { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; min-width: 0; }
+.catalog-path { font-family: var(--mono, ui-monospace, monospace); font-size: 0.9rem; color: var(--text); overflow-wrap: anywhere; }
+.catalog-arrow { color: var(--text-3); }
+.catalog-handler { font-family: var(--mono, ui-monospace, monospace); font-size: 0.85rem; color: var(--green); overflow-wrap: anywhere; }
+.catalog-note { font-size: 0.75rem; color: var(--text-3); }
+.catalog-sub { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.45rem; }
+.catalog-sub .spacer { flex: 1; }
+.http-method { font-family: var(--mono, ui-monospace, monospace); font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 6px; border: 1px solid currentColor; color: var(--text-2); min-width: 3.6rem; text-align: center; }
+.http-method.m-get { color: var(--green); }
+.http-method.m-post { color: var(--accent); }
+.http-method.m-put, .http-method.m-patch { color: #60a5fa; }
+.http-method.m-delete { color: var(--red); }
+:root[data-theme="light"] .http-method.m-put, :root[data-theme="light"] .http-method.m-patch { color: #1d4ed8; }
+.mw-chip { font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px dashed var(--border); color: var(--text-2); }
+.mw-chip.auth { border-style: solid; color: var(--accent); }
+:root[data-theme="light"] .mw-chip.auth { color: #92400e; }
+.catalog-card .card-header { display: flex; align-items: center; gap: 0.5rem; }

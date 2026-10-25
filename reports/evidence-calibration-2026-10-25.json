@@ -1,0 +1,362 @@
+[
+  {
+    "kind": "answerable",
+    "question": "Where is the EntityExists contract defined?",
+    "top_similarity": 0.7328,
+    "top_score": 1.1028,
+    "identifier_hits": 6,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "What does EntityExists::exists() define?",
+    "top_similarity": 0.7728,
+    "top_score": 1.2428,
+    "identifier_hits": 8,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "Where is verifyEntityLoaded declared abstract and where is it implemented?",
+    "top_similarity": 0.7315,
+    "top_score": 1.2815,
+    "identifier_hits": 8,
+    "word_hits": 7
+  },
+  {
+    "kind": "answerable",
+    "question": "What exception is thrown when an entity cannot be found?",
+    "top_similarity": 0.6265,
+    "top_score": 0.7065,
+    "identifier_hits": 0,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the system verify that an entity was actually loaded?",
+    "top_similarity": 0.6727,
+    "top_score": 1.1227,
+    "identifier_hits": 5,
+    "word_hits": 6
+  },
+  {
+    "kind": "answerable",
+    "question": "Which repository method is used to load an entity before verification?",
+    "top_similarity": 0.7184,
+    "top_score": 0.8384,
+    "identifier_hits": 0,
+    "word_hits": 5
+  },
+  {
+    "kind": "answerable",
+    "question": "Where is the actual implementation of verifyEntityLoaded?",
+    "top_similarity": 0.7281,
+    "top_score": 1.2781,
+    "identifier_hits": 8,
+    "word_hits": 6
+  },
+  {
+    "kind": "answerable",
+    "question": "Which use cases call verifyEntityLoaded?",
+    "top_similarity": 0.7453,
+    "top_score": 1.2953,
+    "identifier_hits": 8,
+    "word_hits": 6
+  },
+  {
+    "kind": "answerable",
+    "question": "Show me how the EntityExists interface is structured.",
+    "top_similarity": 0.6888,
+    "top_score": 1.0588,
+    "identifier_hits": 5,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "What happens if the exists() method returns false?",
+    "top_similarity": 0.655,
+    "top_score": 0.925,
+    "identifier_hits": 6,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "What happens after an entity is loaded in UpdateUsecase?",
+    "top_similarity": 0.7109,
+    "top_score": 1.0609,
+    "identifier_hits": 6,
+    "word_hits": 5
+  },
+  {
+    "kind": "answerable",
+    "question": "Where is verifyEntityLoaded implemented and which parts of the system call it?",
+    "top_similarity": 0.7266,
+    "top_score": 1.2766,
+    "identifier_hits": 8,
+    "word_hits": 6
+  },
+  {
+    "kind": "answerable",
+    "question": "Show me the code for the UpdateUsecase class.",
+    "top_similarity": 0.7518,
+    "top_score": 1.0518,
+    "identifier_hits": 6,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "What dependencies are injected into the UpdateUsecase?",
+    "top_similarity": 0.6796,
+    "top_score": 0.9796,
+    "identifier_hits": 6,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the CreateSetPost usecase work?",
+    "top_similarity": 0.7703,
+    "top_score": 1.1503,
+    "identifier_hits": 6,
+    "word_hits": 6
+  },
+  {
+    "kind": "answerable",
+    "question": "Show me how a post is updated in the system.",
+    "top_similarity": 0.6227,
+    "top_score": 0.8927,
+    "identifier_hits": 4,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "What methods does the PostRepository provide?",
+    "top_similarity": 0.6981,
+    "top_score": 1.0081,
+    "identifier_hits": 6,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the system handle fetching entities from the database?",
+    "top_similarity": 0.6058,
+    "top_score": 0.8758,
+    "identifier_hits": 3,
+    "word_hits": 2
+  },
+  {
+    "kind": "answerable",
+    "question": "Which classes implement the EntityExists contract?",
+    "top_similarity": 0.7443,
+    "top_score": 1.1143,
+    "identifier_hits": 6,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "Explain what the ReadUsecase does.",
+    "top_similarity": 0.6233,
+    "top_score": 0.9233,
+    "identifier_hits": 6,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the system prevent an unauthorized user from creating a post?",
+    "top_similarity": 0.6345,
+    "top_score": 0.8045,
+    "identifier_hits": 0,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "Where is the user's role checked when creating a post?",
+    "top_similarity": 0.6316,
+    "top_score": 0.8116,
+    "identifier_hits": 0,
+    "word_hits": 5
+  },
+  {
+    "kind": "answerable",
+    "question": "Where is the permission to create a post checked?",
+    "top_similarity": 0.6589,
+    "top_score": 0.9789,
+    "identifier_hits": 6,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the system determine which roles can create posts?",
+    "top_similarity": 0.5903,
+    "top_score": 0.8903,
+    "identifier_hits": 5,
+    "word_hits": 2
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the system check whether a user has Manage Posts permission?",
+    "top_similarity": 0.624,
+    "top_score": 0.924,
+    "identifier_hits": 1,
+    "word_hits": 8
+  },
+  {
+    "kind": "answerable",
+    "question": "Show me the code that validates user permissions.",
+    "top_similarity": 0.6516,
+    "top_score": 0.8016,
+    "identifier_hits": 0,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the API prevent unauthorized access to usecases?",
+    "top_similarity": 0.6499,
+    "top_score": 0.7899,
+    "identifier_hits": 0,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "What happens when a user without permissions tries to update a post?",
+    "top_similarity": 0.6248,
+    "top_score": 1.0248,
+    "identifier_hits": 6,
+    "word_hits": 5
+  },
+  {
+    "kind": "answerable",
+    "question": "Explain how roles are assigned to users in the system.",
+    "top_similarity": 0.5717,
+    "top_score": 0.6817,
+    "identifier_hits": 0,
+    "word_hits": 2
+  },
+  {
+    "kind": "answerable",
+    "question": "How does the system validate input data before creating a post?",
+    "top_similarity": 0.6489,
+    "top_score": 0.9389,
+    "identifier_hits": 6,
+    "word_hits": 3
+  },
+  {
+    "kind": "answerable",
+    "question": "Where is an incoming SMS report parsed?",
+    "top_similarity": 0.6327,
+    "top_score": 0.8327,
+    "identifier_hits": 2,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "Where is the map pin / post location logic?",
+    "top_similarity": 0.6409,
+    "top_score": 0.7509,
+    "identifier_hits": 0,
+    "word_hits": 4
+  },
+  {
+    "kind": "answerable",
+    "question": "Where are the V5 API routes for posts defined?",
+    "top_similarity": 0.6868,
+    "top_score": 0.9068,
+    "identifier_hits": 3,
+    "word_hits": 4
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "How is the Kubernetes Helm chart configured for autoscaling?",
+    "top_similarity": 0.5587,
+    "top_score": 0.5587,
+    "identifier_hits": 0,
+    "word_hits": 0
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "Where is the TensorFlow model that classifies uploaded images?",
+    "top_similarity": 0.5507,
+    "top_score": 0.6107,
+    "identifier_hits": 0,
+    "word_hits": 2
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "Where is the GraphQL schema for reports defined?",
+    "top_similarity": 0.6521,
+    "top_score": 0.6621,
+    "identifier_hits": 0,
+    "word_hits": 2
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "How is the blockchain ledger of reports validated?",
+    "top_similarity": 0.5438,
+    "top_score": 0.5838,
+    "identifier_hits": 0,
+    "word_hits": 2
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "Which Kafka topic receives new crisis reports?",
+    "top_similarity": 0.4742,
+    "top_score": 0.5242,
+    "identifier_hits": 0,
+    "word_hits": 3
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "Where are the Django models for user profiles?",
+    "top_similarity": 0.5461,
+    "top_score": 0.8261,
+    "identifier_hits": 6,
+    "word_hits": 2
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "How do I bake a chocolate cake?",
+    "top_similarity": 0.5209,
+    "top_score": 0.5209,
+    "identifier_hits": 0,
+    "word_hits": 0
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "What is the weather forecast for tomorrow?",
+    "top_similarity": 0.4452,
+    "top_score": 0.4652,
+    "identifier_hits": 0,
+    "word_hits": 0
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "Where is the WebAssembly module compiled?",
+    "top_similarity": 0.6105,
+    "top_score": 0.6505,
+    "identifier_hits": 0,
+    "word_hits": 1
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "How does the recommendation engine train its embeddings?",
+    "top_similarity": 0.5669,
+    "top_score": 0.5769,
+    "identifier_hits": 0,
+    "word_hits": 1
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "How are credit card payments processed?",
+    "top_similarity": 0.4899,
+    "top_score": 0.5299,
+    "identifier_hits": 0,
+    "word_hits": 1
+  },
+  {
+    "kind": "out_of_scope",
+    "question": "Which machine learning model predicts disaster severity?",
+    "top_similarity": 0.4587,
+    "top_score": 0.4787,
+    "identifier_hits": 0,
+    "word_hits": 0
+  }
+]

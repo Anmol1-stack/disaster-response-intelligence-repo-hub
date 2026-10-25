@@ -481,6 +481,32 @@ def check_code_search(ui, stats, ask):
              f"{len(results)} results, first {results[0].get('file') if results else '-'}")
 
 
+def check_catalog(ui):
+    """API Catalog tab: endpoints from the route files, filters, handler links (no LLM)."""
+
+    ui.tab("catalog")
+    loaded = wait_for(lambda: len(ui.find("#catalogList .catalog-row")) >= 150, 30)
+    rows = ui.find("#catalogList .catalog-row")
+    ui.check("API catalog lists the route-file endpoints", loaded, f"{len(rows)} rows | {ui.text('catalogMeta')[:120]}")
+    links = [a.get_attribute("href") for a in ui.find("#catalogList .catalog-row .source-link")]
+    ui.check("catalog rows link to handler code and route lines on GitHub",
+             bool(links) and all(str(h).startswith("https://github.com/ushahidi/platform/blob/") for h in links[:40]),
+             links[0] if links else "-")
+    box = ui.drv.find_element(By.ID, "catalogFilter")
+    box.send_keys("auth:api")
+    time.sleep(0.3)
+    filtered = ui.find("#catalogList .catalog-row")
+    ui.check("catalog filter narrows the list (auth:api)", 0 < len(filtered) < len(rows), f"{len(filtered)} of {len(rows)}")
+    box.clear()
+    box.send_keys(" ")
+    Select(ui.drv.find_element(By.ID, "catalogVersion")).select_by_value("v5")
+    time.sleep(0.3)
+    v5 = [r.text for r in ui.find("#catalogList .catalog-path")]
+    ui.check("catalog version filter keeps only /v5 paths", bool(v5) and all(p.startswith("/v5") for p in v5), f"{len(v5)} rows")
+    Select(ui.drv.find_element(By.ID, "catalogVersion")).select_by_value("")
+    ui.shot("catalog")
+
+
 def check_ask(ui):
     """One real question (LLM rerank + answer) and one Explain click."""
 
@@ -712,6 +738,7 @@ def main():
 
         check_home(ui, stats)
         check_code_search(ui, stats, ask=not args.no_ask)
+        check_catalog(ui)
         if args.no_ask:
             ui.skip("ask a question, citation badge, diagram, Explain click", "--no-ask")
         else:
