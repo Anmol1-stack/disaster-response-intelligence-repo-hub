@@ -364,8 +364,8 @@ def check_code_search(ui, stats, ask):
 
     # ---- Explain / Suggest refactor / Why ---------------------------------
     buttons = {b.get_attribute("data-action"): b for b in ui.find(".source-actions button", first)}
-    ui.check("Explain, Suggest refactor and Why buttons present and enabled",
-             set(buttons) == {"explain", "refactor", "why"} and all(b.is_displayed() and b.is_enabled() for b in buttons.values()),
+    ui.check("Explain, Suggest refactor, Impact and Why buttons present and enabled",
+             set(buttons) == {"explain", "refactor", "impact", "why"} and all(b.is_displayed() and b.is_enabled() for b in buttons.values()),
              ", ".join(b.text for b in buttons.values()))
 
     # What a click would send, without sending it (no LLM)
@@ -505,6 +505,46 @@ def check_catalog(ui):
     ui.check("catalog version filter keeps only /v5 paths", bool(v5) and all(p.startswith("/v5") for p in v5), f"{len(v5)} rows")
     Select(ui.drv.find_element(By.ID, "catalogVersion")).select_by_value("")
     ui.shot("catalog")
+
+
+def check_impact(ui):
+    """Impact button on a Code Search result: callers / endpoints / tests / history panel (no LLM)."""
+
+    ui.tab("codesearch")
+    box = ui.drv.find_element(By.ID, "codeSearchInput")
+    box.clear()
+    box.send_keys("verifyEntityLoaded implementation")
+    ui.one("#codesearch .search-box .send-btn").click()
+    # wait for THIS search's results (the list still shows the previous query's at first)
+    wait_for(lambda: any("VerifyEntityLoaded" in el.text for el in ui.find("#codeSearchResults .source-item .source-file")[:1]), 30)
+    item = ui.find("#codeSearchResults .source-item")[0]
+    ui.js("arguments[0].open = true", item)
+    ui.js("arguments[0].click()", ui.one("[data-action=impact]", item))
+    panel = wait_for(lambda: ui.find(".impact-result", item), 30)
+    text = panel[0].text if panel else ""
+    ui.check("result cards show the index-time summary", bool(ui.find("#codeSearchResults .source-summary")))
+    ui.check("Impact panel shows risk, callers, endpoints, tests and file history",
+             bool(panel) and "risk" in text and "Callers" in text and "File history" in text and "Tests" in text,
+             " | ".join(line for line in text.splitlines()[:3]))
+    ui.shot("impact")
+
+
+def check_path_and_insights(ui):
+    """Learning Path tab (ordered files with summaries) and Insights tab (no LLM)."""
+
+    ui.tab("path")
+    ui.js("arguments[0].click()", ui.one("#pathSuggestions [data-topic]"))
+    steps = wait_for(lambda: ui.find("#pathSteps .path-step"), 30) or []
+    layers = [el.text for el in ui.find("#pathSteps .path-layer")]
+    ui.check("Learning Path orders files by layer for a suggested topic",
+             len(steps) >= 3 and len(layers) >= 2, f"{len(steps)} steps, layers: {' > '.join(layers)[:120]}")
+    ui.check("Learning Path steps carry index-time summaries", bool(ui.find("#pathSteps .source-summary")))
+    ui.shot("path")
+
+    ui.tab("insights")
+    tiles = wait_for(lambda: ui.find("#insightsBody .stat-tile"), 20) or []
+    ui.check("Insights page shows its counters", len(tiles) >= 5, " | ".join(t.text.replace("\n", " ") for t in tiles[:5]))
+    ui.shot("insights")
 
 
 def check_ask(ui):
@@ -739,6 +779,8 @@ def main():
         check_home(ui, stats)
         check_code_search(ui, stats, ask=not args.no_ask)
         check_catalog(ui)
+        check_impact(ui)
+        check_path_and_insights(ui)
         if args.no_ask:
             ui.skip("ask a question, citation badge, diagram, Explain click", "--no-ask")
         else:

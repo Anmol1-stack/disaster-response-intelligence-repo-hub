@@ -59,3 +59,23 @@ def fake_retriever(fake_collection):
         retriever.embeddings.append((question, use_query_instruction)) or [1.0, 0.0, 0.0]
     )
     return retriever
+
+
+@pytest.fixture(autouse=True)
+def no_answer_cache_and_private_hub_data(monkeypatch, tmp_path):
+    """
+    Every test starts with an empty, switched-off answer cache (tests that
+    reuse a question must not get an earlier test's answer) and writes
+    Insights / feedback events to its own temporary folder, never into rag/.
+    The cache tests switch it on themselves.
+    """
+    import config
+    import insights
+    import rag_api
+
+    monkeypatch.setattr(config, "ANSWER_CACHE_TTL", 0)
+    monkeypatch.setattr(config, "HUB_DATA_DIR", tmp_path / "hub-data")
+    rag_api.clear_answer_cache()
+    monkeypatch.setattr(insights, "_EVENTS", insights.deque(maxlen=insights.MAX_EVENTS))
+    monkeypatch.setattr(insights, "_FEEDBACK", insights.deque(maxlen=insights.MAX_EVENTS))
+    monkeypatch.setattr(insights, "_LOADED", False)

@@ -24,3 +24,7 @@ Thumbs.db
 .ai-fix/
 reports/coverage/
 htmlcov/
+
+# fine-tuned embedding models and the hub's own data (insights, feedback) next to a host database
+rag/models/
+rag/hub-data/

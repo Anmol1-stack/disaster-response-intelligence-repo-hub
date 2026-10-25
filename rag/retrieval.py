@@ -329,6 +329,8 @@ def build_result(document, metadata, distance, semantic_rank, question_words, id
         "start_line": metadata.get("start_line"),
         "end_line": metadata.get("end_line"),
         "content": document,
+        # One-line description written at index time (tools/kaggle/summaries_finetune.py), "" when none
+        "summary": metadata.get("summary", "") or "",
     }
 
     result.update(score_candidate(question_words, document, metadata, distance, identifiers))
@@ -615,7 +617,11 @@ class Retriever:
 
         self.connect()
 
-        self.model = SentenceTransformer(config.EMBEDDING_MODEL)
+        # The model that built this collection (its metadata), so query and
+        # stored vectors always come from the same model
+        self.embedding_model = (self.collection.metadata or {}).get("embedding_model") or config.EMBEDDING_MODEL
+
+        self.model = SentenceTransformer(config.embedding_model_path(self.embedding_model))
 
         self.use_store(config.VECTOR_STORE)
 
@@ -788,7 +794,7 @@ class Retriever:
                 "chunks": len(metadata),
                 "by_type": by_type,
                 "files": len({item.get("source") for item in metadata}),
-                "embedding_model": config.EMBEDDING_MODEL,
+                "embedding_model": getattr(self, "embedding_model", config.EMBEDDING_MODEL),
                 "ushahidi_commit": (self.collection.metadata or {}).get("ushahidi_commit", config.USHAHIDI_COMMIT),
                 "repos": repo_stats(metadata),
                 "vector_store": getattr(self, "vector_store", "chroma"),

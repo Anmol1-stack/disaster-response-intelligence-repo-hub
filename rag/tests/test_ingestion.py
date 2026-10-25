@@ -19,7 +19,9 @@ from tools import tag_repo
 class FakeModel:
     """Deterministic 3-d "embeddings": one hot per text length modulo 3, L2-normalised."""
 
-    def __init__(self):
+    def __init__(self, name=None):
+        # ingestion.get_model(name): the embedding model the collection records
+        self.name = name
         self.texts = []
 
     def encode(self, texts, batch_size=32, show_progress_bar=False, normalize_embeddings=True):
@@ -390,3 +392,25 @@ def test_summarize_collection_counts_per_repo_and_type():
     assert summary["by_repo"] == {"(untagged)": 1, "ushahidi": 2, "self": 3}
     assert summary["by_type"] == {"method": 3, "doc": 2, "function": 1}
     assert summary["commits"] == {"ushahidi": "", "self": "abc1234"}
+
+
+
+def test_re_ingestion_uses_the_model_the_collection_was_built_with(monkeypatch):
+    # a fine-tuned collection must never get rows embedded by the base model
+    class Client:
+        def get_collection(self, name):
+            return type("C", (), {"metadata": {"embedding_model": "models/bge-ushahidi-ft"}})()
+
+    class Missing:
+        def get_collection(self, name):
+            raise ValueError("no such collection")
+
+    assert ingestion.recorded_model(Client()) == "models/bge-ushahidi-ft"
+    assert ingestion.recorded_model(Missing()) == ingestion.config.EMBEDDING_MODEL
+
+
+def test_embedding_model_path_resolves_local_models_next_to_the_database(monkeypatch, tmp_path):
+    monkeypatch.setattr(ingestion.config, "CHROMA_PATH", tmp_path / "chroma_db")
+    assert ingestion.config.embedding_model_path("models/bge-ushahidi-ft") == str(tmp_path / "models/bge-ushahidi-ft")
+    assert ingestion.config.embedding_model_path("BAAI/bge-base-en-v1.5") == "BAAI/bge-base-en-v1.5"
+    assert ingestion.config.embedding_model_path(None) == ingestion.config.EMBEDDING_MODEL

@@ -1,6 +1,9 @@
+import copy
 import re
 import inspect
+import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 
 import config
@@ -96,6 +99,7 @@ def to_source(result):
         "type": result["type"],
         "score": round(result["score"], 4),
         "content": result["content"],
+        "summary": result.get("summary", "") or "",
     }
 
 
@@ -529,8 +533,63 @@ def api_catalog(repo=None):
 
     import api_catalog as catalog_module
 
-    return catalog_module.get_catalog(lambda name: get_retriever().chunk_metadata(name, types=("method", "class", "file")),
-                                      effective_repo(repo) or config.DEFAULT_REPO)
+    return catalog_module.get_catalog(code_metadata, effective_repo(repo) or config.DEFAULT_REPO)
+
+
+_METADATA = {}
+
+
+def code_metadata(repo):
+    """Metadata of every method / function / class / file chunk of `repo`, read once per process."""
+
+    if repo not in _METADATA:
+
+        _METADATA[repo] = get_retriever().chunk_metadata(repo, types=("method", "function", "class", "file"))
+
+    return _METADATA[repo]
+
+
+def impact_of(file, start_line, repo=None):
+    """
+    Impact analysis (impact.py) for the chunk of `file` covering `start_line`:
+    callers, endpoints reaching it, tests naming it, file history, risk.
+    Raises ChunkNotFoundError when the index has no such chunk.
+    """
+
+    import impact
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    chunk = get_retriever().find_chunk(repo, file, start_line)
+
+    if chunk is None:
+
+        raise ChunkNotFoundError(f"No indexed chunk at {file}:{start_line}.")
+
+    metadata = code_metadata(repo)
+
+    target = next((m for m in metadata if m.get("source") == chunk.get("source") and m.get("start_line") == chunk.get("start_line")),
+                  {k: chunk.get(k) for k in ("class", "method", "source", "start_line", "end_line", "type")})
+
+    try:
+
+        catalog = api_catalog(repo)
+
+    except Exception as error:   # the catalog is an extra: an impact report without endpoints is still useful
+
+        print(f"API catalog unavailable: {error}")
+
+        catalog = {"endpoints": []}
+
+    return {"repo": repo, **impact.analyze(target, metadata, catalog, config.REPOS[repo]["path"], repo)}
+
+
+def file_history(file, repo=None):
+    """Git history summary of one indexed file (impact.file_history), or None."""
+
+    import impact
+
+    return impact.file_history(effective_repo(repo) or config.DEFAULT_REPO, file)
 
 
 def matching_endpoints(question, repo=None, limit=8):
@@ -549,7 +608,232 @@ def matching_endpoints(question, repo=None, limit=8):
         return []
 
 
+# ============================================================
+# Learning path: an ordered reading list for a topic (no LLM)
+# ============================================================
+
+# (layer, label, rule): first rule that matches a chunk decides its layer
+PATH_LAYERS = (
+    ("overview", "Overview: documentation", lambda r: r.get("type") == "doc"),
+    ("routes", "Entry points: routes", lambda r: "/routes/" in "/" + r["source"]),
+    ("policies", "Permissions: policies and authorizers", lambda r: re.search(r"Polic(y|ies)|Authori[sz]er", r["source"])),
+    ("requests", "Input: requests and validation", lambda r: re.search(r"/Http/Requests/|(Request|Validator)\.php$", r["source"])),
+    ("data_sources", "Entry points: data sources (SMS, email, social)", lambda r: "/DataSource/" in r["source"]),
+    ("controllers", "Entry points: controllers", lambda r: re.search(r"/Http/Controllers/|Controller\.php$", r["source"])),
+    ("usecases", "Business logic: use cases, commands and handlers",
+     lambda r: re.search(r"/(Usecase|Usecases|Commands?|Handlers?|Actions?|Queries)/|(Usecase|Command|Handler|Query)\.php$", r["source"])),
+    ("repositories", "Data access: repositories", lambda r: "Repository" in r["source"]),
+    ("entities", "Data: entities and models", lambda r: re.search(r"/(Entity|Entities|Models?)/", r["source"])),
+    ("other", "Supporting code", lambda r: True),
+)
+
+# Reading order: from the overview and the way in, down to the data
+PATH_ORDER = ("overview", "routes", "controllers", "data_sources", "requests", "usecases", "policies",
+              "repositories", "entities", "other")
+
+PATH_CANDIDATES = 40
+
+PATH_MAX_STEPS = 10
+
+PATH_FILES_PER_LAYER = 3
+
+# One documentation page is enough as the overview: the rest of the path is code
+PATH_LAYER_LIMITS = {"overview": 1}
+
+
+def path_layer(result):
+    for name, label, rule in PATH_LAYERS:
+
+        if rule(result):
+
+            return name, label
+
+    return "other", "Supporting code"
+
+
+def learning_path(topic, repo=None):
+    """
+    An ordered reading list for `topic`: the best-matching files (hybrid
+    search with question-type routing, no LLM), grouped by architecture
+    layer and ordered from the overview and entry points down to the data
+    layer, each with its strongest symbols and their index-time summaries.
+    """
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    detected = intent_routing.detect_intent(topic)
+
+    retrieval = retriever_search(topic, use_llm=False, repo=repo, intent=detected["intent"],
+                                 candidates=PATH_CANDIDATES)
+
+    files = {}
+
+    for r in retrieval["hybrid"][:PATH_CANDIDATES]:
+
+        entry = files.setdefault(r["source"], {"file": r["source"], "repo": r.get("repo") or repo, "score": r["score"],
+                                               "symbols": [], "summary": ""})
+
+        entry["score"] = max(entry["score"], r["score"])
+
+        if len(entry["symbols"]) < 3:
+
+            name = f"{r['class']}::{r['method']}" if r.get("class") and r.get("method") else (r.get("method") or r.get("class") or r["source"])
+
+            entry["symbols"].append({"name": name, "start_line": r["start_line"], "end_line": r["end_line"],
+                                     "summary": r.get("summary", "") or ""})
+
+        if not entry["summary"] and r.get("summary"):
+
+            entry["summary"] = r["summary"]
+
+        entry.setdefault("layer", path_layer(r))
+
+    per_layer = {}
+
+    for entry in sorted(files.values(), key=lambda e: -e["score"]):
+
+        per_layer.setdefault(entry["layer"][0], []).append(entry)
+
+    steps = []
+
+    for layer in PATH_ORDER:
+
+        for entry in per_layer.get(layer, [])[:PATH_LAYER_LIMITS.get(layer, PATH_FILES_PER_LAYER)]:
+
+            if len(steps) >= PATH_MAX_STEPS:
+
+                break
+
+            name, label = entry.pop("layer")
+
+            # the file's summary is shown once, not again under its own symbol
+            for symbol in entry["symbols"]:
+
+                if symbol["summary"] == entry["summary"]:
+
+                    symbol["summary"] = ""
+
+            steps.append({"step": len(steps) + 1, "layer": name, "layer_label": label, **entry,
+                          "score": round(entry["score"], 4)})
+
+    return {
+        "topic": topic,
+        "repo": repo,
+        "intent": detected,
+        "evidence": assess_evidence(retrieval),
+        "steps": steps,
+        "timings": retrieval.get("timings"),
+    }
+
+
+_ANSWER_CACHE = OrderedDict()
+
+_ANSWER_CACHE_LOCK = threading.Lock()
+
+
+def answer_cache_key(question, repo, model):
+    """Same first question (whitespace and case ignored), repository, model and default answer prompt."""
+
+    return (" ".join(str(question or "").lower().split()), repo or ALL_REPOS, model or config.DEFAULT_LLM_MODEL,
+            prompts.DEFAULTS["answer"])
+
+
+def clear_answer_cache():
+    with _ANSWER_CACHE_LOCK:
+        _ANSWER_CACHE.clear()
+
+
+def _record(question, result):
+    """One Insights event per question; never lets a metrics problem fail an answer."""
+
+    try:
+
+        import insights
+
+        insights.record_ask({
+            "question": question,
+            "intent": (result.get("intent") or {}).get("intent"),
+            "evidence": (result.get("evidence") or {}).get("level"),
+            "abstained": bool(result.get("abstained")),
+            "cached": bool(result.get("cached")),
+            "llm_used": bool(result.get("llm_used")),
+            "provider": result.get("llm_provider"),
+            "model": result.get("llm_model"),
+            "prompt_version": result.get("prompt_version"),
+            "timings": result.get("timings"),
+            "usage": None if result.get("cached") else llm.usage_summary(),
+        })
+
+    except Exception as error:
+
+        print(f"insights: could not record the question: {error}")
+
+
 def get_rag_answer(question, history=None, repo=None, model=None):
+    """
+    get_rag_answer_uncached, with the answer cache in front (a repeated
+    first question costs no LLM call: config.ANSWER_CACHE_TTL) and one
+    Insights event per question. A cached response carries "cached": True
+    and "cached_at"; follow-ups (with history) and failed answers are never
+    cached.
+    """
+
+    started = time.perf_counter()
+
+    llm.reset_usage()
+
+    key = None
+
+    if not history and config.ANSWER_CACHE_TTL > 0:
+
+        key = answer_cache_key(question, effective_repo(repo), llm.validate_model(model))
+
+        result, stored_at = None, None
+
+        with _ANSWER_CACHE_LOCK:
+
+            hit = _ANSWER_CACHE.get(key)
+
+            if hit and time.time() - hit[0] <= config.ANSWER_CACHE_TTL:
+
+                _ANSWER_CACHE.move_to_end(key)
+
+                stored_at, result = hit[0], copy.deepcopy(hit[1])
+
+        if result is not None:
+
+            result["cached"] = True
+
+            result["cached_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stored_at))
+
+            result["timings"] = {**(result.get("timings") or {}), "served_ms": round((time.perf_counter() - started) * 1000)}
+
+            _record(question, result)
+
+            return result
+
+    result = get_rag_answer_uncached(question, history=history, repo=repo, model=model)
+
+    result["cached"] = False
+
+    if key is not None and (result.get("llm_used") or result.get("abstained")):
+
+        with _ANSWER_CACHE_LOCK:
+
+            _ANSWER_CACHE[key] = (time.time(), copy.deepcopy(result))
+
+            _ANSWER_CACHE.move_to_end(key)
+
+            while len(_ANSWER_CACHE) > max(1, config.ANSWER_CACHE_SIZE):
+
+                _ANSWER_CACHE.popitem(last=False)
+
+    _record(question, result)
+
+    return result
+
+
+def get_rag_answer_uncached(question, history=None, repo=None, model=None):
     """
     Run retrieval + generation for one question.
 

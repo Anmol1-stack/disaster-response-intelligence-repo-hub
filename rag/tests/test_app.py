@@ -1146,3 +1146,41 @@ def test_busy_refusals_do_not_consume_the_rate_limit_budget(client):
     # the budget of 2 per minute is untouched: two requests get through, the third is rate-limited
     codes = [client.post("/api/explain", json={"chunk_id": "does-not-exist"}).status_code for _ in range(3)]
     assert codes[:2] != [429, 429] and codes[2] == 429
+
+
+# ---- feedback, insights, learning path, catalog, impact (2026-10-25) --------------
+
+def test_feedback_is_recorded_validated_and_rate_limited(client, monkeypatch):
+    monkeypatch.setattr(app_module, "FEEDBACK_LIMITER", app_module.SlidingWindowLimiter(2, 60))
+    body = {"question": "Where is X?", "rating": "up", "intent": "locate", "evidence": "strong"}
+
+    first = client.post("/api/feedback", json=body)
+    assert first.status_code == 200 and first.json()["recorded"] is True and first.json()["up"] == 1
+
+    assert client.post("/api/feedback", json={**body, "rating": "meh"}).status_code == 422
+    assert client.post("/api/feedback", json={**body, "question": "x" * 1001}).status_code == 422
+    assert client.post("/api/feedback", json=body).status_code == 200
+    limited = client.post("/api/feedback", json=body)
+    assert limited.status_code == 429 and "Retry-After" in limited.headers
+
+    summary = client.get("/api/insights").json()
+    assert summary["feedback"]["up"] == 2 and "latency" in summary and "tokens" in summary
+
+
+def test_path_catalog_and_impact_go_through_rag_api(client, fake_pipeline):
+    fake_pipeline.learning_path = lambda topic, repo: {"topic": topic, "steps": [], "repo": repo}
+    fake_pipeline.api_catalog = lambda repo: {"count": 1, "endpoints": [{"method": "GET", "path": "/v5/posts"}]}
+    fake_pipeline.impact_of = lambda file, start_line, repo: {"target": {"source": file, "start_line": start_line}, "risk": "low"}
+
+    assert client.get("/api/path", params={"topic": "sms"}).json() == {"topic": "sms", "steps": [], "repo": None}
+    assert client.get("/api/path", params={"topic": "x"}).status_code == 422          # too short
+    assert client.get("/api/catalog").json()["count"] == 1
+    impact = client.get("/api/impact", params={"file": "src/A.php", "start_line": 7}).json()
+    assert impact == {"target": {"source": "src/A.php", "start_line": 7}, "risk": "low"}
+    assert client.get("/api/impact", params={"file": "src/A.php", "start_line": 0}).status_code == 422
+
+
+def test_impact_of_an_unknown_chunk_is_404(client, fake_pipeline):
+    fake_pipeline.impact_of = raising(fake_pipeline.ChunkNotFoundError("No indexed chunk at x:1."))
+    response = client.get("/api/impact", params={"file": "x", "start_line": 1})
+    assert response.status_code == 404 and "No indexed chunk" in response.json()["error"]

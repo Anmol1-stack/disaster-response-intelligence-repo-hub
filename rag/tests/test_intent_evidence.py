@@ -19,6 +19,7 @@ import rag_api
     ("Walk me through the steps of saving a post", "flow"),
     ("Where is an incoming SMS report parsed?", "locate"),
     ("Show me the code for the UpdateUsecase class.", "locate"),
+    ("verifyEntityLoaded implementation", "locate"),
     ("Explain what the ReadUsecase does.", "explain"),
     ("", "explain"),
 ])

@@ -63,7 +63,7 @@ INTENTS = {
         "instruction": "Lead with the exact locations: file, class and method with their SOURCE numbers. "
                        "Keep the explanation short.",
         "question": re.compile(r"^\s*(where|which|find|locate|in which)\b|\bwhere (is|are|does|do)\b|"
-                               r"\bshow me the code\b|\b(defined|declared|implemented|implements?|located)\b",
+                               r"\bshow me the code\b|\b(defined|declared|implemented|implements?|implementations?|located)\b",
                                re.IGNORECASE),
         "chunk": None,
     },

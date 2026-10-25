@@ -1129,3 +1129,48 @@ a.meta-chip.link:hover { background: color-mix(in srgb, var(--violet) 12%, trans
 .mw-chip.auth { border-style: solid; color: var(--accent); }
 :root[data-theme="light"] .mw-chip.auth { color: #92400e; }
 .catalog-card .card-header { display: flex; align-items: center; gap: 0.5rem; }
+
+/* ---------- impact analysis ---------- */
+.impact-body { display: flex; flex-direction: column; gap: 0.7rem; font-size: 0.88rem; }
+.impact-body ul { margin: 0.2rem 0 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.impact-body li { overflow-wrap: anywhere; }
+.impact-section h4 { margin: 0; font-size: 0.85rem; display: flex; align-items: center; gap: 0.4rem; color: var(--text); }
+.impact-reasons { color: var(--text-2); }
+.impact-body .muted { color: var(--text-3); }
+.impact-body p { margin: 0.2rem 0; }
+
+/* ---------- index-time summary on result cards ---------- */
+.source-summary { margin-top: 0.35rem; font-size: 0.82rem; line-height: 1.45; color: var(--text-2); display: flex; gap: 0.35rem; align-items: baseline; }
+.source-summary i { color: var(--accent); flex: none; }
+
+/* ---------- feedback, learning path, insights ---------- */
+.feedback-box { display: inline-flex; gap: 0.2rem; align-items: center; }
+.feedback-box .muted { color: var(--text-3); font-size: 0.8rem; }
+.path-suggestions { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.6rem 0; }
+.chip-btn { border: 1px solid var(--border); background: transparent; color: var(--text-2); border-radius: 999px; padding: 0.3rem 0.75rem; font-size: 0.82rem; cursor: pointer; }
+.chip-btn:hover, .chip-btn:focus-visible { color: var(--text); border-color: var(--accent); }
+.path-steps { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.8rem; }
+.path-layer { margin-top: 0.6rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+.path-step { display: flex; gap: 0.75rem; border: 1px solid var(--border); border-radius: 12px; padding: 0.65rem 0.8rem; min-width: 0; }
+.path-num { flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.path-body { min-width: 0; flex: 1; }
+.path-file { font-family: var(--mono); font-size: 0.86rem; overflow-wrap: anywhere; }
+.path-file a { color: var(--text); }
+.path-symbols { margin: 0.35rem 0 0; padding-left: 1.1rem; font-size: 0.83rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.path-symbols .muted, .insight-card .muted { color: var(--text-3); }
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.8rem; }
+.stat-tile { border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 0.8rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.stat-tile-value { font-size: 1.4rem; font-weight: 700; color: var(--text); }
+.stat-tile-label { font-size: 0.78rem; color: var(--text-2); }
+.insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.6rem; margin-bottom: 0.6rem; }
+.insight-card { border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 0.8rem; margin-bottom: 0.6rem; overflow-x: auto; }
+.insight-card h4 { margin: 0 0 0.5rem; font-size: 0.86rem; color: var(--text); }
+.bar-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; margin: 0.25rem 0; }
+.bar-label { flex: 0 0 7.5rem; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { flex: 1; height: 0.45rem; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.bar-track span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.bar-value { flex: none; min-width: 2rem; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.bar-value.wide { flex: 1; text-align: right; }
+.mini-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.mini-table th, .mini-table td { text-align: left; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.mini-table th { color: var(--text-2); font-weight: 600; }

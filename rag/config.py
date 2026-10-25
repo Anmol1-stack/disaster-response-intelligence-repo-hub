@@ -73,6 +73,27 @@ COLLECTION_NAME = os.environ.get("COLLECTION_NAME", "ushahidi_code")
 # records it), so a change means rebuilding the collection.
 EMBEDDING_MODEL = "BAAI/bge-base-en-v1.5"
 
+def embedding_model_path(name=None):
+    """
+    Where to load an embedding model from. Every collection records the model
+    that built it ("embedding_model" in its metadata) and the retriever and
+    ingestion load exactly that model, so queries and stored vectors always
+    match. A Hugging Face id ("BAAI/bge-base-en-v1.5") is used as it is; a
+    name under "models/" (the fine-tuned "models/bge-ushahidi-ft") is a
+    folder next to the vector database (CHROMA_PATH's parent: /data/models in
+    Docker, rag/models on a host), so the model travels with the data built
+    from it.
+    """
+
+    name = str(name or EMBEDDING_MODEL)
+
+    if name.startswith("models/"):
+
+        return str(Path(CHROMA_PATH).parent / name)
+
+    return name
+
+
 QUERY_INSTRUCTION = (
     "Represent this sentence for searching relevant passages: "
 )
@@ -293,19 +314,34 @@ REPOS = {
 }
 
 # Evidence strength of the best retrieved chunk (its hybrid score: cosine
-# similarity plus the name / word / question-type bonuses). Calibrated on
-# 2026-10-25 against the 33 answerable benchmark questions (lowest 0.68)
-# and 12 questions the code base cannot answer (eval/out_of_scope.json;
-# 8 of them below 0.60): reports/evidence-calibration-2026-10-25.json.
+# similarity plus the name / word / question-type bonuses). The scale
+# depends on the embedding model, so the thresholds belong to the live
+# index: calibrated on 2026-10-25 for the fine-tuned model + summaries
+# (reports/evidence-calibration-ft-2026-10-25.json) against the 33
+# answerable benchmark questions (lowest 0.548) and 12 questions the code
+# base cannot answer (eval/out_of_scope.json; 9 of them below 0.50, 11
+# below 0.53). The base-model index needs 0.60 / 0.70
+# (reports/evidence-calibration-2026-10-25.json).
 # Below EVIDENCE_ABSTAIN_SCORE the hub says "not enough evidence" and makes
 # no LLM call (a first question only: a follow-up leans on the earlier
 # turn); below EVIDENCE_WEAK_SCORE the answer is flagged as weak; from
 # EVIDENCE_STRONG_SCORE on (with grounded citations) as strong.
-EVIDENCE_ABSTAIN_SCORE = float(os.environ.get("EVIDENCE_ABSTAIN_SCORE", "0.60"))
+EVIDENCE_ABSTAIN_SCORE = float(os.environ.get("EVIDENCE_ABSTAIN_SCORE", "0.50"))
 
-EVIDENCE_WEAK_SCORE = float(os.environ.get("EVIDENCE_WEAK_SCORE", "0.70"))
+EVIDENCE_WEAK_SCORE = float(os.environ.get("EVIDENCE_WEAK_SCORE", "0.60"))
 
 EVIDENCE_STRONG_SCORE = float(os.environ.get("EVIDENCE_STRONG_SCORE", "0.85"))
+
+# Server-side data of the hub itself (insights.jsonl, feedback.jsonl): next
+# to the vector database by default, i.e. on the Docker data volume
+HUB_DATA_DIR = Path(os.environ.get("HUB_DATA_DIR", Path(CHROMA_PATH).parent / "hub-data"))
+
+# Answers to the same first question (same repository, model and prompt) are
+# reused for ANSWER_CACHE_TTL seconds: a demo's repeated questions cost no
+# Groq tokens. Follow-ups (with history) are never cached. 0 disables.
+ANSWER_CACHE_TTL = int(os.environ.get("ANSWER_CACHE_TTL", "21600"))
+
+ANSWER_CACHE_SIZE = int(os.environ.get("ANSWER_CACHE_SIZE", "200"))
 
 # Repository searched when a request names none (the course project's
 # main code base); the API/UI default, and the default of evaluate.py,

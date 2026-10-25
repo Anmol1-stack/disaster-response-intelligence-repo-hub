@@ -379,6 +379,8 @@ class LLMClient:
 
                 text = reply.content
 
+                record_usage(self.model or config.GROQ_MODEL, reply)
+
                 self.last_provider = f"groq#{index + 1}"
 
                 self.last_model = self.model or config.GROQ_MODEL
@@ -532,6 +534,32 @@ class LLMClient:
 
 # Per thread, because the web server answers several requests at once
 _LAST_PROVIDER = threading.local()
+
+# Token usage of this thread's Groq calls since reset_usage() (rerank + answer of one request)
+_USAGE = threading.local()
+
+
+def reset_usage():
+    _USAGE.calls = []
+
+
+def record_usage(model, reply):
+    """Remember the token counts Groq returned for one reply (response_metadata["token_usage"])."""
+
+    meta = getattr(reply, "response_metadata", None) or {}
+    usage = meta.get("token_usage") or meta.get("usage") or {}
+    if not hasattr(_USAGE, "calls"):
+        _USAGE.calls = []
+    _USAGE.calls.append({"model": model, "prompt": usage.get("prompt_tokens"), "completion": usage.get("completion_tokens")})
+
+
+def usage_summary():
+    calls = list(getattr(_USAGE, "calls", []))
+    return {
+        "calls": calls,
+        "prompt_tokens": sum(int(c.get("prompt") or 0) for c in calls),
+        "completion_tokens": sum(int(c.get("completion") or 0) for c in calls),
+    }
 
 
 def last_provider():

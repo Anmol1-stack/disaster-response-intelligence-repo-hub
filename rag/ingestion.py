@@ -97,13 +97,25 @@ def get_client():
     return chromadb.PersistentClient(path=str(config.CHROMA_PATH))
 
 
-def get_model():
+def recorded_model(client):
+    """The embedding model the existing collection was built with (its metadata), else config.EMBEDDING_MODEL."""
+
+    try:
+
+        return (client.get_collection(name=config.COLLECTION_NAME).metadata or {}).get("embedding_model") or config.EMBEDDING_MODEL
+
+    except Exception:
+
+        return config.EMBEDDING_MODEL
+
+
+def get_model(name=None):
 
     # Heavy import kept here so the module can be imported (tests, API)
     # without loading torch.
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer(config.EMBEDDING_MODEL)
+    return SentenceTransformer(config.embedding_model_path(name or config.EMBEDDING_MODEL))
 
 
 def embed_chunks(model, chunks, show_progress_bar=True):
@@ -162,19 +174,20 @@ def ingest_repo(name, client=None, model=None, progress=print):
 
         raise ValueError(f"Repository '{name}' produced no chunks (check include_dirs / doc_dirs)")
 
+    if client is None:
+
+        client = get_client()
+
     if model is None:
 
         progress("Loading embedding model...")
 
-        model = get_model()
+        # Rows added to an existing collection must use the model that built it
+        model = get_model(recorded_model(client))
 
     progress(f"[{name}] creating embeddings...")
 
     embeddings = embed_chunks(model, chunks)
-
-    if client is None:
-
-        client = get_client()
 
     collection = client.get_or_create_collection(name=config.COLLECTION_NAME, metadata=collection_metadata())
 
@@ -305,7 +318,9 @@ def main(argv=None):
 
     print("Loading embedding model...")
 
-    model = get_model()
+    # After --rebuild there is no collection: the default model; otherwise
+    # the one the collection was built with (e.g. the fine-tuned model)
+    model = get_model(recorded_model(client))
 
     summaries = [ingest_repo(name, client=client, model=model) for name in names]
 

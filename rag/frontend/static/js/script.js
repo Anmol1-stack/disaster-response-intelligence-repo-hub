@@ -306,7 +306,8 @@ function switchTab(tabId) {
     document.querySelectorAll('.tab-content').forEach(tab => tab.classList.toggle('active', tab.id === tabId));
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
     if (tabId === 'catalog') loadCatalog();
-    const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter' }[tabId];
+    if (tabId === 'insights') loadInsights();
+    const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', path: 'pathInput' }[tabId];
     if (focus) setTimeout(() => $(focus).focus(), 50);
 }
 
@@ -556,6 +557,118 @@ function citationBadgeHtml(citations, inPrompt) {
     return `<span class="meta-chip grounding ${level}" title="${escapeHtml(title)}"><i class="ph ${icon}"></i> ${escapeHtml(label)}</span>`;
 }
 
+// The data each rendered answer came from (feedback needs its question, type, evidence, model)
+const answerData = new Map();
+
+// ------------------------------------------------------------
+// Learning path (GET /api/path) and Insights (GET /api/insights) - no LLM
+// ------------------------------------------------------------
+async function buildPath(topic) {
+    topic = String(topic || $('pathInput').value || '').trim();
+    if (topic.length < 2) return;
+    $('pathInput').value = topic;
+    $('pathMeta').innerHTML = `<span class="typing-indicator"><span></span><span></span><span></span></span> Ordering the files for “${escapeHtml(topic)}”…`;
+    $('pathSteps').innerHTML = '';
+    try {
+        const data = await readJson(await apiFetch(`/api/path?${new URLSearchParams({ topic })}`));
+        const steps = data.steps || [];
+        $('pathMeta').innerHTML = `<span class="meta-chip strong"><i class="ph ph-path"></i> ${steps.length} steps</span>${intentChipHtml(data.intent)}${evidenceChipHtml(data.evidence)}`;
+        if (!steps.length) {
+            $('pathSteps').innerHTML = '<div class="empty-state"><i class="ph ph-path"></i>Nothing matched this topic.</div>';
+            return;
+        }
+        let lastLayer = '';
+        $('pathSteps').innerHTML = steps.map(st => {
+            const header = st.layer_label !== lastLayer ? `<div class="path-layer">${escapeHtml(st.layer_label)}</div>` : '';
+            lastLayer = st.layer_label;
+            const fileHref = safeUrl(githubUrl(st.file, 1, 1, st.repo));
+            const symbols = (st.symbols || []).map(sym => `<li>${codeLink(st.file, sym.start_line, sym.end_line, st.repo, `<code>${escapeHtml(sym.name)}</code>`)} <span class="muted">L${sym.start_line}-${sym.end_line}</span>${sym.summary ? `<div class="muted">${escapeHtml(sym.summary)}</div>` : ''}</li>`).join('');
+            return `${header}
+                <div class="path-step">
+                    <span class="path-num">${st.step}</span>
+                    <div class="path-body">
+                        <div class="path-file">${fileHref ? `<a href="${fileHref}" target="_blank" rel="noopener">${escapeHtml(st.file)}</a>` : escapeHtml(st.file)}</div>
+                        ${summaryHtml(st.summary)}
+                        <ul class="path-symbols">${symbols}</ul>
+                    </div>
+                </div>`;
+        }).join('');
+    } catch (error) {
+        $('pathMeta').innerHTML = '';
+        $('pathSteps').innerHTML = renderErrorCard(error.message || 'Could not build the path.', 'Learning path failed');
+    }
+}
+
+function statTile(value, label, title = '') {
+    return `<div class="stat-tile" title="${escapeHtml(title)}"><span class="stat-tile-value">${value}</span><span class="stat-tile-label">${escapeHtml(label)}</span></div>`;
+}
+
+function barRows(counts, labels = {}) {
+    const entries = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...entries.map(([, n]) => n));
+    return entries.map(([k, n]) => `<div class="bar-row"><span class="bar-label">${escapeHtml(labels[k] || k)}</span><span class="bar-track"><span style="width:${Math.round(100 * n / max)}%"></span></span><span class="bar-value">${n}</span></div>`).join('') || '<p class="muted">Nothing yet.</p>';
+}
+
+async function loadInsights() {
+    const body = $('insightsBody');
+    try {
+        const d = await readJson(await apiFetch('/api/insights'));
+        const lat = d.latency || {};
+        const ms = (v) => (v == null ? '–' : fmtMs(v));
+        const tokens = Object.entries(d.tokens || {}).map(([model, t]) => `<tr><td>${escapeHtml(String(model).split('/').pop())}</td><td>${t.calls}</td><td>${fmtNum(t.prompt)}</td><td>${fmtNum(t.completion)}</td></tr>`).join('');
+        const fb = d.feedback || {};
+        const intentLabels = { permission: 'Permissions', api: 'API & routes', flow: 'Trace a flow', locate: 'Find code', explain: 'Explain' };
+        const recent = (d.recent || []).map(e => `<tr><td>${escapeHtml((e.at || '').replace('T', ' ').replace('Z', ''))}</td><td>${escapeHtml(e.question || '')}</td><td>${escapeHtml(intentLabels[e.intent] || e.intent || '')}</td><td>${e.abstained ? 'refused' : e.cached ? 'cached' : e.llm_used ? 'answered' : 'search only'}</td><td>${ms(e.total_ms)}</td></tr>`).join('');
+        const feedbackRows = (fb.recent || []).map(f => `<tr><td>${f.rating === 'up' ? '<i class="ph ph-thumbs-up"></i>' : '<i class="ph ph-thumbs-down"></i>'}</td><td>${escapeHtml(f.question || '')}</td><td>${escapeHtml(intentLabels[f.intent] || f.intent || '')}</td><td>${escapeHtml(f.evidence || '')}</td></tr>`).join('');
+        body.innerHTML = `
+            <div class="stat-tiles">
+                ${statTile(fmtNum(d.questions || 0), 'questions', d.since ? `since ${d.since}` : '')}
+                ${statTile(fmtNum(d.answered_by_llm || 0), 'answered by an LLM')}
+                ${statTile(fmtNum(d.cached || 0), 'served from the cache', 'Repeated questions: no LLM call, no tokens')}
+                ${statTile(fmtNum(d.abstained || 0), 'refused: not enough evidence', 'Off-topic questions answered with the closest code and no LLM call')}
+                ${statTile(`${fb.up || 0} / ${fb.down || 0}`, 'thumbs up / down')}
+            </div>
+            <div class="insight-grid">
+                <div class="insight-card"><h4>Time per stage (p50 / p95)</h4>
+                    <div class="bar-row"><span class="bar-label">retrieval</span><span class="bar-value wide">${ms((lat.retrieval_ms || {}).p50)} / ${ms((lat.retrieval_ms || {}).p95)}</span></div>
+                    <div class="bar-row"><span class="bar-label">LLM rerank</span><span class="bar-value wide">${ms((lat.rerank_ms || {}).p50)} / ${ms((lat.rerank_ms || {}).p95)}</span></div>
+                    <div class="bar-row"><span class="bar-label">LLM answer</span><span class="bar-value wide">${ms((lat.generation_ms || {}).p50)} / ${ms((lat.generation_ms || {}).p95)}</span></div>
+                    <div class="bar-row"><span class="bar-label">total</span><span class="bar-value wide">${ms((lat.total_ms || {}).p50)} / ${ms((lat.total_ms || {}).p95)}</span></div>
+                </div>
+                <div class="insight-card"><h4>Question types</h4>${barRows(d.intents, intentLabels)}</div>
+                <div class="insight-card"><h4>Evidence levels</h4>${barRows(d.evidence)}</div>
+                <div class="insight-card"><h4>Tokens per model</h4>${tokens ? `<table class="mini-table"><tr><th>model</th><th>calls</th><th>prompt</th><th>reply</th></tr>${tokens}</table>` : '<p class="muted">No LLM call yet.</p>'}</div>
+            </div>
+            <div class="insight-card"><h4>Recent questions</h4>${recent ? `<table class="mini-table"><tr><th>when (UTC)</th><th>question</th><th>type</th><th>outcome</th><th>time</th></tr>${recent}</table>` : '<p class="muted">No question yet.</p>'}</div>
+            <div class="insight-card"><h4>Recent feedback</h4>${feedbackRows ? `<table class="mini-table"><tr><th></th><th>question</th><th>type</th><th>evidence</th></tr>${feedbackRows}</table>` : '<p class="muted">No rating yet: use the thumbs under an answer.</p>'}</div>`;
+    } catch (error) {
+        body.innerHTML = renderErrorCard(error.message || 'Could not load the insights.', 'Insights unavailable');
+    }
+}
+
+async function sendFeedback(button, rating) {
+    const message = button.closest('.message');
+    const data = message && answerData.get(message.id);
+    if (!data) return;
+    const box = button.closest('.feedback-box');
+    box.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    try {
+        await readJson(await apiFetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                question: data.retrieval_query || '', rating,
+                intent: (data.intent || {}).intent || null, evidence: (data.evidence || {}).level || null,
+                model: data.llm_model || null, prompt_version: data.prompt_version || null, cached: Boolean(data.cached),
+            }),
+        }));
+        box.innerHTML = `<span class="muted"><i class="ph ph-check"></i> Thanks, recorded (${rating === 'up' ? 'helpful' : 'not helpful'})</span>`;
+    } catch (error) {
+        box.querySelectorAll('button').forEach(b => { b.disabled = false; });
+        showToast(error.message || 'Could not record the feedback', 'ph-warning');
+    }
+}
+
 // ------------------------------------------------------------
 // API Catalog (GET /api/catalog): endpoint -> controller -> method, read from the route files
 // ------------------------------------------------------------
@@ -684,6 +797,7 @@ function evidenceChipHtml(evidence) {
 // local model, none without an answer. retrieval_context: the previous question, added to the search
 // embedding of a follow-up that refers back to it (null otherwise).
 function renderRichAnswer(aiMsgId, data) {
+    answerData.set(aiMsgId, data);
     const container = document.querySelector(`#${aiMsgId} .msg-content`);
     const answer = data.answer || {};
     const sources = data.sources || [];
@@ -719,7 +833,13 @@ function renderRichAnswer(aiMsgId, data) {
         html += `<span class="meta-chip" title="Which Groq key answered"><i class="ph ph-key"></i> key ${escapeHtml(String(data.llm_provider).slice(5))}</span>`;
     }
     if (answer.citations) html += citationBadgeHtml(answer.citations, inPrompt);
+    if (data.cached) html += `<span class="meta-chip" title="Served from the answer cache: this question was answered at ${escapeHtml(data.cached_at || '')} (UTC). No new LLM call and no tokens; the times shown are from that first answer."><i class="ph ph-lightning"></i> cached</span>`;
     if (answer.simple) html += `<button type="button" class="icon-btn" data-action="copy-answer" title="Copy the answer as text"><i class="ph ph-copy"></i> Copy</button>`;
+    if (answer.simple || data.abstained) {
+        html += `<span class="feedback-box" title="Was this helpful? Ratings appear on the Insights page">
+            <button type="button" class="icon-btn" data-action="feedback-up" aria-label="Helpful"><i class="ph ph-thumbs-up"></i></button>
+            <button type="button" class="icon-btn" data-action="feedback-down" aria-label="Not helpful"><i class="ph ph-thumbs-down"></i></button></span>`;
+    }
     html += `</div>`;
 
     if (data.retrieval_context) {
@@ -938,6 +1058,9 @@ function sourceItemHtml(s, rank, options = {}) {
         buttons.push(`<button type="button" data-action="explain" title="Ask the LLM what this code does (prompt ${escapeHtml(promptVersion('explain', 'explain@v1'))})"><i class="ph ph-sparkle"></i> Explain</button>`);
         buttons.push(`<button type="button" data-action="refactor" title="Ask the LLM for one small refactor as a unified diff (prompt ${escapeHtml(promptVersion('refactor', 'refactor@v1'))})"><i class="ph ph-git-diff"></i> Suggest refactor</button>`);
     }
+    if (opts.actions && !external && file && s.start_line) {
+        buttons.push(`<button type="button" data-action="impact" title="What could break if this code changes: callers, API endpoints, tests and file history (no LLM)"><i class="ph ph-tree-structure"></i> Impact</button>`);
+    }
     if (opts.why && s.why) {
         buttons.push(`<button type="button" class="why-btn" data-action="why" title="How the hybrid score and the ranks came about"><i class="ph ph-chart-bar-horizontal"></i> Why this result</button>`);
     }
@@ -960,6 +1083,7 @@ function sourceItemHtml(s, rank, options = {}) {
                     ${external && matches ? `<span class="source-matches">${matches} matching line${matches === 1 ? '' : 's'}</span>` : ''}
                     ${s.score != null ? `<span class="score" title="hybrid score (semantic similarity + identifier / code / structural bonuses)"><span class="score-bar"><span style="width:${pct}%"></span></span>${Number(s.score).toFixed(2)}</span>` : ''}
                 </div>
+                ${summaryHtml(s.summary)}
             </summary>
             <pre class="source-code"><code class="language-${language}">${escapeHtml(s.content)}</code></pre>
             ${actions}
@@ -1003,6 +1127,9 @@ function runAction(button) {
         case 'why':
             if (chunk) toggleWhy(item, chunk, button);
             break;
+        case 'impact':
+            if (chunk) runImpact(item, chunk, button);
+            break;
         case 'copy-diff':
             copyText(button.closest('.tool-result').querySelector('pre code').innerText, button, '<i class="ph ph-copy"></i> Copy diff');
             break;
@@ -1020,6 +1147,10 @@ function runAction(button) {
             break;
         case 'toggle-sources':
             toggleSources(button);
+            break;
+        case 'feedback-up':
+        case 'feedback-down':
+            sendFeedback(button, button.dataset.action === 'feedback-up' ? 'up' : 'down');
             break;
         case 'catalog-explain': {
             const row = button.closest('.catalog-row');
@@ -1152,6 +1283,79 @@ function toggleWhy(item, chunk, button) {
 }
 
 // ------------------------------------------------------------
+// One-line description written at index time by an open code model (it is part of what the
+// search embeds); shown without the "This method ..." opener the model likes to use
+function summaryHtml(summary) {
+    let text = String(summary || '').trim();
+    if (!text) return '';
+    text = text.replace(/^This (PHP )?(method|function|class|constructor|controller|code|interface|trait|file|section|documentation|test|policy|command|query|usecase|use case)( method)?\s+/i, '');
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+    return `<div class="source-summary" title="Written when the code was indexed by an open code model (Qwen2.5-Coder-3B) and embedded with it to improve search; not reviewed by a person"><i class="ph ph-sparkle"></i> ${escapeHtml(text)}</div>`;
+}
+
+// Impact analysis (GET /api/impact): callers, endpoints, tests, history - no LLM
+const impactCache = new Map();
+const RISK_STYLES = { high: 'bad', medium: 'warn', low: 'ok' };
+
+async function runImpact(item, chunk, button) {
+    const slot = item.querySelector('.tool-slot');
+    const params = new URLSearchParams({ file: chunk.file, start_line: chunk.start_line || 1 });
+    if (chunk.repo) params.set('repo', chunk.repo);
+    const key = params.toString();
+    if (impactCache.has(key)) { slot.innerHTML = impactHtml(impactCache.get(key)); return; }
+    setBusy(button, true);
+    slot.innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Tracing callers, endpoints, tests and history…</div>`;
+    try {
+        const data = await readJson(await apiFetch(`/api/impact?${params}`));
+        impactCache.set(key, data);
+        slot.innerHTML = impactHtml(data);
+    } catch (error) {
+        slot.innerHTML = `<div class="tool-result error">${renderErrorCard(error.message || 'Could not reach the server.', 'Impact analysis failed')}</div>`;
+    } finally {
+        setBusy(button, false);
+    }
+}
+
+function codeLink(file, start, end, repo, label) {
+    const href = safeUrl(githubUrl(file, start, end, repo));
+    return href ? `<a href="${href}" target="_blank" rel="noopener">${label}</a>` : label;
+}
+
+function impactHtml(d) {
+    const t = d.target || {};
+    const repo = d.repo || defaultRepo();
+    const name = t.method ? `${t.class || ''}::${t.method}` : (t.class || t.source || 'this code');
+    const callers = (d.callers || []).map(c => `<li><span class="pill ${c.certainty === 'certain' ? 'pill-teal' : ''}" title="${c.certainty === 'certain' ? 'A call on $this / self / the class itself, in the same class or one that extends or uses it' : 'A call on a parameter declared with this class as its type'}">${escapeHtml(c.certainty)}</span> ${codeLink(c.file, c.start_line, c.end_line, repo, `${escapeHtml(c.class)}::${escapeHtml(c.method)}`)} <span class="muted">${escapeHtml(c.file)}:${c.start_line}</span></li>`).join('');
+    const possible = d.possible_callers ? `<p class="muted">${d.possible_callers} more place${d.possible_callers === 1 ? '' : 's'} call a method with the same name on another object${d.common_name ? ' (a very common method name, so most are unrelated)' : ''}: ${(d.possible_sample || []).slice(0, 4).map(c => `${escapeHtml(c.class)}::${escapeHtml(c.method)}`).join(', ')}${d.possible_callers > 4 ? '…' : ''}</p>` : '';
+    const endpoints = (d.endpoints || []).map(e => `<li><span class="http-method ${METHOD_CLASS[e.method] || ''}">${escapeHtml(e.method)}</span> <code>${escapeHtml(e.path)}</code>${e.via ? ` <span class="muted">via ${escapeHtml(e.via)}</span>` : ''}</li>`).join('');
+    const tests = (d.tests || []).map(x => `<li>${codeLink(x.file, 1, 1, repo, escapeHtml(x.file.split('/').pop()))} <span class="muted">${x.mentions === 'endpoint' ? `requests ${escapeHtml(x.endpoint || '')}` : x.mentions === 'both' ? 'names the class and the method' : 'names the class'}</span></li>`).join('');
+    const h = d.history;
+    const commitUrl = (sha) => safeUrl(`${String((indexedRepos()[repo] || {}).url || 'https://github.com/ushahidi/platform').replace(/\/$/, '')}/commit/${sha}`);
+    const history = h ? `
+        <p>Changed in <strong>${h.commits}</strong> commit${h.commits === 1 ? '' : 's'} from ${escapeHtml(h.first)} to ${escapeHtml(h.last)}; last by ${escapeHtml(h.last_author)}.
+        ${(h.top_authors || []).length ? `Top contributors: ${(h.top_authors || []).map(([n, c]) => `${escapeHtml(n)} (${c})`).join(', ')}.` : ''}</p>
+        <ul>${(h.recent || []).map(r => `<li><a href="${commitUrl(r.sha)}" target="_blank" rel="noopener"><code>${escapeHtml(r.sha.slice(0, 7))}</code></a> ${escapeHtml(r.date)} · ${escapeHtml(r.author)} · ${escapeHtml(r.subject)}</li>`).join('')}</ul>` : '<p class="muted">No history recorded for this file.</p>';
+    const section = (icon, title, count, body, empty) => `
+        <div class="impact-section"><h4><i class="ph ${icon}"></i> ${title} <span class="pill">${count}</span></h4>${count ? `<ul>${body}</ul>` : `<p class="muted">${empty}</p>`}</div>`;
+    return `
+        <div class="tool-result impact-result">
+            <div class="tool-meta">
+                <span class="tool-title"><i class="ph ph-tree-structure"></i> Impact of changing <code>${escapeHtml(name)}</code></span>
+                <span class="meta-chip grounding ${RISK_STYLES[d.risk] || ''}" title="A rule of thumb from the counts below, not a guarantee"><i class="ph ph-gauge"></i> ${escapeHtml(String(d.risk || '?'))} risk</span>
+                <span class="spacer"></span>
+                <button type="button" class="icon-btn" data-action="close-tool" title="Close"><i class="ph ph-x"></i></button>
+            </div>
+            <div class="tool-body impact-body">
+                <ul class="impact-reasons">${(d.reasons || []).map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
+                ${section('ph-arrow-bend-up-left', 'Callers', (d.callers || []).length, callers, 'No certain or likely caller in the index.')}
+                ${possible}
+                ${section('ph-plugs-connected', 'API endpoints reaching it', (d.endpoints || []).length, endpoints, 'No route leads here directly or through a known caller.')}
+                ${section('ph-test-tube', 'Tests', (d.tests || []).length, tests, 'No test file names the class or requests its endpoints.')}
+                <div class="impact-section"><h4><i class="ph ph-git-commit"></i> File history</h4>${history}</div>
+            </div>
+        </div>`;
+}
+
 // Explain / Suggest refactor (POST /api/explain, POST /api/refactor)
 // ------------------------------------------------------------
 function chunkRequestBody(s, model) {
@@ -1547,6 +1751,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('searchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') askQuestion(); });
     $('codeSearchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') runCodeSearch(); });
+    $('pathInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') buildPath(); });
+    $('pathSendBtn').addEventListener('click', () => buildPath());
+    document.querySelectorAll('#pathSuggestions [data-topic]').forEach(chip => chip.addEventListener('click', () => buildPath(chip.dataset.topic)));
+    $('insightsRefreshBtn').addEventListener('click', loadInsights);
 
     // Rotate example questions in the empty, unfocused search box (not
     // once a conversation is running: the placeholder then says "follow-up")

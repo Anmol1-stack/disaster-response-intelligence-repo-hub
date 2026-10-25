@@ -939,6 +939,82 @@ def catalog(repo: Optional[str] = Query(default=None, max_length=100)):
     return run_pipeline(lambda: rag_api.api_catalog(repo))
 
 
+@app.get("/api/impact")
+def impact(
+    file: str = Query(min_length=1, max_length=500),
+    start_line: int = Query(default=1, ge=1),
+    repo: Optional[str] = Query(default=None, max_length=100),
+):
+    """
+    Impact analysis of the indexed chunk at file:start_line: callers (certain /
+    likely / possible), API endpoints that reach it, test files that name it,
+    the file's git history and a rule-of-thumb risk level. No LLM.
+    """
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.impact_of(file, start_line, repo))
+
+
+@app.get("/api/history")
+def history(file: str = Query(min_length=1, max_length=500), repo: Optional[str] = Query(default=None, max_length=100)):
+    """Commit count, first / last change, top contributors and recent commits of one indexed file."""
+    import rag_api
+
+    return run_pipeline(lambda: {"file": file, "history": rag_api.file_history(file, repo)})
+
+
+# Feedback is not an LLM call, but it writes to the server's disk: its own limit per client
+FEEDBACK_LIMITER = SlidingWindowLimiter(30, 60)
+
+
+class FeedbackRequest(BaseModel):
+    """A thumbs up / down on one answer, with what the page knew about it."""
+
+    question: str = Field(min_length=1, max_length=1000)
+    rating: Literal["up", "down"]
+    intent: Optional[str] = Field(default=None, max_length=40)
+    evidence: Optional[str] = Field(default=None, max_length=40)
+    model: Optional[str] = Field(default=None, max_length=100)
+    prompt_version: Optional[str] = Field(default=None, max_length=40)
+    cached: Optional[bool] = None
+    comment: Optional[str] = Field(default=None, max_length=500)
+
+
+@app.post("/api/feedback")
+def feedback(req: FeedbackRequest, request: Request):
+    """Record a thumbs up / down on an answer (Insights page; no IP address is stored)."""
+    import insights
+
+    retry_after = FEEDBACK_LIMITER.hit(client_address(request))
+
+    if retry_after:
+
+        return error_json(429, f"Too much feedback from this address; try again in {retry_after} s.",
+                          headers={"Retry-After": str(retry_after)})
+
+    entry = insights.record_feedback(req.model_dump())
+
+    totals = insights.summary()["feedback"]
+
+    return {"recorded": True, "at": entry["at"], "up": totals["up"], "down": totals["down"]}
+
+
+@app.get("/api/insights")
+def insights_summary():
+    """Built-in observability: questions, refusals, cache hits, latency per stage, tokens per model, feedback."""
+    import insights
+
+    return insights.summary()
+
+
+@app.get("/api/path")
+def path(topic: str = Query(min_length=2, max_length=300), repo: Optional[str] = Query(default=None, max_length=100)):
+    """Learning path: an ordered reading list of files for a topic (overview -> entry points -> logic -> data). No LLM."""
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.learning_path(topic, repo))
+
+
 @app.get("/api/stats")
 def stats():
     """Index size per repository, pinned commits, models, prompt versions, whether the LLM is configured."""

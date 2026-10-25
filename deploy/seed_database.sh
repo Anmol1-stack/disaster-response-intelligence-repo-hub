@@ -9,6 +9,11 @@
 #
 # Run from the repository root. The Ushahidi checkout is fetched by the
 # container itself (rag/docker-entrypoint.sh).
+#
+# MODELS_SRC=<folder> also uploads the local embedding models the database
+# was built with (e.g. MODELS_SRC=~/drih-cache/models for bge-ushahidi-ft):
+# a collection that records "models/<name>" as its embedding model loads it
+# from /data/models/<name> (config.embedding_model_path).
 set -euo pipefail
 
 HOST=${1:?usage: $0 <server-ip> [ssh-key.pem]}
@@ -22,8 +27,16 @@ SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "ubuntu@$HOST")
 echo "[seed] uploading $SRC ($(du -sh "$SRC" | cut -f1))"
 tar -C "$(dirname "$SRC")" -czf - "$(basename "$SRC")" | "${SSH[@]}" "cat > /tmp/chroma_db.tgz"
 
+MODELS=0
+if [ -n "${MODELS_SRC:-}" ]; then
+    [ -d "$MODELS_SRC" ] || { echo "MODELS_SRC=$MODELS_SRC is not a folder"; exit 1; }
+    echo "[seed] uploading the embedding models in $MODELS_SRC ($(du -sh "$MODELS_SRC" | cut -f1))"
+    tar -C "$MODELS_SRC" -czf - . | "${SSH[@]}" "cat > /tmp/models.tgz"
+    MODELS=1
+fi
+
 echo "[seed] replacing the server's database"
-"${SSH[@]}" sudo bash -s -- "$APP_DIR" <<'REMOTE'
+"${SSH[@]}" sudo bash -s -- "$APP_DIR" "$MODELS" <<'REMOTE'
 set -euo pipefail
 cd "$1"
 docker compose stop rag
@@ -31,6 +44,12 @@ docker compose stop rag
 docker compose run -T --rm --no-deps --entrypoint "" -u root -v /tmp/chroma_db.tgz:/seed.tgz:ro rag \
     sh -c 'rm -rf /data/chroma_db && tar -xzf /seed.tgz -C /data && chown -R app:app /data/chroma_db' </dev/null
 rm -f /tmp/chroma_db.tgz
+if [ "$2" = 1 ]; then
+    docker compose run -T --rm --no-deps --entrypoint "" -u root -v /tmp/models.tgz:/models.tgz:ro rag \
+        sh -c 'mkdir -p /data/models && tar -xzf /models.tgz -C /data/models && chown -R app:app /data/models' </dev/null
+    rm -f /tmp/models.tgz
+    echo "[seed] models installed in /data/models"
+fi
 docker compose start rag
 for _ in $(seq 1 60); do
     if curl -s "localhost:$(sed -n 's/^PORT=//p' .env | tail -n 1)/healthz" | grep -q '"database_ready": *true'; then

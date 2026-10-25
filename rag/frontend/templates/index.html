@@ -47,11 +47,17 @@
                 <button class="tab-btn" data-tab="catalog">
                     <span class="nav-icon"><i class="ph ph-plugs-connected"></i></span> API Catalog <span class="tag" id="navCatalogCount">–</span>
                 </button>
+                <button class="tab-btn" data-tab="path">
+                    <span class="nav-icon"><i class="ph ph-path"></i></span> Learning Path
+                </button>
                 <button class="tab-btn" data-tab="questions">
                     <span class="nav-icon"><i class="ph ph-list-checks"></i></span> Test Dataset
                 </button>
                 <button class="tab-btn" data-tab="chat">
                     <span class="nav-icon"><i class="ph ph-clock-counter-clockwise"></i></span> History <span class="tag" id="navHistoryCount">0</span>
+                </button>
+                <button class="tab-btn" data-tab="insights">
+                    <span class="nav-icon"><i class="ph ph-chart-line-up"></i></span> Insights
                 </button>
                 <span class="nav-label">Project</span>
                 <button class="tab-btn" data-tab="github">
@@ -160,6 +166,43 @@
             </section>
 
             <!-- CODE SEARCH TAB -->
+            <section id="path" class="tab-content">
+                <div class="page-container glass-panel">
+                    <div class="page-head">
+                        <h2>Learning Path</h2>
+                        <span class="pill pill-teal"><i class="ph ph-path"></i> ordered reading list · no LLM</span>
+                    </div>
+                    <p class="subtitle">New to a part of Ushahidi? Name the topic and get the files to read in a sensible order: the overview first, then where requests come in, the business logic, the permission checks and finally the data layer. Each step names its key classes and methods with a one-line summary.</p>
+                    <div class="search-box compact">
+                        <i class="ph ph-path search-icon"></i>
+                        <input type="text" id="pathInput" placeholder="e.g. incoming SMS reports, post permissions, creating a survey" autocomplete="off" maxlength="300" aria-label="Topic">
+                        <button class="send-btn" id="pathSendBtn" title="Build the path (Enter)"><i class="ph ph-arrow-right"></i></button>
+                    </div>
+                    <div class="path-suggestions" id="pathSuggestions">
+                        <button type="button" class="chip-btn" data-topic="incoming SMS reports">Incoming SMS reports</button>
+                        <button type="button" class="chip-btn" data-topic="who can edit or delete a post">Post permissions</button>
+                        <button type="button" class="chip-btn" data-topic="creating a survey with fields">Surveys and fields</button>
+                        <button type="button" class="chip-btn" data-topic="exporting posts to CSV">Exporting data</button>
+                        <button type="button" class="chip-btn" data-topic="user login and authentication">Login</button>
+                    </div>
+                    <div id="pathMeta" class="code-search-meta"></div>
+                    <div id="pathSteps" class="path-steps"></div>
+                </div>
+            </section>
+
+            <section id="insights" class="tab-content">
+                <div class="page-container glass-panel">
+                    <div class="page-head">
+                        <h2>Insights</h2>
+                        <span class="pill pill-teal"><i class="ph ph-chart-line-up"></i> built-in observability</span>
+                        <span class="spacer"></span>
+                        <button class="icon-btn" id="insightsRefreshBtn" title="Reload"><i class="ph ph-arrow-clockwise"></i> Refresh</button>
+                    </div>
+                    <p class="subtitle">What the hub has been doing on this server: questions answered, refused for lack of evidence or served from the cache, time spent in each stage, tokens used per model, and the thumbs up / down people gave. Kept on the server itself; no IP address is stored.</p>
+                    <div id="insightsBody"><div class="empty-state"><i class="ph ph-chart-line-up"></i>Loading…</div></div>
+                </div>
+            </section>
+
             <section id="catalog" class="tab-content">
                 <div class="page-container glass-panel">
                     <div class="page-head">
