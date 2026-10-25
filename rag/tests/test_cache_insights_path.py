@@ -79,7 +79,7 @@ def test_every_question_becomes_an_insights_event(pipeline, monkeypatch):
     rag_api.get_rag_answer("Where is X?")
     rag_api.get_rag_answer("Where is X?")
     summary = insights.summary()
-    assert summary["questions"] == 2 and summary["cached"] == 1 and summary["answered_by_llm"] == 2
+    assert summary["questions"] == 2 and summary["cached"] == 1 and summary["answered_by_llm"] == 1
     assert summary["intents"] == {"locate": 2} and summary["recent"][0]["cached"] is True
     assert (config.HUB_DATA_DIR / "insights.jsonl").read_text().count("\n") == 2
 

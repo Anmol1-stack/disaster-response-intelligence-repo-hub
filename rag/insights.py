@@ -135,7 +135,8 @@ def summary(recent=12):
     return {
         "since": events[0]["at"] if events else None,
         "questions": total,
-        "answered_by_llm": sum(1 for e in events if e.get("llm_used")),
+        # fresh answers only: a cached repeat made no LLM call
+        "answered_by_llm": sum(1 for e in events if e.get("llm_used") and not e.get("cached")),
         "abstained": sum(1 for e in events if e.get("abstained")),
         "cached": sum(1 for e in events if e.get("cached")),
         "failed": sum(1 for e in events if not e.get("llm_used") and not e.get("abstained") and not e.get("cached")),
