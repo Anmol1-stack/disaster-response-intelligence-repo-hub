@@ -18,10 +18,17 @@ Home: `github.com/Anmol1-stack/disaster-response-intelligence-repo-hub` (private
 ```text
 rag/                      backend; run every Python command from here
   app.py                  FastAPI: / (UI), POST /api/ask, GET /api/search, GET /api/sourcegraph,
-                          POST /api/explain, POST /api/refactor, GET /api/stats, GET /healthz
+                          POST /api/explain, POST /api/refactor, GET /api/catalog, GET /api/impact,
+                          GET /api/history, GET /api/path, POST /api/feedback, GET /api/insights,
+                          GET /api/stats, GET /healthz
   config.py               every setting, env-overridable; loads ../.env
   retrieval.py            vector search + hybrid scoring + LLM rerank (shared by API, CLI, evaluation)
-  rag_api.py              per-request orchestration, "why this result", follow-ups, explain/refactor
+  rag_api.py              per-request orchestration, "why this result", follow-ups, explain/refactor,
+                          evidence confidence, answer cache, learning path
+  intent.py               rule-based question-type routing (ranking bonus + answer@v4 shape)
+  api_catalog.py          endpoint -> controller -> method, parsed from the route files
+  impact.py               callers / endpoints / tests / git history / risk of one method
+  insights.py             built-in observability + answer feedback (hub-data/ next to the DB)
   generator.py            answer / explain / refactor generation, parsing, citation check
   llm.py                  Groq key chain, local Ollama fallback, reranker
   prompts.py              versioned prompt registry
@@ -29,6 +36,8 @@ rag/                      backend; run every Python command from here
   vectorstore.py          FAISS store built from Chroma's stored embeddings
   chunking.py ingestion.py php_extractor.py py_extractor.py    indexing
   evaluate.py, eval/questions.json                              33-question retrieval benchmark
+  eval/out_of_scope.json                                        checked unanswerable questions (evidence calibration)
+  data/git_history_ushahidi.json                                per-file git history (tools/build_git_history.py)
   search.py, check_db.py                                        CLI search, database inspection
   tools/                  ai_review, generate_tests, ai_fix, compare_models, coverage_report,
                           rag_ablation, sourcegraph_eval, tag_repo
@@ -42,6 +51,14 @@ docs/                     design notes: sourcegraph, prompt-engineering, rag-arc
                           responsible-ai, ai-tooling
 ushahidi/                 pinned upstream checkout (gitignored, read-only)
 ```
+
+The live index (since 2026-10-25) uses the fine-tuned embedding model
+`models/bge-ushahidi-ft` (next to the database: `/data/models` in Docker) over
+summary + code: the collection records its model and retrieval / ingestion
+load exactly that one (`config.embedding_model_path`). It was built on Kaggle
+(`tools/kaggle/summaries_finetune.py`) and installed with
+`tools/load_embeddings.py`; the previous collection is kept as
+`ushahidi_code_base`. Measured in `reports/features-2026-10-25.md`.
 
 ## Commands
 
