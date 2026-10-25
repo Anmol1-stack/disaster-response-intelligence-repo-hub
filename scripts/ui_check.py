@@ -251,7 +251,7 @@ class UI:
         return self.js("return [window.innerWidth, window.innerHeight]")
 
     def stats_loaded(self):
-        return self.text("heroChunks") not in ("–", "")
+        return self.text("statChunks") not in ("–", "")
 
 
 # ============================================================
@@ -279,15 +279,12 @@ def check_security(ui):
 
 def check_home(ui, stats):
     loaded = wait_for(ui.stats_loaded, 40)
-    ui.check("stats loaded", loaded, f"{ui.text('statusText')} | {ui.text('heroChunks')} chunks")
+    ui.check("stats loaded", loaded, f"{ui.text('statusText')} | {ui.text('statChunks')}")
     check_security(ui)
     ui.check("6 question cards", len(ui.find(".qcard")) == 6)
 
-    repos = stats.get("repos") or {}
-    chips = [chip.text for chip in ui.find("#heroRepos .repo-chip")]
-    ui.check(f"hero lists the {len(repos)} indexed repositories",
-             len(chips) == len(repos) and all(any(chip.startswith(name) for chip in chips) for name in repos),
-             " · ".join(chips))
+    ui.check("hero shows only the title (no badge, description, repository chips or number tiles)",
+             not ui.find("#chatHeader .eyebrow, #chatHeader p, #heroRepos, #statStrip"))
 
     expected_repos = {"ushahidi", "self", "all"}
     for select_id in ("askRepo", "codeSearchRepo"):

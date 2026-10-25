@@ -320,7 +320,6 @@ async function loadStats(attempt = 1) {
         // only the first attempt may ask for an access token; the retries below never prompt
         const response = await apiFetch('/api/stats', {}, { askToken: attempt === 1 });
         appStats = await readJson(response);
-        const byType = appStats.by_type || {};
         const repos = indexedRepos();
         const repoNames = Object.keys(repos);
         const repoSummary = repoNames.map(name => `${name} ${fmtNum(repos[name].chunks)}`).join(' · ');
@@ -331,17 +330,6 @@ async function loadStats(attempt = 1) {
         $('statCommit').textContent = (appStats.ushahidi_commit || '').slice(0, 8);
         $('statRepos').textContent = repoSummary || '–';
         $('statRepos').title = repoNames.map(name => `${name}: ${fmtNum(repos[name].chunks)} chunks @ ${String(repos[name].commit || '').slice(0, 8)}`).join('\n');
-        $('heroChunks').textContent = fmtNum(appStats.chunks);
-        $('heroMethods').textContent = fmtNum((byType.method || 0) + (byType.function || 0));
-        $('heroDocs').textContent = fmtNum(byType.doc || 0);
-        $('heroFiles').textContent = fmtNum(appStats.files);
-        $('heroRepoCount').textContent = repoNames.length === 1 ? '1 repository' : `${repoNames.length} repositories`;
-        $('heroRepos').innerHTML = repoNames.map(name => {
-            const info = repos[name];
-            const url = safeUrl(info.url);
-            const label = `<strong>${escapeHtml(name)}</strong> ${fmtNum(info.chunks)} chunks · ${escapeHtml((info.languages || []).join(' + ') || 'code')} @ ${escapeHtml(String(info.commit || '').slice(0, 8) || '?')}`;
-            return url ? `<a href="${url}" target="_blank" rel="noopener" class="repo-chip">${label}</a>` : `<span class="repo-chip">${label}</span>`;
-        }).join('');
 
         const sgHost = $('sourcegraphHost');
         if (sgHost && appStats.sourcegraph) {
