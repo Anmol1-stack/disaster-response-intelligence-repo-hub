@@ -184,13 +184,16 @@ def estimate_tokens(text):
 
 def reply_cap(prompt, wanted=None):
     """
-    max_tokens for one Groq request: the room the per-minute budget of one
-    key (config.GROQ_TPM_BUDGET) leaves after the prompt, or `wanted` (else
-    config.GROQ_REPLY_TOKENS; 0 = no extra limit) when that is smaller;
-    never below MIN_REPLY_TOKENS.
+    max_tokens for one Groq request: the smallest of the room the token
+    budget of one key leaves after the prompt (config.GROQ_TPM_BUDGET), the
+    key's output budget per minute (config.GROQ_OUTPUT_TPM) and `wanted`
+    (else config.GROQ_REPLY_TOKENS; 0 = no extra limit); never below
+    MIN_REPLY_TOKENS.
     """
 
     room = config.GROQ_TPM_BUDGET - estimate_tokens(prompt) - REPLY_SAFETY_TOKENS
+
+    room = min(room, config.GROQ_OUTPUT_TPM)
 
     wanted = int(wanted or config.GROQ_REPLY_TOKENS or room)
 

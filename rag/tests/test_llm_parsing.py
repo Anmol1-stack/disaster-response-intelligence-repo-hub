@@ -588,8 +588,9 @@ def test_prompt_too_large_stops_the_whole_chain(monkeypatch):
     with pytest.raises(llm.LLMRequestError, match="larger than the model's per-minute token budget"):
         client.complete("p")
 
-    # one retry on the same key with a smaller reply reservation, then stop: never other keys
-    assert (k1.calls, k2.calls) == (2, 0) and client.dead == set()
+    # the overshoot (3,000) is larger than the whole reply reservation (at most GROQ_OUTPUT_TPM), so the
+    # prompt itself is too big: stop at once, on no other key and without the local model
+    assert (k1.calls, k2.calls) == (1, 0) and client.dead == set()
 
 
 class _SizedKey:
@@ -608,6 +609,7 @@ class _SizedKey:
 def test_reply_cap_keeps_prompt_plus_reply_inside_the_minute_budget(monkeypatch):
     # live failure 2026-10-25: no max_tokens -> Groq reserved a large default -> "Request too large" on every key
     monkeypatch.setattr(llm.config, "GROQ_TPM_BUDGET", 8000)
+    monkeypatch.setattr(llm.config, "GROQ_OUTPUT_TPM", 100000)      # token budget alone first
     monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 0)
     room = lambda prompt: 8000 - llm.estimate_tokens(prompt) - llm.REPLY_SAFETY_TOKENS  # noqa: E731
 
@@ -620,19 +622,31 @@ def test_reply_cap_keeps_prompt_plus_reply_inside_the_minute_budget(monkeypatch)
     assert llm.reply_cap("x" * 15000) == room("x" * 15000)            # ... but the budget still wins
 
 
+def test_reply_cap_never_exceeds_the_output_budget_per_minute(monkeypatch):
+    # live failure 2026-10-25: "Request too large ... output tokens per minute (OTPM): Limit 1000, Requested 6000"
+    monkeypatch.setattr(llm.config, "GROQ_TPM_BUDGET", 8000)
+    monkeypatch.setattr(llm.config, "GROQ_OUTPUT_TPM", 1000)
+    monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 0)
+
+    assert llm.reply_cap("x" * 5247) == 1000                           # the answer prompt that failed live
+    assert llm.reply_cap("short", wanted=700) == 700
+
+
 def test_every_groq_request_reserves_an_explicit_reply_cap(monkeypatch):
     monkeypatch.setattr(llm.config, "GROQ_TPM_BUDGET", 8000)
+    monkeypatch.setattr(llm.config, "GROQ_OUTPUT_TPM", 1000)
     monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 0)
     key = _SizedKey()
     client = make_client(key)
 
     prompt = "x" * 11149                     # the size of the rerank prompt that failed live
     assert client.complete(prompt) == "ok"
-    assert key.caps == [llm.reply_cap(prompt)] and llm.estimate_tokens(prompt) + key.caps[0] <= 8000
+    assert key.caps == [llm.reply_cap(prompt)] == [1000] and llm.estimate_tokens(prompt) + key.caps[0] <= 8000
 
 
 def test_too_large_shrinks_the_reply_by_the_overshoot_and_retries_the_same_key(monkeypatch):
     monkeypatch.setattr(llm.config, "GROQ_TPM_BUDGET", 8000)
+    monkeypatch.setattr(llm.config, "GROQ_OUTPUT_TPM", 100000)
     monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 4000)
     too_large = "Error code: 413 - Request too large ... (TPM): Limit 8000, Requested 9000, please reduce your message size"
     k1, k2 = _SizedKey(too_large), _SizedKey(answer="never")

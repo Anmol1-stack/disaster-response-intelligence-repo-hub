@@ -163,6 +163,14 @@ OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 # could cut answers short). Tools pass their own smaller caps.
 GROQ_TPM_BUDGET = int(os.environ.get("GROQ_TPM_BUDGET", "8000"))
 
+# ... and a separate OUTPUT budget per minute per key (OTPM): 1,000 tokens
+# for qwen/qwen3.8-27b on the free tier. A request whose max_tokens exceeds
+# it is refused outright ("Request too large ... output tokens per minute
+# (OTPM): Limit 1000, Requested 6000"), so the reply cap never asks for
+# more; a request that fits but finds the key's minute partly used is an
+# ordinary rate limit and moves on to the next key.
+GROQ_OUTPUT_TPM = int(os.environ.get("GROQ_OUTPUT_TPM", "1000"))
+
 GROQ_REPLY_TOKENS = int(os.environ.get("GROQ_REPLY_TOKENS", "0"))
 
 # CPU inference of a 3B model is slow (measured on the dev VM: ~30 s to
