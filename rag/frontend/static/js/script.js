@@ -321,15 +321,13 @@ async function loadStats(attempt = 1) {
         const response = await apiFetch('/api/stats', {}, { askToken: attempt === 1 });
         appStats = await readJson(response);
         const repos = indexedRepos();
-        const repoNames = Object.keys(repos);
-        const repoSummary = repoNames.map(name => `${name} ${fmtNum(repos[name].chunks)}`).join(' · ');
 
-        $('statChunks').textContent = fmtNum(appStats.chunks) + ' chunks';
+        // the web UI searches the default repository (Ushahidi) only
+        const shownChunks = (repos[defaultRepo()] || {}).chunks ?? appStats.chunks;
+        $('statChunks').textContent = fmtNum(shownChunks) + ' chunks';
         $('statModel').textContent = (appStats.default_model || appStats.llm_model || '').split('/').pop() || '–';
         $('statStore').textContent = appStats.vector_store || 'chroma';
         $('statCommit').textContent = (appStats.ushahidi_commit || '').slice(0, 8);
-        $('statRepos').textContent = repoSummary || '–';
-        $('statRepos').title = repoNames.map(name => `${name}: ${fmtNum(repos[name].chunks)} chunks @ ${String(repos[name].commit || '').slice(0, 8)}`).join('\n');
 
         const sgHost = $('sourcegraphHost');
         if (sgHost && appStats.sourcegraph) {
@@ -337,7 +335,6 @@ async function loadStats(attempt = 1) {
             sgHost.title = `${appStats.sourcegraph.repo || ''} @ ${String(appStats.sourcegraph.rev || '').slice(0, 12)}`;
         }
 
-        fillRepoSelects(repoNames);
         fillModelSelect(appStats.models || [], appStats.default_model);
         PROGRESS_STEPS[1][1] = `Reranking the top ${rerankTopK()} with the LLM`;
 
@@ -361,40 +358,6 @@ async function loadStats(attempt = 1) {
     }
 }
 
-// Both repo pickers: every indexed repository (default first) + "all"
-function fillRepoSelects(repoNames) {
-    const names = [defaultRepo(), ...repoNames.filter(name => name !== defaultRepo())];
-    for (const id of ['askRepo', 'codeSearchRepo']) {
-        const select = $(id);
-        if (!select) continue;
-        const previous = select.value;
-        select.innerHTML = names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')
-            + `<option value="${ALL_REPOS}">all repositories</option>`;
-        select.value = names.includes(previous) || previous === ALL_REPOS ? previous : defaultRepo();
-    }
-    const askRepo = $('askRepo');
-    if (askRepo) askRepo.title = `Repository to search (default: ${defaultRepo()}; 'all' searches every indexed repository)`;
-    updateSourcegraphRepoNote();
-}
-
-// The Sourcegraph column always searches the configured repository (Ushahidi);
-// when the Code Search picker names another one, say so and dim the column
-function sourcegraphRepository() {
-    return (appStats && appStats.sourcegraph && appStats.sourcegraph.repo) || 'github.com/ushahidi/platform';
-}
-
-function updateSourcegraphRepoNote() {
-    const panel = $('sourcegraphPanel');
-    const note = $('sourcegraphRepoNote');
-    if (!panel || !note) return;
-    const repository = sourcegraphRepository();
-    const covered = repoForRepository(repository) || 'ushahidi';
-    const picked = selectedRepo('codeSearchRepo');
-    const other = Boolean(picked) && picked !== covered;
-    panel.classList.toggle('other-repo', other);
-    note.innerHTML = other ? `<i class="ph ph-info"></i>Sourcegraph searches ${escapeHtml(repository)} only` : '';
-}
-
 function fillModelSelect(models, defaultModel) {
     const select = $('askModel');
     if (!select) return;
@@ -405,9 +368,10 @@ function fillModelSelect(models, defaultModel) {
     select.value = models.includes(previous) ? previous : '';
 }
 
-function selectedRepo(selectId) {
-    const select = $(selectId);
-    return select && select.value ? select.value : '';
+// The web UI has no repository picker any more: it always searches the
+// default repository (Ushahidi); the API and CLI still take ?repo=
+function selectedRepo() {
+    return defaultRepo();
 }
 
 function currentModel() {
@@ -521,7 +485,7 @@ async function askQuestion() {
     const history = historyForRequest();
     const body = { question };
     if (history.length) body.history = history;
-    const repo = selectedRepo('askRepo');
+    const repo = selectedRepo();
     if (repo) body.repo = repo;
     const model = currentModel();
     if (model) body.model = model;
@@ -810,7 +774,8 @@ function sourceItemHtml(s, rank, options = {}) {
     const type = String(s.type || '').toLowerCase();
     const language = external && type === 'content' ? 'plaintext' : languageFor(file, type);
     const repo = external ? repoForRepository(s.repository) : (s.repo || defaultRepo());
-    const multiRepo = Object.keys(indexedRepos()).length > 1;
+    // only results from a repository other than the default one get a badge
+    const multiRepo = Boolean(repo) && repo !== defaultRepo();
 
     let repoBadge = '';
     if (external && s.repository) {
@@ -1224,7 +1189,7 @@ function runCodeSearch() {
     const query = $('codeSearchInput').value.trim();
     const k = $('codeSearchK').value;
     if (!query) return;
-    runLocalSearch(query, k, selectedRepo('codeSearchRepo'));
+    runLocalSearch(query, k, selectedRepo());
     if (sourcegraphEnabled()) {
         runSourcegraphSearch(query, k);
     } else {
@@ -1409,7 +1374,6 @@ function wireControls() {
     $('newChatBtn').addEventListener('click', newChat);
     $('askSendBtn').addEventListener('click', askQuestion);
     $('codeSearchSendBtn').addEventListener('click', runCodeSearch);
-    $('codeSearchRepo').addEventListener('change', updateSourcegraphRepoNote);
     $('clearHistoryBtn').addEventListener('click', clearHistory);
     $('diagramModal').addEventListener('click', closeDiagramModal);
     document.querySelectorAll('.qcard[data-question]').forEach(card => card.addEventListener('click', () => askSuggestion(card.dataset.question)));

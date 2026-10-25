@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Disaster Response Intelligence Repo Hub</title>
-    <meta name="description" content="AI onboarding assistant for the Ushahidi crisis-mapping codebase and other indexed repositories: ask in plain English, get the exact files, an explanation and a diagram.">
+    <meta name="description" content="AI onboarding assistant for the Ushahidi crisis-mapping codebase: ask in plain English, get the exact files, an explanation and a diagram.">
     <meta name="color-scheme" content="dark light">
     <!-- The only inline script: the server's Content-Security-Policy allows it by this per-response nonce -->
     <script nonce="{{ csp_nonce }}">
@@ -67,7 +67,6 @@
                     <div><span class="k">Model</span><span class="v" id="statModel">–</span></div>
                     <div><span class="k">Vector store</span><span class="v" id="statStore">–</span></div>
                     <div><span class="k">Ushahidi commit</span><span class="v mono" id="statCommit">–</span></div>
-                    <div class="wide"><span class="k">Repositories</span><span class="v" id="statRepos" title="Indexed chunks per repository">–</span></div>
                     <div><span class="k">Last answer</span><span class="v" id="statLatency">–</span></div>
                 </div>
             </div>
@@ -99,9 +98,6 @@
                     <div class="search-box">
                         <i class="ph ph-sparkle search-icon"></i>
                         <input type="text" id="searchInput" placeholder="Ask anything about the indexed code…" autocomplete="off" maxlength="1000">
-                        <select id="askRepo" class="repo-select" title="Repository to search (default: the Ushahidi platform repository; 'all' searches every indexed repository)" aria-label="Repository">
-                            <option value="">repo…</option>
-                        </select>
                         <select id="askModel" class="model-select" title="LLM that reranks the evidence and writes the answer (blank = server default); the local model writes a short answer without reranking" aria-label="Model">
                             <option value="">default model</option>
                         </select>
@@ -171,9 +167,6 @@
                     <div class="search-box compact">
                         <i class="ph ph-magnifying-glass search-icon"></i>
                         <input type="text" id="codeSearchInput" placeholder="e.g. where is the map pin logic, twilio webhook, post permission check" autocomplete="off" maxlength="500">
-                        <select id="codeSearchRepo" class="repo-select" title="Repository to search in the local index" aria-label="Repository">
-                            <option value="">repo…</option>
-                        </select>
                         <select id="codeSearchK" title="Number of results">
                             <option value="5">5</option>
                             <option value="10" selected>10</option>
@@ -205,7 +198,6 @@
                                 </label>
                             </div>
                             <p class="column-caption" id="sourcegraphCaption">Exact keyword / symbol search on <span id="sourcegraphHost">sourcegraph.com</span> (pinned to the indexed commit) vs. semantic search in the local index. The question is rewritten into Sourcegraph query syntax; fallbacks run until one query matches.</p>
-                            <p class="repo-note" id="sourcegraphRepoNote"></p>
                             <div id="sourcegraphQuery" class="sg-query"></div>
                             <div id="sourcegraphMeta" class="search-meta"></div>
                             <div id="sourcegraphResults" class="results-list">

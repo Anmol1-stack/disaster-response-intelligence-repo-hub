@@ -127,11 +127,14 @@ def test_browsers_never_run_a_stale_script(client):
     assert client.get("/static/js/script.js").headers["cache-control"] == "no-cache"
 
 
-def test_page_has_the_repo_model_and_sourcegraph_controls(client):
+def test_page_has_the_model_and_sourcegraph_controls_and_no_repo_picker(client):
     page = client.get("/").text
 
-    for element_id in ("askRepo", "askModel", "codeSearchRepo", "sourcegraphPanel", "sourcegraphToggle", "statStore"):
+    for element_id in ("askModel", "sourcegraphPanel", "sourcegraphToggle", "statStore"):
         assert f'id="{element_id}"' in page, element_id
+    # since 2026-10-25 the web UI searches Ushahidi only (the API keeps ?repo=)
+    for element_id in ("askRepo", "codeSearchRepo", "statRepos"):
+        assert f'id="{element_id}"' not in page, element_id
 
 
 def test_page_copy_matches_the_contract(client):
@@ -139,10 +142,9 @@ def test_page_copy_matches_the_contract(client):
     page = client.get("/").text
     script = (app_module.FRONTEND_DIR / "static" / "js" / "script.js").read_text(encoding="utf-8")
 
-    assert "the Ushahidi platform repository" in page                 # askRepo default (finding 10)
+    assert "return defaultRepo();" in script                          # no repo picker: always the default repository
     assert "the local model writes a short answer without reranking" in page   # askModel (3b)
     assert "Ctrl/⌘ K" in page                                        # the shortcut hint names both keys (9)
-    assert 'id="sourcegraphRepoNote"' in page                        # Sourcegraph searches one repository (7)
     # prompt names come from /api/stats prompt_versions, never from a hardcoded tooltip (9)
     assert "(prompt explain@v1)" not in script and "(prompt refactor@v1)" not in script
     assert "promptVersion('explain', 'explain@v1')" in script

@@ -286,14 +286,8 @@ def check_home(ui, stats):
     ui.check("hero shows only the title (no badge, description, repository chips or number tiles)",
              not ui.find("#chatHeader .eyebrow, #chatHeader p, #heroRepos, #statStrip"))
 
-    expected_repos = {"ushahidi", "self", "all"}
-    for select_id in ("askRepo", "codeSearchRepo"):
-        select = Select(ui.drv.find_element(By.ID, select_id))
-        values = [option.get_attribute("value") for option in select.options]
-        selected = select.first_selected_option.get_attribute("value")
-        ui.check(f"#{select_id} repo select has >= 3 options incl. ushahidi, self, all",
-                 len(values) >= 3 and expected_repos <= set(values) and selected == stats.get("default_repo", "ushahidi"),
-                 f"{values}, selected {selected!r}")
+    ui.check("no repository dropdowns: Ask and Code Search always search Ushahidi",
+             not ui.find("#askRepo, #codeSearchRepo, #statRepos"))
 
     select = Select(ui.drv.find_element(By.ID, "askModel"))
     values = [option.get_attribute("value") for option in select.options]
@@ -473,29 +467,18 @@ def check_code_search(ui, stats, ask):
     ui.check("Sourcegraph switch back on", ui.js("return localStorage.getItem('drih-sourcegraph')") == "on"
              and "disabled" not in panel.get_attribute("class"))
 
-    # ---- second repository: this project indexed as "self" ----------------
+    # ---- second repository: still indexed and served by the API ------------
+    # The web UI searches Ushahidi only since 2026-10-25; the multi-repository
+    # index (course topic 5) stays reachable through the API and the CLI.
     self_repo = repos.get("self")
     if not self_repo:
         ui.check("repository 'self' is indexed", False, "missing from /api/stats")
         return
-    Select(ui.drv.find_element(By.ID, "codeSearchRepo")).select_by_value("self")
-    ui.one("#codesearch .search-box .send-btn").click()
-
-    def self_results():
-        meta = ui.text("codeSearchMeta")
-        found = ui.find("#codeSearchResults .source-item")
-        return found if found and "self" in meta and "Searching" not in meta else None
-
-    found = wait_for(self_results, 30) or []
-    self_base = str(self_repo.get("url", "")).rstrip("/")
-    links = [ui.one(".source-link", item).get_attribute("href") for item in found]
-    badges = {el.text for el in ui.find("#codeSearchResults .source-repo")}
-    prefix = f"{self_base}/blob/{self_repo.get('commit', '')}/"
-    ui.check("repo 'self' returns results linking to github.com/Anmol1-stack/disaster-response-intelligence-repo-hub",
-             found and self_base.endswith("github.com/Anmol1-stack/disaster-response-intelligence-repo-hub")
-             and all(link.startswith(prefix) for link in links) and badges == {"self"},
-             f"{len(found)} results, first {links[0] if links else '-'}")
-    Select(ui.drv.find_element(By.ID, "codeSearchRepo")).select_by_value(stats.get("default_repo", "ushahidi"))
+    data = fetch_json("/api/search?q=hybrid+scoring+weights&k=3&repo=self")
+    results = data.get("results", []) if isinstance(data, dict) else data
+    ui.check("API still searches the second repository ('self') on request",
+             bool(results) and all(r.get("repo") == "self" for r in results),
+             f"{len(results)} results, first {results[0].get('file') if results else '-'}")
 
 
 def check_ask(ui):
