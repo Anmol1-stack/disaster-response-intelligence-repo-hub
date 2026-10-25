@@ -151,6 +151,20 @@ def ollama_model():
 
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 
+# Groq's free tier gives every key GROQ_TPM_BUDGET tokens per minute per
+# model, and one request counts its prompt PLUS the reply room it reserves
+# (max_tokens). Without an explicit max_tokens Groq reserves a large
+# default, so a ~3,700-token rerank prompt was refused on every key as
+# "Request too large ... Limit 8000, Requested 8xxx" (found on the live
+# site 2026-10-25). Every Groq request therefore carries an explicit reply
+# cap: the room the budget leaves after the prompt (llm.reply_cap), or
+# GROQ_REPLY_TOKENS when that is set and smaller (0 = as much as fits:
+# the reasoning models think before they answer, so a fixed small cap
+# could cut answers short). Tools pass their own smaller caps.
+GROQ_TPM_BUDGET = int(os.environ.get("GROQ_TPM_BUDGET", "8000"))
+
+GROQ_REPLY_TOKENS = int(os.environ.get("GROQ_REPLY_TOKENS", "0"))
+
 # CPU inference of a 3B model is slow (measured on the dev VM: ~30 s to
 # read a 1.2K-token prompt, then 0.6-1.5 tokens/s), so the local model
 # writes only a short plain-text summary and gets several minutes for it

@@ -588,7 +588,59 @@ def test_prompt_too_large_stops_the_whole_chain(monkeypatch):
     with pytest.raises(llm.LLMRequestError, match="larger than the model's per-minute token budget"):
         client.complete("p")
 
-    assert (k1.calls, k2.calls) == (1, 0) and client.dead == set()
+    # one retry on the same key with a smaller reply reservation, then stop: never other keys
+    assert (k1.calls, k2.calls) == (2, 0) and client.dead == set()
+
+
+class _SizedKey:
+    """Fake ChatGroq that records the max_tokens of every call; raises `errors` in turn, then answers."""
+
+    def __init__(self, *errors, answer="ok"):
+        self.errors, self.answer, self.caps = list(errors), answer, []
+
+    def invoke(self, prompt, **kwargs):
+        self.caps.append(kwargs.get("max_tokens"))
+        if self.errors:
+            raise RuntimeError(self.errors.pop(0))
+        return _Reply(self.answer)
+
+
+def test_reply_cap_keeps_prompt_plus_reply_inside_the_minute_budget(monkeypatch):
+    # live failure 2026-10-25: no max_tokens -> Groq reserved a large default -> "Request too large" on every key
+    monkeypatch.setattr(llm.config, "GROQ_TPM_BUDGET", 8000)
+    monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 0)
+    room = lambda prompt: 8000 - llm.estimate_tokens(prompt) - llm.REPLY_SAFETY_TOKENS  # noqa: E731
+
+    assert llm.reply_cap("short prompt") == room("short prompt")      # default: as much as fits
+    assert llm.reply_cap("x" * 11149) == room("x" * 11149)            # the rerank prompt that failed live
+    assert llm.reply_cap("x" * 60000) == llm.MIN_REPLY_TOKENS          # never below the minimum
+    assert llm.reply_cap("short prompt", wanted=700) == 700            # a tool's own cap is kept
+    monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 3000)
+    assert llm.reply_cap("short prompt") == 3000                       # the setting lowers it
+    assert llm.reply_cap("x" * 15000) == room("x" * 15000)            # ... but the budget still wins
+
+
+def test_every_groq_request_reserves_an_explicit_reply_cap(monkeypatch):
+    monkeypatch.setattr(llm.config, "GROQ_TPM_BUDGET", 8000)
+    monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 0)
+    key = _SizedKey()
+    client = make_client(key)
+
+    prompt = "x" * 11149                     # the size of the rerank prompt that failed live
+    assert client.complete(prompt) == "ok"
+    assert key.caps == [llm.reply_cap(prompt)] and llm.estimate_tokens(prompt) + key.caps[0] <= 8000
+
+
+def test_too_large_shrinks_the_reply_by_the_overshoot_and_retries_the_same_key(monkeypatch):
+    monkeypatch.setattr(llm.config, "GROQ_TPM_BUDGET", 8000)
+    monkeypatch.setattr(llm.config, "GROQ_REPLY_TOKENS", 4000)
+    too_large = "Error code: 413 - Request too large ... (TPM): Limit 8000, Requested 9000, please reduce your message size"
+    k1, k2 = _SizedKey(too_large), _SizedKey(answer="never")
+    client = make_client(k1, k2)
+
+    assert client.complete("p") == "ok"
+    assert k1.caps == [4000, 4000 - 1000 - llm.REPLY_SAFETY_TOKENS] and k2.caps == []
+    assert client.last_provider == "groq#1"
 
 
 # ---- why the local model answered (review finding 2026-10-21) --------------

@@ -1,4 +1,5 @@
 import json
+import inspect
 import re
 import threading
 import time
@@ -164,6 +165,64 @@ def retry_after_seconds(message):
     return value / 1000 if match.group(2) == "ms" else value
 
 
+# Prompt size estimate for the reply cap: code tokenizes at roughly 3-4
+# characters per token, so 3 overestimates the prompt and keeps the cap safe
+PROMPT_CHARS_PER_TOKEN = 3.0
+
+# Room left between prompt + reply and the per-minute budget
+REPLY_SAFETY_TOKENS = 250
+
+# Below this a reply is useless (the answer JSON alone is longer)
+MIN_REPLY_TOKENS = 256
+
+
+def estimate_tokens(text):
+    """Conservative token count of a prompt (characters / PROMPT_CHARS_PER_TOKEN)."""
+
+    return int(len(text or "") / PROMPT_CHARS_PER_TOKEN) + 1
+
+
+def reply_cap(prompt, wanted=None):
+    """
+    max_tokens for one Groq request: the room the per-minute budget of one
+    key (config.GROQ_TPM_BUDGET) leaves after the prompt, or `wanted` (else
+    config.GROQ_REPLY_TOKENS; 0 = no extra limit) when that is smaller;
+    never below MIN_REPLY_TOKENS.
+    """
+
+    room = config.GROQ_TPM_BUDGET - estimate_tokens(prompt) - REPLY_SAFETY_TOKENS
+
+    wanted = int(wanted or config.GROQ_REPLY_TOKENS or room)
+
+    return max(MIN_REPLY_TOKENS, min(wanted, room))
+
+
+def overshoot(message):
+    """How many tokens a "Request too large" error says the request was over the limit, else None."""
+
+    budget = re.search(r"Limit (\d+), Requested (\d+)", message or "")
+
+    if not budget:
+
+        return None
+
+    return int(budget.group(2)) - int(budget.group(1))
+
+
+def _accepts_max_tokens(client):
+    """True when client.invoke takes a per-call max_tokens (ChatGroq does via **kwargs; simple fakes do not)."""
+
+    try:
+
+        parameters = inspect.signature(client.invoke).parameters.values()
+
+    except (TypeError, ValueError, AttributeError):
+
+        return False
+
+    return any(p.kind is p.VAR_KEYWORD or p.name == "max_tokens" for p in parameters)
+
+
 def prompt_too_large(message):
     """
     A single prompt bigger than the per-minute budget never fits, so
@@ -294,15 +353,28 @@ class LLMClient:
 
         errors = []
 
-        for index in range(len(self.api_keys)):
+        # Reply room this request reserves (see config.GROQ_TPM_BUDGET)
+        cap = reply_cap(prompt, self.max_tokens)
+
+        shrunk = False
+
+        index = 0
+
+        while index < len(self.api_keys):
 
             if index in self.dead:
+
+                index += 1
 
                 continue
 
             try:
 
-                text = self._client(index).invoke(prompt).content
+                client = self._client(index)
+
+                reply = client.invoke(prompt, max_tokens=cap) if _accepts_max_tokens(client) else client.invoke(prompt)
+
+                text = reply.content
 
                 self.last_provider = f"groq#{index + 1}"
 
@@ -315,6 +387,20 @@ class LLMClient:
                 message = str(error)
 
                 errors.append(f"key {index + 1}: {message[:160]}")
+
+                # Too large for the per-minute budget: shrink the reserved reply
+                # by the overshoot Groq reports and try the same key once more
+                if prompt_too_large(message) and not shrunk:
+
+                    smaller = cap - (overshoot(message) or cap // 2) - REPLY_SAFETY_TOKENS
+
+                    if smaller >= MIN_REPLY_TOKENS:
+
+                        print(f"Groq request too large with max_tokens={cap}; retrying with {smaller}.")
+
+                        cap, shrunk = smaller, True
+
+                        continue
 
                 if prompt_too_large(message):
 
@@ -342,6 +428,8 @@ class LLMClient:
 
                     print(f"Groq key {index + 1} rate limited; trying the next key.")
 
+                    index += 1
+
                     continue
 
                 if is_bad_key(message):
@@ -354,9 +442,13 @@ class LLMClient:
 
                     print(f"Groq key {index + 1} rejected ({message[:80]}); skipping it from now on.")
 
+                    index += 1
+
                     continue
 
                 print(f"Groq key {index + 1} failed ({message[:80]}); trying the next key.")
+
+                index += 1
 
         return None, shortest_wait, errors
 
