@@ -208,6 +208,59 @@ Cite locations as `{file}:LINE` using the real line numbers above. Keep the whol
 
 # ---- refactor (prompt engineering for completion / refactoring) ------------
 
+# ---- general answer (2026-10-27) ---------------------------------------------
+# Asked ONLY when retrieval found no good evidence: the model first decides
+# whether the question is in scope (this project, the Ushahidi platform,
+# software development, crisis-mapping technology), then answers briefly
+# from general knowledge, or declares the question out of scope. The page
+# labels such an answer "not from the code". Rule 4 keeps it short: the
+# reply budget is small and the answer is unverified by design.
+GENERAL_V1 = """You are the assistant of a code-intelligence hub for {repository}. The question below could NOT be answered from the indexed code (nothing in the repository matched it well), so you must decide what to do.
+
+PROJECT FACTS (true, from the hub's configuration):
+{project_facts}
+{history}
+USER QUESTION:
+{question}
+
+RULES:
+1. Decide whether the question is IN SCOPE: about this project or hub, the {repository} platform, its data (reports, surveys, SMS, maps, users), software development, APIs, databases, DevOps, or crisis-mapping technology in general. Everything else (politics, cooking, sports, personal advice, other products) is OUT OF SCOPE.
+2. If OUT OF SCOPE: answer with the JSON {{"in_scope": false, "answer": ""}} and nothing else.
+3. If IN SCOPE: answer from general knowledge and the PROJECT FACTS, in plain English (Markdown allowed), honestly noting when something is general rather than specific to this repository. Never invent file names, classes or functions of this repository.
+4. Keep the answer under 180 words.
+5. Output ONE valid JSON object with exactly the keys "in_scope" (true/false) and "answer" (string). No markdown fences, no text before or after it.
+"""
+
+
+# ---- concept briefing (concept map tab, 2026-10-27) ------------------------
+# Written ONCE per concept by tools/build_concepts.py from the index-time
+# summaries of the concept's code; served from data/concepts_<repo>.json.
+# Audience: a volunteer developer who does not know the code base's
+# vocabulary. Grounding: only the listed code and docs; "start_here" must
+# name listed symbols (validated by concepts.validate_briefing).
+CONCEPT_V1 = """You are explaining one part of the {repository} code base ({language}) to a volunteer developer who has just joined during an emergency and does not know the project's vocabulary yet.
+
+CONCEPT: {concept_name}
+IN ONE LINE: {tagline}
+SUB-CONCEPTS OF THIS CONCEPT: {children}
+OTHER CONCEPTS IN THE MAP (ids): {other_ids}
+
+CODE AND DOCUMENTATION THAT BELONG TO THIS CONCEPT (file, symbol, lines, one-line summary):
+{candidates}
+
+Write a briefing in plain, simple English. No jargon without a short explanation. Do not describe code line by line. Use ONLY the material above; when something is not visible in it, leave it out rather than guess.
+
+Respond with ONE valid JSON object and nothing else, with exactly these keys:
+- "what": 2 to 4 sentences: what this concept is and why it exists, for someone who has never seen the code.
+- "how_it_works": 3 to 5 short bullet sentences on how it works, naming the classes above where helpful.
+- "start_here": 2 to 4 objects {{"symbol": "<exact symbol from the list>", "file": "<its file>", "why": "<one sentence: why to read this first>"}}.
+- "connects_to": 1 to 4 ids from OTHER CONCEPTS IN THE MAP that a reader should learn next or alongside.
+- "questions": 3 questions, in everyday words, that a developer could type into the hub's Ask box about this concept.
+
+CRITICAL: output only the JSON object; no markdown fences, no text before or after.
+"""
+
+
 REFACTOR_V1 = """You are a careful {language} reviewer proposing ONE small, safe improvement to the code chunk below.
 
 FILE: {file} (lines {start_line}-{end_line})
@@ -333,6 +386,26 @@ PROMPTS = {
             "since": "2026-10-21",
         },
     },
+    "general": {
+        "v1": {
+            "template": GENERAL_V1,
+            "purpose": "When retrieval found no evidence: decide whether the question is still in scope (project, platform, software "
+                       "development) and answer briefly from general knowledge, or declare it out of scope.",
+            "technique": "explicit scope definition with examples of both sides; project facts block so questions about the hub itself "
+                         "can be answered; no-invented-identifiers rule; word budget; strict two-key JSON schema",
+            "since": "2026-10-27",
+        },
+    },
+    "concept": {
+        "v1": {
+            "template": CONCEPT_V1,
+            "purpose": "Brief a newcomer on one concept of the code base (what it is, how it works, where to start, what to learn next, "
+                       "ready questions) from the concept's index-time summaries; written once per concept, served from a file.",
+            "technique": "audience framing (volunteer who lacks the vocabulary); plain-language rule; grounding to the listed symbols "
+                         "and docs with an explicit leave-it-out rule; strict JSON schema; start_here validated against the candidate list",
+            "since": "2026-10-27",
+        },
+    },
     "refactor": {
         "v1": {
             "template": REFACTOR_V1,
@@ -359,6 +432,8 @@ DEFAULTS = {
     "rerank": "v1",
     "local_answer": "v2",
     "explain": "v1",
+    "concept": "v1",
+    "general": "v1",
     "refactor": "v1",
     "query_formulation": "v1",
 }

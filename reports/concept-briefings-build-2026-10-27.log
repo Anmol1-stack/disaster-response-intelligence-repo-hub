@@ -1,0 +1,73 @@
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 6582.70it/s]
+32 concepts; 1183 of 1417 code files belong to at least one concept
+  reports                  files  194  chunks  905  candidates 28  docs 3
+  report-fields            files   23  chunks   83  candidates 28  docs 0
+  report-location          files   16  chunks   49  candidates 28  docs 0
+  report-locks             files   17  chunks   65  candidates 28  docs 0
+  report-export            files   66  chunks  233  candidates 28  docs 0
+  surveys                  files  121  chunks  472  candidates 28  docs 4
+  survey-fields            files   25  chunks   62  candidates 28  docs 0
+  survey-roles             files   22  chunks   51  candidates 28  docs 0
+  targeted-surveys         files   12  chunks   39  candidates 27  docs 0
+  data-sources             files   93  chunks  446  candidates 28  docs 4
+  sms                      files   25  chunks  112  candidates 28  docs 0
+  email                    files    2  chunks   21  candidates  6  docs 0
+  twitter                  files    1  chunks   15  candidates  3  docs 0
+  messages                 files   30  chunks  144  candidates 28  docs 0
+  data-source-manager      files   27  chunks   95  candidates 28  docs 0
+  access                   files  146  chunks  570  candidates 28  docs 4
+  users-roles              files   56  chunks  251  candidates 28  docs 0
+  permissions              files   63  chunks  238  candidates 28  docs 0
+  login                    files   33  chunks  106  candidates 28  docs 0
+  collections              files   44  chunks  142  candidates 28  docs 1
+  categories               files   40  chunks  184  candidates 28  docs 2
+  notifications            files   69  chunks  220  candidates 28  docs 1
+  media                    files   31  chunks  144  candidates 28  docs 4
+  settings                 files   51  chunks  201  candidates 28  docs 4
+  multisite                files   11  chunks   44  candidates 22  docs 0
+  architecture             files  745  chunks 2478  candidates 28  docs 4
+  usecases                 files   43  chunks  154  candidates 28  docs 1
+  entities-repositories    files  182  chunks  739  candidates 28  docs 0
+  api-versions             files   81  chunks  274  candidates 28  docs 2
+  commands-bus             files  292  chunks  959  candidates 28  docs 0
+  app-shell                files   71  chunks  144  candidates 28  docs 0
+  validation               files   39  chunks  152  candidates 28  docs 0
+uncovered code files (234): app/PlatformVerifier/Database.php, app/PlatformVerifier/DebugMode.php, app/PlatformVerifier/Env.php, app/PlatformVerifier/OAuth.php, app/PlatformVerifier/Respond.php, app/User.php, src/Ushahidi/Core/Facade/Feature.php, src/Ushahidi/Core/Facade/Site.php, src/Ushahidi/Core/LaravelPackageManifest.php, src/Ushahidi/Core/Tool/Date.php, src/Ushahidi/Core/Tool/ExternalServices/HDXInterface.php, src/Ushahidi/Core/Tool/FileReader/CSV.php, src/Ushahidi/Core/Tool/FileReader/CSVReaderFactory.php, src/Ushahidi/Core/Tool/Hasher/Password.php, src/Ushahidi/Core/Tool/Job.php, src/Ushahidi/Core/Tool/Mailer.php, src/Ushahidi/Core/Tool/ManifestLoader.php, src/Ushahidi/Core/Tool/OhanzeeResolver.php, src/Ushahidi/Core/Tool/OutputText.php, src/Ushahidi/Core/Tool/RateLimiter.php, src/Ushahidi/Core/Tool/Reader.php, src/Ushahidi/Core/Tool/SearchData.php, src/Ushahidi/Core/Tool/Signer.php, src/Ushahidi/Core/Tool/ThrottlingViolationHandler.php, src/Ushahidi/Core/Tool/Verifier.php ...
+
+0 briefings on disk, 32 to write
+  reports: ok (3 start-here, 4 links, 3 questions)
+  report-fields: ok (3 start-here, 4 links, 3 questions)
+  report-location: ok (3 start-here, 3 links, 3 questions)
+  report-locks: ok (3 start-here, 3 links, 3 questions)
+  report-export: ok (3 start-here, 3 links, 3 questions)
+  surveys: ok (3 start-here, 4 links, 3 questions)
+  survey-fields: ok (3 start-here, 3 links, 3 questions)
+  survey-roles: ok (3 start-here, 4 links, 3 questions)
+  targeted-surveys: ok (3 start-here, 4 links, 3 questions)
+Groq key 1 rate limited; trying the next key.
+  data-sources: ok (3 start-here, 4 links, 3 questions)
+  sms: ok (3 start-here, 3 links, 3 questions)
+  email: ok (2 start-here, 3 links, 3 questions)
+  twitter: ok (1 start-here, 3 links, 3 questions)
+  messages: ok (3 start-here, 3 links, 3 questions)
+  data-source-manager: ok (2 start-here, 4 links, 3 questions)
+  access: ok (3 start-here, 4 links, 3 questions)
+  users-roles: ok (3 start-here, 3 links, 3 questions)
+  permissions: ok (3 start-here, 4 links, 3 questions)
+  login: ok (3 start-here, 4 links, 3 questions)
+  collections: ok (3 start-here, 3 links, 3 questions)
+  categories: ok (3 start-here, 3 links, 3 questions)
+  notifications: ok (3 start-here, 4 links, 3 questions)
+  media: ok (3 start-here, 3 links, 3 questions)
+  settings: ok (3 start-here, 4 links, 3 questions)
+  multisite: ok (3 start-here, 3 links, 3 questions)
+  architecture: ok (3 start-here, 4 links, 3 questions)
+  usecases: ok (3 start-here, 4 links, 3 questions)
+  entities-repositories: ok (3 start-here, 4 links, 3 questions)
+  api-versions: ok (3 start-here, 3 links, 3 questions)
+  commands-bus: ok (3 start-here, 3 links, 3 questions)
+  app-shell: ok (3 start-here, 4 links, 3 questions)
+  validation: ok (3 start-here, 4 links, 3 questions)
+
+written 32 briefings to /app/rag/data/concepts_ushahidi.json; failed: none; tokens this run: {'calls': [{'model': 'qwen/qwen3.8-27b', 'prompt': 1977, 'completion': 516}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1903, 'completion': 498}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1951, 'completion': 563}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1980, 'completion': 498}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1825, 'completion': 511}, {'model': 'qwen/qwen3.8-27b', 'prompt': 2065, 'completion': 541}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1930, 'completion': 499}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1945, 'completion': 533}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1787, 'completion': 497}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1952, 'completion': 516}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1912, 'completion': 567}, {'model': 'qwen/qwen3.8-27b', 'prompt': 699, 'completion': 375}, {'model': 'qwen/qwen3.8-27b', 'prompt': 561, 'completion': 446}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1764, 'completion': 495}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1763, 'completion': 513}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1947, 'completion': 513}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1763, 'completion': 514}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1728, 'completion': 556}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1869, 'completion': 483}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1996, 'completion': 472}, {'model': 'qwen/qwen3.8-27b', 'prompt': 2071, 'completion': 469}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1814, 'completion': 471}, {'model': 'qwen/qwen3.8-27b', 'prompt': 2037, 'completion': 565}, {'model': 'qwen/qwen3.8-27b', 'prompt': 2019, 'completion': 563}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1519, 'completion': 530}, {'model': 'qwen/qwen3.8-27b', 'prompt': 2195, 'completion': 586}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1833, 'completion': 542}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1816, 'completion': 478}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1960, 'completion': 526}, {'model': 'qwen/qwen3.8-27b', 'prompt': 2117, 'completion': 541}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1638, 'completion': 507}, {'model': 'qwen/qwen3.8-27b', 'prompt': 1732, 'completion': 522}], 'prompt_tokens': 58068, 'completion_tokens': 16406}
+exit 0

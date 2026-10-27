@@ -130,11 +130,14 @@ def test_browsers_never_run_a_stale_script(client):
 def test_page_has_the_model_and_sourcegraph_controls_and_no_repo_picker(client):
     page = client.get("/").text
 
-    for element_id in ("askModel", "sourcegraphPanel", "sourcegraphToggle", "statStore"):
+    for element_id in ("askModel", "sourcegraphPanel", "sourcegraphToggle", "conceptMap", "catalogList"):
         assert f'id="{element_id}"' in page, element_id
-    # since 2026-10-25 the web UI searches Ushahidi only (the API keeps ?repo=)
-    for element_id in ("askRepo", "codeSearchRepo", "statRepos"):
+    # since 2026-10-25 the web UI searches Ushahidi only (the API keeps ?repo=); since 2026-10-27 the
+    # sidebar status box, the local-index column, the Learning Path and Insights tabs are gone too
+    for element_id in ("askRepo", "codeSearchRepo", "statRepos", "statusPanel", "statStore", "localSearchColumn", "codeSearchResults",
+                       "pathInput", "insightsBody"):
         assert f'id="{element_id}"' not in page, element_id
+    assert 'data-tab="insights"' not in page and 'data-tab="path"' not in page
 
 
 def test_page_copy_matches_the_contract(client):
@@ -144,7 +147,7 @@ def test_page_copy_matches_the_contract(client):
 
     assert "return defaultRepo();" in script                          # no repo picker: always the default repository
     assert "the local model writes a short answer without reranking" in page   # askModel (3b)
-    assert "Ctrl/⌘ K" in page                                        # the shortcut hint names both keys (9)
+    assert "Ctrl/⌘ K" not in page and 'class="input-hint"' not in page   # the hints under the Ask bar left the page (2026-10-27)
     # prompt names come from /api/stats prompt_versions, never from a hardcoded tooltip (9)
     assert "(prompt explain@v1)" not in script and "(prompt refactor@v1)" not in script
     assert "promptVersion('explain', 'explain@v1')" in script
@@ -1184,3 +1187,21 @@ def test_impact_of_an_unknown_chunk_is_404(client, fake_pipeline):
     fake_pipeline.impact_of = raising(fake_pipeline.ChunkNotFoundError("No indexed chunk at x:1."))
     response = client.get("/api/impact", params={"file": "x", "start_line": 1})
     assert response.status_code == 404 and "No indexed chunk" in response.json()["error"]
+
+
+def test_concept_endpoints_go_through_rag_api_and_validate_the_id(client, fake_pipeline):
+    fake_pipeline.concept_outline = lambda repo: {"repo": "ushahidi", "concepts": [{"id": "reports"}], "briefings": 0}
+    seen = []
+
+    def concept_detail(concept_id, repo):
+        seen.append(concept_id)
+        if concept_id != "reports":
+            raise fake_pipeline.ChunkNotFoundError(f"No concept {concept_id!r}.")
+        return {"id": "reports", "briefing": None}
+
+    fake_pipeline.concept_detail = concept_detail
+
+    assert client.get("/api/concepts").json()["concepts"] == [{"id": "reports"}]
+    assert client.get("/api/concepts/reports").json() == {"id": "reports", "briefing": None}
+    assert client.get("/api/concepts/nope").status_code == 404
+    assert client.get("/api/concepts/..%2Fetc").status_code == 404 and seen == ["reports", "nope"]

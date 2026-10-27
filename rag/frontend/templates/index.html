@@ -47,17 +47,14 @@
                 <button class="tab-btn" data-tab="catalog">
                     <span class="nav-icon"><i class="ph ph-plugs-connected"></i></span> API Catalog <span class="tag" id="navCatalogCount">–</span>
                 </button>
-                <button class="tab-btn" data-tab="path">
-                    <span class="nav-icon"><i class="ph ph-path"></i></span> Learning Path
+                <button class="tab-btn" data-tab="concepts">
+                    <span class="nav-icon"><i class="ph ph-compass"></i></span> Concept Map
                 </button>
                 <button class="tab-btn" data-tab="questions">
                     <span class="nav-icon"><i class="ph ph-list-checks"></i></span> Test Dataset
                 </button>
                 <button class="tab-btn" data-tab="chat">
                     <span class="nav-icon"><i class="ph ph-clock-counter-clockwise"></i></span> History <span class="tag" id="navHistoryCount">0</span>
-                </button>
-                <button class="tab-btn" data-tab="insights">
-                    <span class="nav-icon"><i class="ph ph-chart-line-up"></i></span> Insights
                 </button>
                 <span class="nav-label">Project</span>
                 <button class="tab-btn" data-tab="github">
@@ -68,17 +65,6 @@
                 </button>
             </nav>
 
-            <!-- Live system status (from /api/stats) -->
-            <div class="status-panel" id="statusPanel">
-                <div class="status-row"><span class="status-dot" id="statusDot"></span><span id="statusText">Connecting…</span></div>
-                <div class="status-grid">
-                    <div><span class="k">Index</span><span class="v" id="statChunks">–</span></div>
-                    <div><span class="k">Model</span><span class="v" id="statModel">–</span></div>
-                    <div><span class="k">Vector store</span><span class="v" id="statStore">–</span></div>
-                    <div><span class="k">Ushahidi commit</span><span class="v mono" id="statCommit">–</span></div>
-                    <div><span class="k">Last answer</span><span class="v" id="statLatency">–</span></div>
-                </div>
-            </div>
 
             <div class="sidebar-foot">
                 <button class="icon-btn" id="themeToggle" title="Switch between dark and light theme"><i class="ph ph-sun"></i><span>Light</span></button>
@@ -113,12 +99,6 @@
                         <button class="send-btn" id="askSendBtn" title="Ask (Enter)">
                             <i class="ph ph-arrow-up"></i>
                         </button>
-                    </div>
-                    <div class="input-hint">
-                        <span><kbd>Enter</kbd> ask</span>
-                        <span><kbd>/</kbd> focus</span>
-                        <span><kbd>Ctrl/⌘ K</kbd> focus</span>
-                        <span id="inputHintText">Answers cite real files and line numbers</span>
                     </div>
                 </div>
 
@@ -166,42 +146,23 @@
             </section>
 
             <!-- CODE SEARCH TAB -->
-            <section id="path" class="tab-content">
+
+            <section id="concepts" class="tab-content">
                 <div class="page-container glass-panel">
                     <div class="page-head">
-                        <h2>Learning Path</h2>
-                        <span class="pill pill-teal"><i class="ph ph-path"></i> ordered reading list · no LLM</span>
+                        <h2>Concept Map</h2>
+                        <span class="pill pill-teal"><i class="ph ph-compass"></i> learn the code base · no AI call while you browse</span>
                     </div>
-                    <p class="subtitle">New to a part of Ushahidi? Name the topic and get the files to read in a sensible order: the overview first, then where requests come in, the business logic, the permission checks and finally the data layer. Each step names its key classes and methods with a one-line summary.</p>
+                    <p class="subtitle">New to Ushahidi? Start here, no names needed. Each concept opens into a plain-English briefing: what it is, how it works, where to start reading, what to learn next, and ready-made questions for Ask. Sub-concepts open the same way.</p>
                     <div class="search-box compact">
-                        <i class="ph ph-path search-icon"></i>
-                        <input type="text" id="pathInput" placeholder="e.g. incoming SMS reports, post permissions, creating a survey" autocomplete="off" maxlength="300" aria-label="Topic">
-                        <button class="send-btn" id="pathSendBtn" title="Build the path (Enter)"><i class="ph ph-arrow-right"></i></button>
+                        <i class="ph ph-funnel search-icon"></i>
+                        <input type="text" id="conceptFilter" placeholder="Filter concepts: sms, permission, export, survey…" autocomplete="off" maxlength="100" aria-label="Filter concepts">
                     </div>
-                    <div class="path-suggestions" id="pathSuggestions">
-                        <button type="button" class="chip-btn" data-topic="incoming SMS reports">Incoming SMS reports</button>
-                        <button type="button" class="chip-btn" data-topic="who can edit or delete a post">Post permissions</button>
-                        <button type="button" class="chip-btn" data-topic="creating a survey with fields">Surveys and fields</button>
-                        <button type="button" class="chip-btn" data-topic="exporting posts to CSV">Exporting data</button>
-                        <button type="button" class="chip-btn" data-topic="user login and authentication">Login</button>
-                    </div>
-                    <div id="pathMeta" class="code-search-meta"></div>
-                    <div id="pathSteps" class="path-steps"></div>
+                    <div id="conceptMeta" class="code-search-meta"></div>
+                    <div id="conceptMap" class="concept-grid"><div class="empty-state"><i class="ph ph-compass"></i>Loading the concepts…</div></div>
                 </div>
             </section>
 
-            <section id="insights" class="tab-content">
-                <div class="page-container glass-panel">
-                    <div class="page-head">
-                        <h2>Insights</h2>
-                        <span class="pill pill-teal"><i class="ph ph-chart-line-up"></i> built-in observability</span>
-                        <span class="spacer"></span>
-                        <button class="icon-btn" id="insightsRefreshBtn" title="Reload"><i class="ph ph-arrow-clockwise"></i> Refresh</button>
-                    </div>
-                    <p class="subtitle">What the hub has been doing on this server: questions answered, refused for lack of evidence or served from the cache, time spent in each stage, tokens used per model, and the thumbs up / down people gave. Kept on the server itself; no IP address is stored.</p>
-                    <div id="insightsBody"><div class="empty-state"><i class="ph ph-chart-line-up"></i>Loading…</div></div>
-                </div>
-            </section>
 
             <section id="catalog" class="tab-content">
                 <div class="page-container glass-panel">
@@ -236,10 +197,10 @@
                         <h2>Code Search</h2>
                         <span class="pill pill-teal"><i class="ph ph-lightning"></i> instant · no LLM</span>
                     </div>
-                    <p class="subtitle">Two engines side by side: <strong>semantic + identifier search</strong> over the local vector index (type what you mean, not the exact name) and <strong>exact keyword / symbol search</strong> on Sourcegraph. Local results arrive in well under a second and never wait for Sourcegraph.</p>
+                    <p class="subtitle"><strong>Exact keyword / symbol / path search</strong> on Sourcegraph, pinned to the indexed Ushahidi commit. Your words are rewritten into Sourcegraph query syntax; if a query finds nothing, simpler fallbacks run until one matches. For plain-English questions use Ask.</p>
                     <div class="search-box compact">
                         <i class="ph ph-magnifying-glass search-icon"></i>
-                        <input type="text" id="codeSearchInput" placeholder="e.g. where is the map pin logic, twilio webhook, post permission check" autocomplete="off" maxlength="500">
+                        <input type="text" id="codeSearchInput" placeholder="e.g. PostPolicy, verifyEntityLoaded, routes/api.php, twilio" autocomplete="off" maxlength="500">
                         <select id="codeSearchK" title="Number of results">
                             <option value="5">5</option>
                             <option value="10" selected>10</option>
@@ -249,16 +210,6 @@
                     </div>
 
                     <div class="search-columns">
-                        <div class="search-column" id="localSearchColumn">
-                            <div class="column-head">
-                                <h3><i class="ph ph-database"></i> Local index</h3>
-                                <span class="tag tag-teal">semantic + identifiers</span>
-                            </div>
-                            <div id="codeSearchMeta" class="search-meta"></div>
-                            <div id="codeSearchResults" class="results-list">
-                                <div class="empty-state"><i class="ph ph-binoculars"></i>Results show the file, line range, class and method, a relevance score, the code itself, a link to the file on GitHub, and Explain / Refactor / Why actions.</div>
-                            </div>
-                        </div>
 
                         <aside class="search-column sourcegraph-panel" id="sourcegraphPanel">
                             <div class="column-head">
@@ -270,7 +221,7 @@
                                     <span class="switch-label">live</span>
                                 </label>
                             </div>
-                            <p class="column-caption" id="sourcegraphCaption">Exact keyword / symbol search on <span id="sourcegraphHost">sourcegraph.com</span> (pinned to the indexed commit) vs. semantic search in the local index. The question is rewritten into Sourcegraph query syntax; fallbacks run until one query matches.</p>
+                            <p class="column-caption" id="sourcegraphCaption">Exact keyword / symbol search on <span id="sourcegraphHost">sourcegraph.com</span> (pinned to the indexed commit). The question is rewritten into Sourcegraph query syntax; fallbacks run until one query matches.</p>
                             <div id="sourcegraphQuery" class="sg-query"></div>
                             <div id="sourcegraphMeta" class="search-meta"></div>
                             <div id="sourcegraphResults" class="results-list">

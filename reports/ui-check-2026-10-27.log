@@ -1,0 +1,76 @@
+INFO desktop viewport 1440x900, console capture: BiDi
+PASS stats loaded | 7743 chunks
+PASS no sidebar status box, no input hints under the Ask bar, no Insights tab
+PASS page sends its CSP (script nonce, no inline handlers, frame-ancestors 'self'), nosniff and no-referrer | default-src 'self'; script-src 'self' 'nonce-pDlcQWKBhdZNGJFtw_v3BQ' https://cdn.jsdelivr.net/npm/marked@15.0.…
+PASS pinned CDN libraries loaded through their integrity checks (marked, DOMPurify, mermaid, highlight.js, Phosphor) | scripts marked, DOMPurify, mermaid, hljs | phosphor sheets [True, True] font '"Phosphor"' | all sha384: True
+PASS 6 question cards
+PASS hero shows only the title (no badge, description, repository chips or number tiles)
+PASS no repository dropdowns: Ask and Code Search always search Ushahidi
+PASS model select lists the /api/stats models | default · qwen3.8-27b | qwen3.8-27b | gpt-oss-20b | gpt-oss-120b | llama3.2:3b (local)
+INFO screenshot docs/screenshots/ui-2026-10-27-home.png
+PASS light theme applied
+INFO screenshot docs/screenshots/ui-2026-10-27-home-light.png
+PASS dark theme restored
+PASS '/' focuses the search box
+PASS Code Search has no local-index column (Sourcegraph only)
+PASS Sourcegraph panel answered within 60 s (warning) | 0.1 s | 
+INFO screenshot docs/screenshots/ui-2026-10-27-sourcegraph.png
+INFO screenshot docs/screenshots/ui-2026-10-27-codesearch.png
+PASS Code Search panel spans the page (single column)
+PASS light theme applied on Code Search
+INFO screenshot docs/screenshots/ui-2026-10-27-codesearch-light.png
+PASS Sourcegraph switch off: panel dimmed, off message shown, remembered | localStorage='off'
+PASS Sourcegraph switch back on
+PASS API still searches the second repository ('self') on request | 3 results, first docs/rag-architecture-analysis.md
+PASS API catalog lists the route-file endpoints | 215 rows | 215 of 215 endpoints
+134 need a login
+17 route files
+214 linked to code
+PASS catalog rows link to handler code and route lines on GitHub | https://github.com/ushahidi/platform/blob/78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/app/Http/Controllers/IndexController.php#L23-L28
+PASS catalog filter narrows the list (auth:api) | 134 of 215
+PASS catalog version filter keeps only /v5 paths | 131 rows
+INFO screenshot docs/screenshots/ui-2026-10-27-catalog.png
+PASS off-topic question is refused (out of scope, or not enough evidence without a key) | Out of scope This question is not about the Ushahidi platform, this project or software development, so the hub did not 
+PASS the refusal still lists the closest code | 5 cards
+PASS code is syntax-highlighted
+PASS result cards show the index-time summary
+PASS GitHub link pinned to the indexed commit with a line anchor | https://github.com/ushahidi/platform/blob/78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/app/Http/Middleware/EncryptCookies.php#L1-L17
+PASS Explain, Suggest refactor, Impact and Why buttons present and enabled | Explain, Suggest refactor, Impact, Why this result
+PASS Explain / Refactor would POST the chunk id of the result | {"chunk_id": "ushahidi:80"}
+SKIP click Explain / Suggest refactor | --no-ask: the click calls the LLM (checked in ask mode on the answer's evidence)
+PASS why toggle opens a panel with 6 bars | Semantic similarity 0.293 1 − cosine distance 0.707 | Exact identifier 0.000 | Identifier words 0.000
+PASS why bars are scaled per component (each term on its own scale, not a share of the score) | bars 29%, 0%, 0%, 0%, 0%, 0% | expected 29%, 0%, 0%, 0%, 0%, 0%
+PASS why panel shows semantic / hybrid / final ranks | semantic #1 hybrid #1 final #1 not reranked by the LLM
+INFO screenshot docs/screenshots/ui-2026-10-27-why.png
+PASS Impact panel shows risk, callers, endpoints, tests and file history |  |              |                  Impact of changing app/Http/Middleware/EncryptCookies.php
+INFO screenshot docs/screenshots/ui-2026-10-27-impact.png
+PASS Concept Map lists the top-level concepts | 10 concepts | 10 concepts · 22 sub-concepts
+32 briefings
+PASS a concept opens into its briefing sections | WHAT IT IS | HOW IT WORKS | START READING HERE | LEARN NEXT | ASK THE HUB | DOCUMENTATION | SUB-CONCEPTS
+PASS the briefing has 'What it is' and 'Start reading here' | WHAT IT IS | HOW IT WORKS | START READING HERE | LEARN NEXT | ASK THE HUB | DOCUMENTATION | SUB-CONCEPTS
+PASS sub-concepts appear inside the opened concept | 4 sub-concepts
+PASS a sub-concept opens the same way
+INFO screenshot docs/screenshots/ui-2026-10-27-concepts.png
+PASS the concept filter narrows the list | 2 of 10
+PASS no Insights tab
+SKIP ask a question, citation badge, diagram, Explain click | --no-ask
+PASS history: 1 SAVED | nav badge 1
+INFO screenshot docs/screenshots/ui-2026-10-27-history.png
+INFO screenshot docs/screenshots/ui-2026-10-27-dataset.png
+PASS 33 dataset questions clickable
+INFO screenshot docs/screenshots/ui-2026-10-27-repository.png
+INFO screenshot docs/screenshots/ui-2026-10-27-about.png
+PASS phone viewport is 390x844
+PASS Ask box pickers fit the phone width | model picker right edge 293px
+PASS no horizontal scroll at 390x844: Ask | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot docs/screenshots/ui-2026-10-27-mobile-home.png
+PASS no horizontal scroll at 390x844: Code Search with the Sourcegraph panel | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot docs/screenshots/ui-2026-10-27-mobile.png
+PASS no horizontal scroll at 390x844: Ask with evidence cards, code and the why panel | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot docs/screenshots/ui-2026-10-27-mobile-why.png
+PASS no horizontal scroll at 390x844: History | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: Test Dataset | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: Repository | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: About | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no page errors in the console | 0 console lines, 0 errors
+ALL PASS

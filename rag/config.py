@@ -328,6 +328,16 @@ REPOS = {
 # EVIDENCE_STRONG_SCORE on (with grounded citations) as strong.
 EVIDENCE_ABSTAIN_SCORE = float(os.environ.get("EVIDENCE_ABSTAIN_SCORE", "0.50"))
 
+# When the indexed code cannot answer a question (score below
+# EVIDENCE_ABSTAIN_SCORE), the model is asked once whether the question is
+# still about this project, the Ushahidi platform or software development;
+# if so it answers from general knowledge, clearly labelled as not verified
+# against the code ("What repository are we working on?", "What is OAuth?").
+# Anything else ("Who is the Prime Minister?") is refused as out of scope.
+# One short LLM call per such question; GENERAL_ANSWERS=0 restores the plain
+# "not enough evidence" refusal with no LLM call.
+GENERAL_ANSWERS = os.environ.get("GENERAL_ANSWERS", "1").strip().lower() not in ("0", "false", "no", "off")
+
 EVIDENCE_WEAK_SCORE = float(os.environ.get("EVIDENCE_WEAK_SCORE", "0.60"))
 
 EVIDENCE_STRONG_SCORE = float(os.environ.get("EVIDENCE_STRONG_SCORE", "0.85"))

@@ -157,6 +157,7 @@ class _ScoredRetriever:
 
 
 def test_off_topic_question_is_refused_without_any_llm_call(thresholds, monkeypatch):
+    monkeypatch.setattr(config, "GENERAL_ANSWERS", False)
     fake = _ScoredRetriever(0.45)
     monkeypatch.setattr(rag_api, "get_retriever", lambda: fake)
     monkeypatch.setattr(rag_api, "generate_answer", lambda *a, **k: pytest.fail("no answer call for weak evidence"))
@@ -188,3 +189,63 @@ def test_follow_up_with_weak_evidence_is_still_answered(thresholds, monkeypatch)
     assert out["abstained"] is False and asked == ["locate"]
     assert "skip_rerank_below" not in fake.options[0]
     assert out["evidence"]["level"] == "weak"
+
+
+# ---- general-knowledge answers for in-scope questions the code cannot answer (2026-10-27) ----
+
+@pytest.fixture
+def weak_evidence(thresholds, monkeypatch):
+    fake = _ScoredRetriever(0.45)
+    monkeypatch.setattr(rag_api, "get_retriever", lambda: fake)
+    monkeypatch.setattr(rag_api, "generate_answer", lambda *a, **k: pytest.fail("the code answer must not run on weak evidence"))
+    monkeypatch.setattr(config, "GENERAL_ANSWERS", True)
+    return fake
+
+
+def test_in_scope_question_without_evidence_gets_a_general_answer(weak_evidence, monkeypatch):
+    asked = []
+
+    def general_answer(question, project_facts, history=None, repository="x", model=None):
+        asked.append((question, project_facts, repository))
+        return {"in_scope": True, "answer": "You are working on the Ushahidi platform repository.", "prompt_version": "general@v1"}
+
+    monkeypatch.setattr(rag_api.generator, "general_answer", general_answer)
+
+    out = rag_api.get_rag_answer("What repository are we working on?")
+
+    assert out["general"] is True and out["abstained"] is True and out["out_of_scope"] is False
+    assert out["answer"]["simple"].startswith("You are working on") and out["answer"]["general"] is True
+    assert out["answer"]["citations"]["grounded"] is False and out["answer"]["fallback_diagram_code"] == ""
+    assert out["warning"] == rag_api.GENERAL_WARNING and out["llm_used"] is True
+    assert all(s["in_prompt"] is False for s in out["sources"])          # no code was read for this answer
+    assert "Disaster Response Intelligence Repo Hub" in asked[0][1] and "ushahidi" in asked[0][1]
+
+
+def test_out_of_scope_question_is_refused(weak_evidence, monkeypatch):
+    monkeypatch.setattr(rag_api.generator, "general_answer",
+                        lambda *a, **k: {"in_scope": False, "answer": "", "prompt_version": "general@v1"})
+
+    out = rag_api.get_rag_answer("Who is the Prime Minister of India?")
+
+    assert out["out_of_scope"] is True and out["general"] is False and out["answer"] is None
+    assert out["warning"] == rag_api.OUT_OF_SCOPE_WARNING and out["llm_used"] is False
+
+
+def test_general_answer_failure_falls_back_to_the_plain_refusal(weak_evidence, monkeypatch):
+    monkeypatch.setattr(rag_api.generator, "general_answer",
+                        lambda *a, **k: (_ for _ in ()).throw(rag_api.GenerationError("rate limited")))
+
+    out = rag_api.get_rag_answer("What is OAuth?")
+
+    assert out["abstained"] is True and out["general"] is False and out["out_of_scope"] is False
+    assert out["answer"] is None and out["warning"] == rag_api.ABSTAIN_WARNING
+
+
+def test_project_facts_name_the_repository_and_the_hub(monkeypatch):
+    class Stats:
+        def stats(self):
+            return {"repos": {"ushahidi": {"chunks": 5697}}}
+
+    monkeypatch.setattr(rag_api, "get_retriever", lambda: Stats())
+    facts = rag_api.project_facts("ushahidi")
+    assert "github.com/ushahidi/platform" in facts and "5,697" in facts and "crisis-mapping" in facts

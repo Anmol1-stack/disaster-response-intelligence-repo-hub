@@ -71,7 +71,8 @@ Sourcegraph's exact search is near perfect when the question names an
 identifier (MRR@10 0.924 on definition questions) and weak on paraphrased
 questions (correct file in the top 10 for 5 of 17 keyword questions, against 13
 of 17 for the RAG hybrid ranking). The RAG retrieval finds code by meaning but
-can rank look-alike code first. The Code Search tab shows both side by side.
+can rank look-alike code first. The comparison is in the benchmark report; since
+2026-10-27 the Code Search tab shows Sourcegraph only.
 
 ### 1.5 Model quality differs and is only partly measured
 

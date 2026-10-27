@@ -1015,6 +1015,26 @@ def path(topic: str = Query(min_length=2, max_length=300), repo: Optional[str] =
     return run_pipeline(lambda: rag_api.learning_path(topic, repo))
 
 
+@app.get("/api/concepts")
+def concepts_outline(repo: Optional[str] = Query(default=None, max_length=100)):
+    """The concept map: concepts, sub-concepts, taglines and counts, joined with the index. No LLM."""
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.concept_outline(repo))
+
+
+@app.get("/api/concepts/{concept_id}")
+def concept(concept_id: str, repo: Optional[str] = Query(default=None, max_length=100)):
+    """One concept: its briefing (written once, served from a file), key code, docs and sub-concepts. No LLM."""
+    import rag_api
+
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", concept_id):
+
+        return error_json(404, f"No concept {concept_id!r}.")
+
+    return run_pipeline(lambda: rag_api.concept_detail(concept_id, repo))
+
+
 @app.get("/api/stats")
 def stats():
     """Index size per repository, pinned commits, models, prompt versions, whether the LLM is configured."""

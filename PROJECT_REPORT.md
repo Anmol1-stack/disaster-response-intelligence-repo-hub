@@ -19,8 +19,8 @@ Instead of reading thousands of lines of PHP, they:
 
 - **ask** in plain English (*"Where is an incoming SMS report parsed?"*) and get an answer grounded
   in the retrieved code, with file and line numbers, a diagram and checked citations;
-- **search** the code semantically (in about 0.1 s, no AI needed) and, side by side, through
-  **Sourcegraph**'s exact symbol and keyword search;
+- **search** the code by exact symbol, keyword or path through **Sourcegraph**, pinned to the
+  same commit as the index (the semantic search powers Ask and the API);
 - **explain** or **refactor** any piece of code with one click;
 - see **why** each result was found (score breakdown, ranks).
 

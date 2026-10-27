@@ -441,6 +441,53 @@ EVIDENCE_LABELS = {
     "strong": "Strong evidence",
 }
 
+GENERAL_WARNING = (
+    "Answered from the model's general knowledge: nothing in the indexed code matched this question, so the answer "
+    "is not verified against the repository. The closest code is listed below for reference."
+)
+
+OUT_OF_SCOPE_WARNING = (
+    "This question is not about the Ushahidi platform, this project or software development, so the hub did not answer it. "
+    "It answers questions about the indexed code, the project and software topics."
+)
+
+
+def project_facts(repo):
+    """The true facts the general-answer prompt may use (questions about the hub or the repository itself)."""
+
+    info = config.REPOS.get(repo) or {}
+
+    languages = ", ".join(x for x in info.get("languages", []) if x != "markdown") or "code"
+
+    try:
+
+        chunks = get_retriever().stats().get("repos", {}).get(repo, {}).get("chunks")
+
+    except Exception:   # the facts are an extra: never fail the answer for them
+
+        chunks = None
+
+    lines = [
+        "- This hub is the Disaster Response Intelligence Repo Hub: a code-intelligence assistant that answers developer "
+        "questions about one indexed repository, with the exact files and lines as evidence.",
+        f"- Indexed repository: {repo} ({info.get('url') or 'no URL'}), languages: {languages}, pinned at commit {str(info.get('commit') or '')[:12]}.",
+    ]
+
+    if repo == "ushahidi":
+
+        lines.append("- Ushahidi is an open-source crisis-mapping platform (PHP, Laravel): people send reports by SMS, email, Twitter, "
+                     "WhatsApp or the web; reports are collected through surveys, moderated, categorised and shown on a map.")
+
+    if chunks:
+
+        lines.append(f"- The index holds {chunks:,} code and documentation chunks of that repository.")
+
+    lines.append("- The hub itself is Python (FastAPI) with ChromaDB vectors, a fine-tuned BGE embedding model and Groq-hosted LLMs; "
+                 "its tabs are Ask, Code Search (Sourcegraph), API Catalog and Concept Map.")
+
+    return "\n".join(lines)
+
+
 ABSTAIN_WARNING = (
     "Not enough evidence in the indexed code to answer this confidently, so no model was asked. "
     "The closest code is listed below; try naming a feature, class or file, or use Code Search."
@@ -525,6 +572,61 @@ def assess_evidence(retrieval, answer=None, follow_up=False):
         "score": round(score, 4),
         "similarity": round(similarity, 4),
         "reasons": reasons,
+    }
+
+
+_CONCEPT_TREES = {}
+
+
+def concept_tree(repo=None):
+    """The concept map of `repo` joined with the index (concepts.build_tree), built once per process."""
+
+    import concepts as concept_map
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    if repo not in _CONCEPT_TREES:
+
+        metadata = get_retriever().chunk_metadata(repo, types=concept_map.CODE_TYPES + ("doc",))
+
+        _CONCEPT_TREES[repo] = concept_map.build_tree(metadata)
+
+    return _CONCEPT_TREES[repo]
+
+
+def concept_outline(repo=None):
+    """What the Concept Map tab loads first: names, taglines, counts, children, briefing flags."""
+
+    import concepts as concept_map
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    tree = concept_tree(repo)
+
+    return {"repo": repo, "concepts": concept_map.outline(tree, concept_map.load_briefings(repo)),
+            "briefings": len(concept_map.load_briefings(repo))}
+
+
+def concept_detail(concept_id, repo=None):
+    """One concept with its briefing (from data/concepts_<repo>.json), candidates and docs. Raises ChunkNotFoundError."""
+
+    import concepts as concept_map
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    node = concept_map.find_node(concept_tree(repo), concept_id)
+
+    if node is None:
+
+        raise ChunkNotFoundError(f"No concept {concept_id!r}.")
+
+    briefing = concept_map.load_briefings(repo).get(concept_id)
+
+    return {
+        "repo": repo,
+        **{k: node[k] for k in ("id", "name", "tagline", "files", "chunks", "candidates", "docs")},
+        "children": [{k: c[k] for k in ("id", "name", "tagline", "files", "chunks")} for c in node.get("children", [])],
+        "briefing": briefing,
     }
 
 
@@ -865,8 +967,13 @@ def get_rag_answer_uncached(question, history=None, repo=None, model=None):
                           retrieval bonus and shapes the answer (answer@v4)
       evidence          - {"level", "label", "score", "similarity", "reasons"}
                           from assess_evidence (confidence scoring)
-      abstained         - True when the evidence was too weak to answer: no
-                          LLM call was made (neither rerank nor answer)
+      abstained         - True when the evidence was too weak for a code-backed
+                          answer (no rerank; with GENERAL_ANSWERS one short
+                          general-knowledge call decides what follows)
+      general           - True when the answer came from general knowledge, not
+                          the code (answer["general"], warning GENERAL_WARNING)
+      out_of_scope      - True when the model found the question unrelated to
+                          the project or software (no answer, OUT_OF_SCOPE_WARNING)
 
     `history` is [{role, content}, ...] (newest last), `repo` filters by
     repository, `model` picks one id from config.LLM_MODELS (an unknown
@@ -908,11 +1015,46 @@ def get_rag_answer_uncached(question, history=None, repo=None, model=None):
 
     generation_started = time.perf_counter()
 
+    general = False
+
+    out_of_scope = False
+
     if abstained:
 
         answer = None
 
         warning = ABSTAIN_WARNING
+
+        # No code evidence: let the model decide whether the question is still
+        # about the project / software and answer from general knowledge, or
+        # declare it out of scope (one short LLM call; GENERAL_ANSWERS=0 skips it)
+        if config.GENERAL_ANSWERS:
+
+            try:
+
+                verdict = generator.general_answer(question, project_facts(repo or config.DEFAULT_REPO), history=history,
+                                                   repository=prompts.repository_fields(shown).get("repository", "the Ushahidi platform"),
+                                                   model=model)
+
+                if verdict["in_scope"]:
+
+                    general = True
+
+                    answer = {"simple": verdict["answer"], "technical": "", "diagram_type": "", "diagram_code": "",
+                              "general": True, "citations": {"cited": [], "invalid": [], "cited_files": [], "uncited_sources": [],
+                                                              "grounded": False}}
+
+                    warning = GENERAL_WARNING
+
+                else:
+
+                    out_of_scope = True
+
+                    warning = OUT_OF_SCOPE_WARNING
+
+            except GenerationError as error:
+
+                print(f"general answer unavailable: {error}")
 
     else:
 
@@ -938,9 +1080,13 @@ def get_rag_answer_uncached(question, history=None, repo=None, model=None):
     # How many of `shown` the prompt held: all ANSWER_CONTEXT_K for a Groq
     # answer, LOCAL_CONTEXT_CHUNKS for the compact local prompt, none without
     # an answer. The citation check and the "in_prompt" flags use the same count.
-    read = generator.chunks_in_prompt(shown, local=local) if answer is not None else 0
+    read = generator.chunks_in_prompt(shown, local=local) if answer is not None and not general else 0
 
-    if answer is not None:
+    if answer is not None and general:
+
+        answer["fallback_diagram_code"] = ""   # a general answer has no code to draw
+
+    elif answer is not None:
 
         # Backup diagram built from the retrieved code. The page uses it
         # when the LLM skipped the diagram or its Mermaid code fails to render.
@@ -985,6 +1131,8 @@ def get_rag_answer_uncached(question, history=None, repo=None, model=None):
         "intent": detected,
         "evidence": evidence,
         "abstained": abstained,
+        "general": general,
+        "out_of_scope": out_of_scope,
         # API questions also list the matching endpoints from the route files
         "endpoints": matching_endpoints(question, repo) if detected["intent"] == "api" else [],
         "timings": {

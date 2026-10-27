@@ -946,8 +946,7 @@ a.repo-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--a
 .diff-code .hljs-deletion { background: color-mix(in srgb, var(--red) 14%, transparent); }
 .tool-note { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.65rem; font-size: 0.74rem; color: var(--text-3); }
 
-/* ---------- code search: local index and Sourcegraph side by side ---------- */
-/* two columns when both fit at 380px, otherwise stacked (local index first) */
+/* ---------- code search: the Sourcegraph panel (the local-index column left the page on 2026-10-27) ---------- */
 .search-columns {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
     align-items: start; gap: 1rem; margin-top: 1.2rem;
@@ -1174,3 +1173,39 @@ a.meta-chip.link:hover { background: color-mix(in srgb, var(--violet) 12%, trans
 .mini-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 .mini-table th, .mini-table td { text-align: left; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 .mini-table th { color: var(--text-2); font-weight: 600; }
+
+.search-columns.single { grid-template-columns: 1fr; }
+
+/* ---------- concept map ---------- */
+.concept-grid { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.9rem; }
+.concept-card { border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 14px; background: var(--surf); overflow: hidden; transition: background 0.15s, border-color 0.15s; }
+.concept-card.open { background: color-mix(in srgb, var(--c) 6%, var(--surf)); border-color: color-mix(in srgb, var(--c) 40%, var(--line)); border-left-color: var(--c); }
+.concept-card.depth-1 { border-radius: 12px; }
+.concept-head { display: flex; align-items: center; gap: 0.7rem; width: 100%; padding: 0.8rem 0.9rem; background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.concept-head:hover, .concept-head:focus-visible { background: color-mix(in srgb, var(--c) 9%, transparent); outline: none; }
+.concept-dot { flex: none; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent); }
+.concept-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.concept-name { font-family: var(--display); font-weight: 700; font-size: 1rem; }
+.depth-1 .concept-name { font-size: 0.92rem; }
+.concept-tagline { font-size: 0.83rem; color: var(--text-2); line-height: 1.45; }
+.concept-counts { display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end; }
+.concept-count { font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); color: var(--text-2); white-space: nowrap; }
+.concept-caret { color: var(--text-3); transition: transform 0.2s; }
+.concept-card.open > .concept-head .concept-caret { transform: rotate(180deg); }
+.concept-body { padding: 0.2rem 1rem 1rem 1.5rem; display: flex; flex-direction: column; gap: 0.8rem; }
+.concept-section h4 { margin: 0 0 0.35rem; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--c); }
+.concept-section p { margin: 0; line-height: 1.6; font-size: 0.92rem; }
+.concept-section ul { margin: 0; padding-left: 1.2rem; line-height: 1.6; font-size: 0.9rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.concept-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.concept-chips .chip-btn { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
+.concept-chips .chip-btn:hover { border-color: var(--c); color: var(--text); }
+.concept-row { border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.7rem; margin-bottom: 0.45rem; background: color-mix(in srgb, var(--text) 2%, transparent); }
+.concept-row-main { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: baseline; font-size: 0.85rem; }
+.concept-symbol { color: var(--green); font-size: 0.85rem; overflow-wrap: anywhere; }
+.concept-why { font-size: 0.85rem; line-height: 1.5; margin-top: 0.3rem; }
+.concept-row .source-actions { margin-top: 0.4rem; }
+.concept-children { display: flex; flex-direction: column; gap: 0.5rem; }
+.concept-body .muted, .concept-row .muted { color: var(--text-3); font-size: 0.8rem; }
+@media (max-width: 640px) { .concept-counts { display: none; } .concept-body { padding-left: 1rem; } }
+
+.general-card .card-body { font-size: 0.85rem; color: var(--text-2); }

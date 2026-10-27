@@ -8,7 +8,7 @@ alwaysApply: true
 
 ## What this is
 - RAG assistant over Ushahidi (PHP, AGPL-3.0) pinned at commit 78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 (`config.USHAHIDI_COMMIT`); this project's own code is a second indexed repository, `self`.
-- Backend `rag/` (FastAPI `app.py`; retrieval `retrieval.py`; orchestration `rag_api.py`; LLM `llm.py`, `generator.py`, `prompts.py`; Sourcegraph `sourcegraph.py`; indexing `chunking.py`, `ingestion.py`, `php_extractor.py`, `py_extractor.py`; FAISS `vectorstore.py`; question-type routing `intent.py`; API catalog `api_catalog.py`; impact analysis `impact.py`; observability + feedback `insights.py`), tools in `rag/tools/`, tests in `rag/tests/`, UI in `rag/frontend/` (plain JS/CSS, no build step).
+- Backend `rag/` (FastAPI `app.py`; retrieval `retrieval.py`; orchestration `rag_api.py`; LLM `llm.py`, `generator.py`, `prompts.py`; Sourcegraph `sourcegraph.py`; indexing `chunking.py`, `ingestion.py`, `php_extractor.py`, `py_extractor.py`; FAISS `vectorstore.py`; question-type routing `intent.py`; API catalog `api_catalog.py`; impact analysis `impact.py`; observability + feedback `insights.py`; concept map `concepts.py` with briefings in `data/concepts_<repo>.json` written once by `tools/build_concepts.py`), tools in `rag/tools/`, tests in `rag/tests/`, UI in `rag/frontend/` (plain JS/CSS, no build step).
 - The live index (since 2026-10-25) uses the fine-tuned embedding model `models/bge-ushahidi-ft` over summary + code; the collection records its model and retrieval / ingestion load exactly that one (`config.embedding_model_path`). Built on Kaggle (`tools/kaggle/summaries_finetune.py`), installed with `tools/load_embeddings.py`; previous collection kept as `ushahidi_code_base`.
 
 ## Commands (run Python from `rag/`)

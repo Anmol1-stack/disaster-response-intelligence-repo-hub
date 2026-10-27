@@ -526,3 +526,59 @@ def test_parse_refactor_reply_salvage_strips_the_json_tail_when_the_diff_starts_
 
     assert out["diff"] == "--- a/src/Foo.php\n+++ b/src/Foo.php\n@@ -1,2 +1,2 @@\n-$a = 1;\n+$a = 2;\n"
     assert '"rationale"' not in out["diff"] and out["rationale"] == "Use \\Ushahidi\\Core here"
+
+
+# ---- concept briefings (concept map, 2026-10-27) ------------------------------------
+
+CONCEPT_NODE = {
+    "id": "sms", "name": "SMS gateways", "tagline": "Adapters for SMS providers.", "children": [],
+    "candidates": [{"file": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php", "symbol": "SMSSyncController::incoming",
+                    "start_line": 53, "end_line": 95, "summary": "Receives an SMS."}],
+    "docs": [],
+}
+
+
+def test_brief_concept_prompts_from_the_candidates_and_parses_json(fake_llm):
+    fake_llm["client"] = FakeClient('<think>x</think>Here you go:\n```json\n{"what": "SMS gateways receive text messages from phones.", '
+                                    '"how_it_works": ["SMSSyncController::incoming reads the sender."], "start_here": [], "connects_to": ["messages"], "questions": ["q"]}\n```')
+
+    parsed, raw, version = generator.brief_concept(CONCEPT_NODE, other_ids=["messages", "email"])
+
+    assert version == "concept@v1" and parsed["what"].startswith("SMS gateways") and parsed["connects_to"] == ["messages"]
+    prompt, kwargs = fake_llm["client"].calls[0]
+    assert "CONCEPT: SMS gateways" in prompt and "OTHER CONCEPTS IN THE MAP (ids): messages, email" in prompt
+    assert "- SMSSyncController::incoming (src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53-95): Receives an SMS." in prompt
+    assert kwargs["fallback"] is False and fake_llm["max_tokens"] == generator.CONCEPT_MAX_TOKENS
+
+
+def test_brief_concept_tolerates_prose_around_the_object_and_garbage(fake_llm):
+    fake_llm["client"] = FakeClient('Sure! {"what": "A thing.", "questions": []} Hope this helps.')
+    parsed, _, _ = generator.brief_concept(CONCEPT_NODE)
+    assert parsed == {"what": "A thing.", "questions": []}
+
+    fake_llm["client"] = FakeClient("no json here")
+    parsed, raw, _ = generator.brief_concept(CONCEPT_NODE)
+    assert parsed is None and raw == "no json here"
+
+
+
+# ---- general-knowledge answers (2026-10-27) -------------------------------------------
+
+def test_general_answer_parses_the_verdict_and_prompts_with_the_facts(fake_llm):
+    fake_llm["client"] = FakeClient('<think>hm</think>{"in_scope": true, "answer": "You are working on **Ushahidi**."}')
+
+    out = generator.general_answer("What repo is this?", "- fact one", history=None)
+
+    assert out == {"in_scope": True, "answer": "You are working on **Ushahidi**.", "prompt_version": "general@v1"}
+    prompt, kwargs = fake_llm["client"].calls[0]
+    assert "- fact one" in prompt and "USER QUESTION:\nWhat repo is this?" in prompt and "OUT OF SCOPE" in prompt
+    assert kwargs["fallback"] is False and fake_llm["max_tokens"] == generator.GENERAL_MAX_TOKENS
+
+    fake_llm["client"] = FakeClient('{"in_scope": false, "answer": ""}')
+    assert generator.general_answer("Who is the PM?", "- f")["in_scope"] is False
+
+    # a verdict that says in scope but gives no answer counts as out of scope; prose without JSON counts as an answer
+    fake_llm["client"] = FakeClient('{"in_scope": true, "answer": ""}')
+    assert generator.general_answer("x", "- f")["in_scope"] is False
+    fake_llm["client"] = FakeClient("Plain reply with no JSON.")
+    assert generator.general_answer("x", "- f") == {"in_scope": True, "answer": "Plain reply with no JSON.", "prompt_version": "general@v1"}

@@ -584,6 +584,121 @@ def explain_chunk(chunk, question=None, model=None):
     return {"explanation": explanation, "prompt_version": version}
 
 
+GENERAL_MAX_TOKENS = 450
+
+
+def general_answer(question, project_facts, history=None, repository="the Ushahidi platform", model=None):
+    """
+    The general-knowledge fallback (prompt "general"): the model decides
+    whether the question is in scope and answers briefly, or not. Returns
+    {"in_scope": bool, "answer": str, "prompt_version": "general@vN"}.
+    Raises GenerationError when the LLM is unavailable.
+    """
+
+    try:
+
+        llm = get_llm(max_tokens=GENERAL_MAX_TOKENS, model=model)
+
+    except LLMRequestError as error:
+
+        raise GenerationError(str(error)) from error
+
+    if llm is None:
+
+        raise GenerationError("No LLM configured (GROQ_API_KEY / GROQ_API_KEYS or OLLAMA_MODEL).")
+
+    prompt, version = prompts.render("general", repository=repository, project_facts=project_facts,
+                                     history=format_history(history), question=question)
+
+    reply = _tool_complete(llm, prompt, model)
+
+    text = strip_fences(strip_reasoning(reply)).strip()
+
+    parsed = None
+
+    try:
+
+        parsed = json.loads(text)
+
+    except ValueError:
+
+        start, end = text.find("{"), text.rfind("}")
+
+        if start >= 0 and end > start:
+
+            try:
+
+                parsed = json.loads(text[start:end + 1])
+
+            except ValueError:
+
+                parsed = None
+
+    if isinstance(parsed, dict) and "in_scope" in parsed:
+
+        in_scope = bool(parsed.get("in_scope")) and bool(str(parsed.get("answer") or "").strip())
+
+        return {"in_scope": in_scope, "answer": str(parsed.get("answer") or "").strip() if in_scope else "", "prompt_version": version}
+
+    # No usable JSON: a plain reply counts as an in-scope answer unless it is empty
+    return {"in_scope": bool(text), "answer": text, "prompt_version": version}
+
+
+CONCEPT_MAX_TOKENS = 900
+
+
+def brief_concept(node, repository="the Ushahidi platform", language="PHP", other_ids=(), model=None):
+    """
+    One concept briefing (concept map): the LLM writes JSON from the
+    concept's candidates (concepts.candidates_text); the caller validates it
+    with concepts.validate_briefing. Returns (parsed JSON or None, raw reply,
+    prompt version). Raises GenerationError when the LLM is unavailable.
+    """
+
+    import concepts as concept_map
+
+    try:
+
+        llm = get_llm(max_tokens=CONCEPT_MAX_TOKENS, model=model)
+
+    except LLMRequestError as error:
+
+        raise GenerationError(str(error)) from error
+
+    if llm is None:
+
+        raise GenerationError("No LLM configured (GROQ_API_KEY / GROQ_API_KEYS or OLLAMA_MODEL): cannot write concept briefings.")
+
+    prompt, version = prompts.render(
+        "concept", repository=repository, language=language, concept_name=node["name"], tagline=node["tagline"],
+        children=", ".join(c["name"] for c in node.get("children", [])) or "none",
+        other_ids=", ".join(other_ids) or "none", candidates=concept_map.candidates_text(node),
+    )
+
+    reply = _tool_complete(llm, prompt, model)
+
+    text = strip_fences(strip_reasoning(reply))
+
+    try:
+
+        parsed = json.loads(text)
+
+    except ValueError:
+
+        # the object may be wrapped in prose: take the outermost braces
+        start, end = text.find("{"), text.rfind("}")
+
+        try:
+
+            parsed = json.loads(text[start:end + 1]) if start >= 0 and end > start else None
+
+        except ValueError:
+
+            parsed = None
+
+    return parsed, reply, version
+
+
 _DIFF_START = re.compile(r"^(?:diff --git |--- |\+\+\+ |@@ )", re.MULTILINE)
 
 # Where a diff begins inside prose or a JSON object the model failed to escape

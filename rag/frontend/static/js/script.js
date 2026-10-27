@@ -306,8 +306,8 @@ function switchTab(tabId) {
     document.querySelectorAll('.tab-content').forEach(tab => tab.classList.toggle('active', tab.id === tabId));
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
     if (tabId === 'catalog') loadCatalog();
-    if (tabId === 'insights') loadInsights();
-    const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', path: 'pathInput' }[tabId];
+    if (tabId === 'concepts') loadConcepts();
+    const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', concepts: 'conceptFilter' }[tabId];
     if (focus) setTimeout(() => $(focus).focus(), 50);
 }
 
@@ -321,14 +321,15 @@ async function loadStats(attempt = 1) {
         // only the first attempt may ask for an access token; the retries below never prompt
         const response = await apiFetch('/api/stats', {}, { askToken: attempt === 1 });
         appStats = await readJson(response);
+        window.drihStats = appStats;   // read by scripts/ui_check.py (the status box left the page)
         const repos = indexedRepos();
 
         // the web UI searches the default repository (Ushahidi) only
         const shownChunks = (repos[defaultRepo()] || {}).chunks ?? appStats.chunks;
-        $('statChunks').textContent = fmtNum(shownChunks) + ' chunks';
-        $('statModel').textContent = (appStats.default_model || appStats.llm_model || '').split('/').pop() || '–';
-        $('statStore').textContent = appStats.vector_store || 'chroma';
-        $('statCommit').textContent = (appStats.ushahidi_commit || '').slice(0, 8);
+        setText('statChunks', fmtNum(shownChunks) + ' chunks');
+        setText('statModel', (appStats.default_model || appStats.llm_model || '').split('/').pop() || '–');
+        setText('statStore', appStats.vector_store || 'chroma');
+        setText('statCommit', (appStats.ushahidi_commit || '').slice(0, 8));
 
         const sgHost = $('sourcegraphHost');
         if (sgHost && appStats.sourcegraph) {
@@ -354,7 +355,7 @@ async function loadStats(attempt = 1) {
             setTimeout(() => loadStats(attempt + 1), 5000);
         } else {
             setStatus('bad', 'Index not ready');
-            $('statChunks').textContent = '–';
+            setText('statChunks', '–');
         }
     }
 }
@@ -380,9 +381,17 @@ function currentModel() {
     return select && select.value ? select.value : '';
 }
 
+// The sidebar status box and the input hint left the page on 2026-10-27; these
+// setters keep working for any element that is still there
+function setText(id, text) {
+    const el = $(id);
+    if (el) el.textContent = text;
+}
+
 function setStatus(level, text) {
-    $('statusDot').className = 'status-dot ' + level;
-    $('statusText').textContent = text;
+    const dot = $('statusDot');
+    if (dot) dot.className = 'status-dot ' + level;
+    setText('statusText', text);
 }
 
 // ------------------------------------------------------------
@@ -408,7 +417,7 @@ function newChat() {
     $('chatHeader').classList.remove('minimized');
     $('suggestionsBox').classList.remove('hidden');
     $('searchInput').placeholder = PLACEHOLDERS[0];
-    $('inputHintText').textContent = 'Answers cite real files and line numbers';
+    setText('inputHintText', 'Answers cite real files and line numbers');
     $('searchInput').focus();
 }
 
@@ -512,13 +521,13 @@ async function askQuestion() {
     data.clientMs = Math.round(performance.now() - started);
     data.question = question;
     renderRichAnswer(aiMsgId, data);
-    $('statLatency').textContent = fmtMs((data.timings && data.timings.total_ms) || data.clientMs);
+    setText('statLatency', fmtMs((data.timings && data.timings.total_ms) || data.clientMs));
 
     const summary = (data.answer && data.answer.simple) || data.warning || 'Search results returned.';
     rememberTurn('user', question);
     rememberTurn('assistant', summary);
     input.placeholder = 'Ask a follow-up… ("where is it validated?" works: the last turns are sent along)';
-    $('inputHintText').textContent = `Follow-ups carry the last ${Math.min(chatTurns.length, HISTORY_TURNS)} turn${chatTurns.length === 1 ? '' : 's'} of this chat`;
+    setText('inputHintText', `Follow-ups carry the last ${Math.min(chatTurns.length, HISTORY_TURNS)} turn${chatTurns.length === 1 ? '' : 's'} of this chat`);
 
     addToHistory(question, summary);
     chatMessages.scrollTop = aiMsg.offsetTop - 12;
@@ -563,89 +572,6 @@ const answerData = new Map();
 // ------------------------------------------------------------
 // Learning path (GET /api/path) and Insights (GET /api/insights) - no LLM
 // ------------------------------------------------------------
-async function buildPath(topic) {
-    topic = String(topic || $('pathInput').value || '').trim();
-    if (topic.length < 2) return;
-    $('pathInput').value = topic;
-    $('pathMeta').innerHTML = `<span class="typing-indicator"><span></span><span></span><span></span></span> Ordering the files for “${escapeHtml(topic)}”…`;
-    $('pathSteps').innerHTML = '';
-    try {
-        const data = await readJson(await apiFetch(`/api/path?${new URLSearchParams({ topic })}`));
-        const steps = data.steps || [];
-        $('pathMeta').innerHTML = `<span class="meta-chip strong"><i class="ph ph-path"></i> ${steps.length} steps</span>${intentChipHtml(data.intent)}${evidenceChipHtml(data.evidence)}`;
-        if (!steps.length) {
-            $('pathSteps').innerHTML = '<div class="empty-state"><i class="ph ph-path"></i>Nothing matched this topic.</div>';
-            return;
-        }
-        let lastLayer = '';
-        $('pathSteps').innerHTML = steps.map(st => {
-            const header = st.layer_label !== lastLayer ? `<div class="path-layer">${escapeHtml(st.layer_label)}</div>` : '';
-            lastLayer = st.layer_label;
-            const fileHref = safeUrl(githubUrl(st.file, 1, 1, st.repo));
-            const symbols = (st.symbols || []).map(sym => `<li>${codeLink(st.file, sym.start_line, sym.end_line, st.repo, `<code>${escapeHtml(sym.name)}</code>`)} <span class="muted">L${sym.start_line}-${sym.end_line}</span>${sym.summary ? `<div class="muted">${escapeHtml(sym.summary)}</div>` : ''}</li>`).join('');
-            return `${header}
-                <div class="path-step">
-                    <span class="path-num">${st.step}</span>
-                    <div class="path-body">
-                        <div class="path-file">${fileHref ? `<a href="${fileHref}" target="_blank" rel="noopener">${escapeHtml(st.file)}</a>` : escapeHtml(st.file)}</div>
-                        ${summaryHtml(st.summary)}
-                        <ul class="path-symbols">${symbols}</ul>
-                    </div>
-                </div>`;
-        }).join('');
-    } catch (error) {
-        $('pathMeta').innerHTML = '';
-        $('pathSteps').innerHTML = renderErrorCard(error.message || 'Could not build the path.', 'Learning path failed');
-    }
-}
-
-function statTile(value, label, title = '') {
-    return `<div class="stat-tile" title="${escapeHtml(title)}"><span class="stat-tile-value">${value}</span><span class="stat-tile-label">${escapeHtml(label)}</span></div>`;
-}
-
-function barRows(counts, labels = {}) {
-    const entries = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]);
-    const max = Math.max(1, ...entries.map(([, n]) => n));
-    return entries.map(([k, n]) => `<div class="bar-row"><span class="bar-label">${escapeHtml(labels[k] || k)}</span><span class="bar-track"><span style="width:${Math.round(100 * n / max)}%"></span></span><span class="bar-value">${n}</span></div>`).join('') || '<p class="muted">Nothing yet.</p>';
-}
-
-async function loadInsights() {
-    const body = $('insightsBody');
-    try {
-        const d = await readJson(await apiFetch('/api/insights'));
-        const lat = d.latency || {};
-        const ms = (v) => (v == null ? '–' : fmtMs(v));
-        const tokens = Object.entries(d.tokens || {}).map(([model, t]) => `<tr><td>${escapeHtml(String(model).split('/').pop())}</td><td>${t.calls}</td><td>${fmtNum(t.prompt)}</td><td>${fmtNum(t.completion)}</td></tr>`).join('');
-        const fb = d.feedback || {};
-        const intentLabels = { permission: 'Permissions', api: 'API & routes', flow: 'Trace a flow', locate: 'Find code', explain: 'Explain' };
-        const recent = (d.recent || []).map(e => `<tr><td>${escapeHtml((e.at || '').replace('T', ' ').replace('Z', ''))}</td><td>${escapeHtml(e.question || '')}</td><td>${escapeHtml(intentLabels[e.intent] || e.intent || '')}</td><td>${e.abstained ? 'refused' : e.cached ? 'cached' : e.llm_used ? 'answered' : 'search only'}</td><td>${ms(e.total_ms)}</td></tr>`).join('');
-        const feedbackRows = (fb.recent || []).map(f => `<tr><td>${f.rating === 'up' ? '<i class="ph ph-thumbs-up"></i>' : '<i class="ph ph-thumbs-down"></i>'}</td><td>${escapeHtml(f.question || '')}</td><td>${escapeHtml(intentLabels[f.intent] || f.intent || '')}</td><td>${escapeHtml(f.evidence || '')}</td></tr>`).join('');
-        body.innerHTML = `
-            <div class="stat-tiles">
-                ${statTile(fmtNum(d.questions || 0), 'questions', d.since ? `since ${d.since}` : '')}
-                ${statTile(fmtNum(d.answered_by_llm || 0), 'answered by an LLM')}
-                ${statTile(fmtNum(d.cached || 0), 'served from the cache', 'Repeated questions: no LLM call, no tokens')}
-                ${statTile(fmtNum(d.abstained || 0), 'refused: not enough evidence', 'Off-topic questions answered with the closest code and no LLM call')}
-                ${statTile(`${fb.up || 0} / ${fb.down || 0}`, 'thumbs up / down')}
-            </div>
-            <div class="insight-grid">
-                <div class="insight-card"><h4>Time per stage (p50 / p95)</h4>
-                    <div class="bar-row"><span class="bar-label">retrieval</span><span class="bar-value wide">${ms((lat.retrieval_ms || {}).p50)} / ${ms((lat.retrieval_ms || {}).p95)}</span></div>
-                    <div class="bar-row"><span class="bar-label">LLM rerank</span><span class="bar-value wide">${ms((lat.rerank_ms || {}).p50)} / ${ms((lat.rerank_ms || {}).p95)}</span></div>
-                    <div class="bar-row"><span class="bar-label">LLM answer</span><span class="bar-value wide">${ms((lat.generation_ms || {}).p50)} / ${ms((lat.generation_ms || {}).p95)}</span></div>
-                    <div class="bar-row"><span class="bar-label">total</span><span class="bar-value wide">${ms((lat.total_ms || {}).p50)} / ${ms((lat.total_ms || {}).p95)}</span></div>
-                </div>
-                <div class="insight-card"><h4>Question types</h4>${barRows(d.intents, intentLabels)}</div>
-                <div class="insight-card"><h4>Evidence levels</h4>${barRows(d.evidence)}</div>
-                <div class="insight-card"><h4>Tokens per model</h4>${tokens ? `<table class="mini-table"><tr><th>model</th><th>calls</th><th>prompt</th><th>reply</th></tr>${tokens}</table>` : '<p class="muted">No LLM call yet.</p>'}</div>
-            </div>
-            <div class="insight-card"><h4>Recent questions</h4>${recent ? `<table class="mini-table"><tr><th>when (UTC)</th><th>question</th><th>type</th><th>outcome</th><th>time</th></tr>${recent}</table>` : '<p class="muted">No question yet.</p>'}</div>
-            <div class="insight-card"><h4>Recent feedback</h4>${feedbackRows ? `<table class="mini-table"><tr><th></th><th>question</th><th>type</th><th>evidence</th></tr>${feedbackRows}</table>` : '<p class="muted">No rating yet: use the thumbs under an answer.</p>'}</div>`;
-    } catch (error) {
-        body.innerHTML = renderErrorCard(error.message || 'Could not load the insights.', 'Insights unavailable');
-    }
-}
-
 async function sendFeedback(button, rating) {
     const message = button.closest('.message');
     const data = message && answerData.get(message.id);
@@ -667,6 +593,158 @@ async function sendFeedback(button, rating) {
         box.querySelectorAll('button').forEach(b => { b.disabled = false; });
         showToast(error.message || 'Could not record the feedback', 'ph-warning');
     }
+}
+
+// ------------------------------------------------------------
+// Concept Map (GET /api/concepts, GET /api/concepts/{id}): the code base explained concept by concept
+// ------------------------------------------------------------
+let conceptOutline = null;
+const conceptDetails = new Map();
+const CONCEPT_COLORS = ['var(--teal)', 'var(--violet)', 'var(--blue)', 'var(--green)', 'var(--orange)', 'var(--accent)', 'var(--red)'];
+
+function conceptCardHtml(node, color, depth) {
+    const subs = (node.children || []).length;
+    const counts = `<span class="concept-count" title="indexed code files">${fmtNum(node.files)} files</span>`
+        + (subs ? `<span class="concept-count" title="sub-concepts">${subs} sub-concept${subs === 1 ? '' : 's'}</span>` : '');
+    return `
+        <article class="concept-card depth-${depth}" data-concept="${escapeHtml(node.id)}" style="--c: ${color}">
+            <button type="button" class="concept-head" data-action="concept-toggle" aria-expanded="false">
+                <span class="concept-dot"></span>
+                <span class="concept-title">
+                    <span class="concept-name">${escapeHtml(node.name)}</span>
+                    <span class="concept-tagline">${escapeHtml(node.tagline)}</span>
+                </span>
+                <span class="concept-counts">${counts}</span>
+                <i class="ph ph-caret-down concept-caret"></i>
+            </button>
+            <div class="concept-body hidden"></div>
+        </article>`;
+}
+
+function startHereRowHtml(item, repo) {
+    const href = safeUrl(githubUrl(item.file, item.start_line, item.end_line, repo));
+    return `
+        <div class="concept-row" data-file="${escapeHtml(item.file)}" data-start="${Number(item.start_line) || 1}" data-end="${Number(item.end_line) || 1}" data-repo="${escapeHtml(repo)}">
+            <div class="concept-row-main">
+                <code class="concept-symbol">${escapeHtml(item.symbol)}</code>
+                <span class="muted">${escapeHtml(item.file)}${item.start_line ? ` · L${item.start_line}-${item.end_line}` : ''}</span>
+            </div>
+            ${item.why ? `<div class="concept-why">${escapeHtml(item.why)}</div>` : (item.summary ? `<div class="concept-why muted">${escapeHtml(item.summary)}</div>` : '')}
+            <div class="source-actions">
+                ${href ? `<a class="source-link" href="${href}" target="_blank" rel="noopener"><i class="ph ph-github-logo"></i> Code</a>` : ''}
+                <button type="button" data-action="concept-explain" title="Ask the AI to explain this code (uses tokens)"><i class="ph ph-sparkle"></i> Explain</button>
+            </div>
+            <div class="tool-slot"></div>
+        </div>`;
+}
+
+function conceptBodyHtml(d, color, depth) {
+    const b = d.briefing;
+    const repo = d.repo || defaultRepo();
+    let html = '';
+    if (b) {
+        html += `<div class="concept-section"><h4>What it is</h4><p>${escapeHtml(b.what)}</p></div>`;
+        if (b.how_it_works && b.how_it_works.length) {
+            html += `<div class="concept-section"><h4>How it works</h4><ul>${b.how_it_works.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`;
+        }
+        if (b.start_here && b.start_here.length) {
+            html += `<div class="concept-section"><h4>Start reading here</h4>${b.start_here.map(x => startHereRowHtml(x, repo)).join('')}</div>`;
+        }
+        if (b.connects_to && b.connects_to.length) {
+            const names = conceptNames();
+            html += `<div class="concept-section"><h4>Learn next</h4><div class="concept-chips">${b.connects_to.map(id => `<button type="button" class="chip-btn" data-action="concept-open" data-target="${escapeHtml(id)}"><i class="ph ph-arrow-right"></i> ${escapeHtml(names[id] || id)}</button>`).join('')}</div></div>`;
+        }
+        if (b.questions && b.questions.length) {
+            html += `<div class="concept-section"><h4>Ask the hub</h4><div class="concept-chips">${b.questions.map(q => `<button type="button" class="chip-btn" data-action="concept-ask" data-question="${escapeHtml(q)}"><i class="ph ph-chat-circle-dots"></i> ${escapeHtml(q)}</button>`).join('')}</div></div>`;
+        }
+    } else {
+        html += `<p class="muted"><i class="ph ph-info"></i> No written briefing for this concept yet; here is the code it is made of.</p>`;
+        html += `<div class="concept-section"><h4>Key code</h4>${(d.candidates || []).slice(0, 6).map(x => startHereRowHtml(x, repo)).join('') || '<p class="muted">Nothing indexed.</p>'}</div>`;
+    }
+    if (d.docs && d.docs.length) {
+        html += `<div class="concept-section"><h4>Documentation</h4><ul>${d.docs.map(x => { const href = safeUrl(githubUrl(x.file, 1, 1, repo)); return `<li>${href ? `<a href="${href}" target="_blank" rel="noopener">${escapeHtml(x.title)}</a>` : escapeHtml(x.title)}${x.summary ? ` <span class="muted">${escapeHtml(x.summary)}</span>` : ''}</li>`; }).join('')}</ul></div>`;
+    }
+    if (d.children && d.children.length) {
+        html += `<div class="concept-section"><h4>Sub-concepts</h4><div class="concept-children">${d.children.map(c => conceptCardHtml(c, color, depth + 1)).join('')}</div></div>`;
+    }
+    return html;
+}
+
+function conceptNames() {
+    const names = {};
+    const walk = (nodes) => (nodes || []).forEach(n => { names[n.id] = n.name; walk(n.children); });
+    walk(conceptOutline && conceptOutline.concepts);
+    return names;
+}
+
+async function loadConcepts() {
+    if (conceptOutline) return;
+    try {
+        conceptOutline = await readJson(await apiFetch('/api/concepts'));
+        const top = conceptOutline.concepts || [];
+        const total = Object.keys(conceptNames()).length;
+        $('conceptMeta').innerHTML = `<span class="meta-chip strong"><i class="ph ph-compass"></i> ${top.length} concepts · ${total - top.length} sub-concepts</span>
+            <span class="meta-chip" title="Briefings are written once by an AI from the code's summaries and kept on the server, so browsing them costs nothing"><i class="ph ph-book-open"></i> ${conceptOutline.briefings} briefings</span>`;
+        $('conceptMap').innerHTML = top.map((n, i) => conceptCardHtml(n, CONCEPT_COLORS[i % CONCEPT_COLORS.length], 0)).join('');
+    } catch (error) {
+        $('conceptMap').innerHTML = renderErrorCard(error.message || 'Could not load the concepts.', 'Concept map unavailable');
+    }
+}
+
+async function toggleConcept(card, open) {
+    const head = card.querySelector(':scope > .concept-head');
+    const body = card.querySelector(':scope > .concept-body');
+    const willOpen = open == null ? body.classList.contains('hidden') : open;
+    if (!willOpen) {
+        body.classList.add('hidden');
+        head.setAttribute('aria-expanded', 'false');
+        card.classList.remove('open');
+        return;
+    }
+    body.classList.remove('hidden');
+    head.setAttribute('aria-expanded', 'true');
+    card.classList.add('open');
+    if (card.dataset.loaded) return;
+    const id = card.dataset.concept;
+    const depth = Number((card.className.match(/depth-(\d+)/) || [])[1] || 0);
+    body.innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Opening the briefing…</div>`;
+    try {
+        let detail = conceptDetails.get(id);
+        if (!detail) {
+            detail = await readJson(await apiFetch(`/api/concepts/${encodeURIComponent(id)}`));
+            conceptDetails.set(id, detail);
+        }
+        body.innerHTML = conceptBodyHtml(detail, getComputedStyle(card).getPropertyValue('--c').trim() || 'var(--teal)', depth);
+        card.dataset.loaded = 'true';
+    } catch (error) {
+        body.innerHTML = renderErrorCard(error.message || 'Could not open this concept.', 'Concept unavailable');
+    }
+}
+
+async function openConcept(id) {
+    let card = document.querySelector(`#conceptMap .concept-card[data-concept="${CSS.escape(id)}"]`);
+    if (!card) {
+        // a sub-concept: open its parent first, then it appears
+        const parent = (conceptOutline.concepts || []).find(n => (n.children || []).some(c => c.id === id));
+        if (parent) {
+            const parentCard = document.querySelector(`#conceptMap .concept-card[data-concept="${CSS.escape(parent.id)}"]`);
+            if (parentCard) await toggleConcept(parentCard, true);
+            card = document.querySelector(`#conceptMap .concept-card[data-concept="${CSS.escape(id)}"]`);
+        }
+    }
+    if (!card) return;
+    await toggleConcept(card, true);
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function filterConcepts() {
+    const words = $('conceptFilter').value.toLowerCase().split(/\s+/).filter(Boolean);
+    document.querySelectorAll('#conceptMap > .concept-card').forEach(card => {
+        const text = card.querySelector('.concept-title').textContent.toLowerCase();
+        const node = (conceptOutline.concepts || []).find(n => n.id === card.dataset.concept) || {};
+        const childText = (node.children || []).map(c => `${c.name} ${c.tagline}`).join(' ').toLowerCase();
+        card.classList.toggle('hidden', words.length > 0 && !words.every(w => text.includes(w) || childText.includes(w)));
+    });
 }
 
 // ------------------------------------------------------------
@@ -808,6 +886,7 @@ function renderRichAnswer(aiMsgId, data) {
 
     let html = `<div class="answer-meta">`;
     html += intentChipHtml(data.intent) + evidenceChipHtml(data.evidence);
+    if (data.general) html += `<span class="meta-chip grounding warn" title="Nothing in the indexed code matched the question, so the model answered from its general knowledge; nothing in this answer is verified against the repository"><i class="ph ph-globe"></i> general knowledge</span>`;
     html += `<span class="meta-chip strong"><i class="ph ph-timer"></i> ${fmtMs(t.total_ms ?? data.clientMs)}</span>`;
     if (t.retrieval_ms != null) html += `<span class="meta-chip" title="vector + hybrid search"><i class="ph ph-magnifying-glass"></i> search ${fmtMs(t.retrieval_ms)}</span>`;
     if (data.llm_used) {
@@ -836,7 +915,7 @@ function renderRichAnswer(aiMsgId, data) {
     if (data.cached) html += `<span class="meta-chip" title="Served from the answer cache: this question was answered at ${escapeHtml(data.cached_at || '')} (UTC). No new LLM call and no tokens; the times shown are from that first answer."><i class="ph ph-lightning"></i> cached</span>`;
     if (answer.simple) html += `<button type="button" class="icon-btn" data-action="copy-answer" title="Copy the answer as text"><i class="ph ph-copy"></i> Copy</button>`;
     if (answer.simple || data.abstained) {
-        html += `<span class="feedback-box" title="Was this helpful? Ratings appear on the Insights page">
+        html += `<span class="feedback-box" title="Was this helpful? Ratings are recorded on the server">
             <button type="button" class="icon-btn" data-action="feedback-up" aria-label="Helpful"><i class="ph ph-thumbs-up"></i></button>
             <button type="button" class="icon-btn" data-action="feedback-down" aria-label="Not helpful"><i class="ph ph-thumbs-down"></i></button></span>`;
     }
@@ -848,7 +927,19 @@ function renderRichAnswer(aiMsgId, data) {
 
     html += `<div class="answer-stack">`;
 
-    if (data.abstained) {
+    if (data.general) {
+        html += `
+            <div class="info-card warning-card general-card">
+                <div class="card-header warning-header"><i class="ph ph-globe"></i> General answer · not from the code</div>
+                <div class="card-body">${escapeHtml(data.warning || '')}</div>
+            </div>`;
+    } else if (data.out_of_scope) {
+        html += `
+            <div class="info-card warning-card abstain-card">
+                <div class="card-header warning-header"><i class="ph ph-prohibit"></i> Out of scope</div>
+                <div class="card-body"><p>${escapeHtml(data.warning || '')}</p></div>
+            </div>`;
+    } else if (data.abstained) {
         html += `
             <div class="info-card warning-card abstain-card">
                 <div class="card-header warning-header"><i class="ph ph-prohibit"></i> Not enough evidence</div>
@@ -874,7 +965,7 @@ function renderRichAnswer(aiMsgId, data) {
     if (answer.simple) {
         html += `
             <div class="info-card simple-card">
-                <div class="card-header blue-header"><i class="ph ph-info"></i> AI Summary</div>
+                <div class="card-header blue-header"><i class="ph ${data.general ? 'ph-globe' : 'ph-info'}"></i> ${data.general ? 'Answer (general knowledge)' : 'AI Summary'}</div>
                 <div class="card-body markdown-body" data-copy data-cite-links>${renderMarkdown(answer.simple)}</div>
             </div>`;
     }
@@ -1152,6 +1243,23 @@ function runAction(button) {
         case 'feedback-down':
             sendFeedback(button, button.dataset.action === 'feedback-up' ? 'up' : 'down');
             break;
+        case 'concept-toggle':
+            toggleConcept(button.closest('.concept-card'));
+            break;
+        case 'concept-open':
+            openConcept(button.dataset.target);
+            break;
+        case 'concept-ask':
+            switchTab('home');
+            fillSearch(button.dataset.question || '');
+            break;
+        case 'concept-explain': {
+            const row = button.closest('.concept-row');
+            if (row) {
+                runTool('explain', row, { file: row.dataset.file, start_line: Number(row.dataset.start), end_line: Number(row.dataset.end), repo: row.dataset.repo, type: 'method' }, button);
+            }
+            break;
+        }
         case 'catalog-explain': {
             const row = button.closest('.catalog-row');
             const handler = row && catalogChunks.get(row.dataset.key);
@@ -1508,7 +1616,7 @@ window.toggleSources = function (header) {
 };
 
 // ------------------------------------------------------------
-// Code Search: local index (instant, no LLM) + Sourcegraph, fired together
+// Code Search: Sourcegraph (the local index serves Ask and /api/search)
 // and rendered independently so the local results never wait for the network
 // ------------------------------------------------------------
 function sourcegraphEnabled() {
@@ -1521,7 +1629,7 @@ function showSourcegraphOff() {
     $('sourcegraphMeta').innerHTML = '';
     $('sourcegraphQuery').innerHTML = '';
     releaseChunks($('sourcegraphResults'));
-    $('sourcegraphResults').innerHTML = `<div class="empty-state"><i class="ph ph-wifi-slash"></i>Sourcegraph is off: only the local index is searched. Flip the switch to query sourcegraph.com again.</div>`;
+    $('sourcegraphResults').innerHTML = `<div class="empty-state"><i class="ph ph-wifi-slash"></i>Sourcegraph is off. Flip the switch to query sourcegraph.com again, or use Ask for plain-English questions.</div>`;
 }
 
 function restoreSourcegraphToggle() {
@@ -1545,7 +1653,7 @@ function runCodeSearch() {
     const query = $('codeSearchInput').value.trim();
     const k = $('codeSearchK').value;
     if (!query) return;
-    runLocalSearch(query, k, selectedRepo());
+    // The local-index column left the page on 2026-10-27 (Ask and /api/search keep the local search)
     if (sourcegraphEnabled()) {
         runSourcegraphSearch(query, k);
     } else {
@@ -1555,38 +1663,7 @@ function runCodeSearch() {
 
 // Each search bumps its counter; a reply that arrives after a newer search
 // started is dropped, so a slow answer never overwrites a newer one
-let localSearchSeq = 0;
 let sourcegraphSeq = 0;
-
-async function runLocalSearch(query, k, repo) {
-    const meta = $('codeSearchMeta');
-    const list = $('codeSearchResults');
-    const seq = ++localSearchSeq;
-    meta.innerHTML = `<span class="typing-indicator"><span></span><span></span><span></span></span> Searching the local index…`;
-    const started = performance.now();
-    try {
-        // why=true: every hit carries its score breakdown and ranks (no LLM involved)
-        const params = new URLSearchParams({ q: query, k, why: 'true' });
-        if (repo) params.set('repo', repo);
-        const data = await readJson(await apiFetch(`/api/search?${params}`));
-        if (seq !== localSearchSeq) return;
-        const results = data.results || [];
-        const ms = Math.round(performance.now() - started);
-        meta.innerHTML = `<span class="meta-chip strong"><i class="ph ph-lightning"></i> ${results.length} results in ${fmtMs(ms)}</span>
-                          <span class="meta-chip" title="embedding + vector query + hybrid scoring"><i class="ph ph-magnifying-glass"></i> retrieval ${fmtMs(data.timings && data.timings.retrieval_ms)}</span>
-                          ${intentChipHtml(data.intent)}${evidenceChipHtml(data.evidence)}`;
-        releaseChunks(list);
-        list.innerHTML = results.length
-            ? results.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: true })).join('')
-            : `<div class="empty-state"><i class="ph ph-binoculars"></i>Nothing matched. Try describing what the code does.</div>`;
-        highlightCode(list);
-    } catch (error) {
-        if (seq !== localSearchSeq) return;
-        meta.innerHTML = '';
-        releaseChunks(list);
-        list.innerHTML = renderErrorCard(error.message);
-    }
-}
 
 // Sourcegraph response = { question, formulation: {intent, identifiers, keywords, phrases, file, queries},
 //   attempts: [{query, match_count}], query, results: [{file, repository, start_line, end_line, class,
@@ -1638,7 +1715,7 @@ async function runSourcegraphSearch(query, k) {
         if (seq !== sourcegraphSeq || !sourcegraphEnabled()) return;
         meta.innerHTML = '';
         releaseChunks(list);
-        list.innerHTML = `<div class="info-card warning-card"><div class="card-header warning-header"><i class="ph ph-wifi-slash"></i> Sourcegraph unavailable</div><div class="card-body">${escapeHtml(error.message)}<br><small>The local index results are unaffected. Flip the switch above to stop asking Sourcegraph.</small></div></div>`;
+        list.innerHTML = `<div class="info-card warning-card"><div class="card-header warning-header"><i class="ph ph-wifi-slash"></i> Sourcegraph unavailable</div><div class="card-body">${escapeHtml(error.message)}<br><small>Flip the switch above to stop asking Sourcegraph; Ask still searches the local index.</small></div></div>`;
     }
 }
 
@@ -1751,10 +1828,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('searchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') askQuestion(); });
     $('codeSearchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') runCodeSearch(); });
-    $('pathInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') buildPath(); });
-    $('pathSendBtn').addEventListener('click', () => buildPath());
-    document.querySelectorAll('#pathSuggestions [data-topic]').forEach(chip => chip.addEventListener('click', () => buildPath(chip.dataset.topic)));
-    $('insightsRefreshBtn').addEventListener('click', loadInsights);
+    $('conceptFilter').addEventListener('input', filterConcepts);
 
     // Rotate example questions in the empty, unfocused search box (not
     // once a conversation is running: the placeholder then says "follow-up")

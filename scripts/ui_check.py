@@ -59,6 +59,11 @@ DESKTOP = (1440, 900)
 PHONE = (390, 844)
 
 SEARCH_QUERY = "where is the map pin logic"
+# Sourcegraph is an exact search: a symbol name, so the panel has something to find
+SOURCEGRAPH_QUERY = "PostPolicy"
+# Off topic on purpose: the hub refuses it with its closest code and NO LLM call, which gives
+# the result-card checks (links, buttons, why panel, Impact) real cards without spending tokens
+OFF_TOPIC_QUESTION = "How do I bake a chocolate cake?"
 ASK_QUESTION = "How does the UpdateUsecase work?"
 
 # Injected when BiDi is unavailable (misses errors raised before it is installed)
@@ -251,7 +256,8 @@ class UI:
         return self.js("return [window.innerWidth, window.innerHeight]")
 
     def stats_loaded(self):
-        return self.text("statChunks") not in ("–", "")
+        # the sidebar status box left the page on 2026-10-27: read the script's own state
+        return bool(self.js("return !!(window.drihStats && window.drihStats.chunks > 0)"))
 
 
 # ============================================================
@@ -279,7 +285,9 @@ def check_security(ui):
 
 def check_home(ui, stats):
     loaded = wait_for(ui.stats_loaded, 40)
-    ui.check("stats loaded", loaded, f"{ui.text('statusText')} | {ui.text('statChunks')}")
+    ui.check("stats loaded", loaded, f"{ui.js('return window.drihStats && window.drihStats.chunks')} chunks")
+    ui.check("no sidebar status box, no input hints under the Ask bar, no Insights tab",
+             not ui.find("#statusPanel, .input-hint, .tab-btn[data-tab=insights], #insights"))
     check_security(ui)
     ui.check("6 question cards", len(ui.find(".qcard")) == 6)
 
@@ -328,84 +336,17 @@ def sourcegraph_outcome(ui):
 
 
 def check_code_search(ui, stats, ask):
-    repos = stats.get("repos") or {}
-    ushahidi = repos.get("ushahidi", {})
+    """The Code Search tab: Sourcegraph only since 2026-10-27 (the local-index column left the page)."""
 
     ui.tab("codesearch")
+    ui.check("Code Search has no local-index column (Sourcegraph only)",
+             not ui.find("#localSearchColumn, #codeSearchResults, #codeSearchMeta") and ui.find("#sourcegraphPanel"))
     box = ui.drv.find_element(By.ID, "codeSearchInput")
-    box.send_keys(SEARCH_QUERY)
+    box.send_keys(SOURCEGRAPH_QUERY)
     started = time.monotonic()
     box.send_keys(Keys.ENTER)
-
-    # ---- local index: must not wait for Sourcegraph -----------------------
-    items = wait_for(lambda: ui.find("#codeSearchResults .source-item"), 30)
-    local_s = time.monotonic() - started
-    sourcegraph_pending = "Asking Sourcegraph" in ui.text("sourcegraphMeta")
-    time.sleep(0.5)
-    items = ui.find("#codeSearchResults .source-item")
-    ui.check(f"code search returned {len(items)} local results for {SEARCH_QUERY!r} (want 10)", len(items) == 10,
-             ui.text("codeSearchMeta").replace("\n", " ")[:90])
-    ui.check("local results render without waiting for Sourcegraph", items and local_s < 15,
-             f"local results after {local_s:.1f} s, Sourcegraph still pending then: {'yes' if sourcegraph_pending else 'no'}")
-    if not items:
-        return
-
-    first = items[0]
-    ui.one("summary", first).click()
-    time.sleep(0.5)
-    ui.check("code is syntax-highlighted",
-             ui.find(".source-code .hljs-keyword, .source-code .hljs-variable, .source-code .hljs-title", first))
-
-    href = ui.one(".source-link", first).get_attribute("href")
-    commit = ushahidi.get("commit") or stats.get("ushahidi_commit", "")
-    base = (ushahidi.get("url") or "https://github.com/ushahidi/platform").rstrip("/")
-    ui.check("GitHub link pinned to the indexed commit with a line anchor",
-             commit and href.startswith(f"{base}/blob/{commit}/") and "#L" in href, href)
-
-    # ---- Explain / Suggest refactor / Why ---------------------------------
-    buttons = {b.get_attribute("data-action"): b for b in ui.find(".source-actions button", first)}
-    ui.check("Explain, Suggest refactor, Impact and Why buttons present and enabled",
-             set(buttons) == {"explain", "refactor", "impact", "why"} and all(b.is_displayed() and b.is_enabled() for b in buttons.values()),
-             ", ".join(b.text for b in buttons.values()))
-
-    # What a click would send, without sending it (no LLM)
-    probe = ui.page_eval("item => ({body: chunkRequestBody(chunkRegistry.get(item.dataset.key), currentModel()),"
-                         " why: chunkRegistry.get(item.dataset.key).why || null})", first) or {}
-    body = probe.get("body") or {}
-    ui.check("Explain / Refactor would POST the chunk id of the result", body.get("chunk_id"), json.dumps(probe.get("body", probe)))
-    if not ask:
-        ui.skip("click Explain / Suggest refactor", "--no-ask: the click calls the LLM (checked in ask mode on the answer's evidence)")
-
+    first = ui.one("#sourcegraphPanel")
     why_panel = None
-
-    if "why" in buttons:
-        buttons["why"].click()
-        time.sleep(0.5)
-        rows = ui.find(".why-panel .why-row", first)
-        fills = ui.js("""
-            return Array.from(arguments[0].querySelectorAll('.why-fill')).map(fill =>
-                fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width);""", first)
-        why = probe.get("why") or {}
-        similarity = float(why.get("similarity") or 0)
-        ui.check("why toggle opens a panel with 6 bars", len(rows) == 6 and len(fills) == 6 and fills[0] > 0,
-                 " | ".join(r.text.replace("\n", " ") for r in rows[:3]))
-        # Each bar on its own scale (script.js WHY_SCALE): similarity 0..1, names 0..3, words 0..5, implementation 0..1
-        expected = [
-            similarity,
-            float(why.get("exact_identifier_score") or 0) / 3,
-            len(why.get("identifier_matches") or []) / 5,
-            len(why.get("code_matches") or []) / 5,
-            len(why.get("structural_matches") or []) / 5,
-            float(why.get("implementation_score") or 0),
-        ]
-        expected = [max(0.0, min(1.0, value)) for value in expected]
-        ui.check("why bars are scaled per component (each term on its own scale, not a share of the score)",
-                 len(fills) == 6 and all(abs(f - e) < 0.02 for f, e in zip(fills, expected, strict=True)),
-                 "bars " + ", ".join(f"{f:.0%}" for f in fills) + " | expected " + ", ".join(f"{e:.0%}" for e in expected))
-        ranks = ui.one(".why-panel .why-ranks", first).text.replace("\n", " ")
-        ui.check("why panel shows semantic / hybrid / final ranks",
-                 all(word in ranks for word in ("semantic #", "hybrid #", "final #")) and "not reranked by the LLM" in ranks, ranks)
-        why_panel = ui.one(".why-panel", first)
 
     # ---- Sourcegraph: results OR an in-panel warning within SOURCEGRAPH_WAIT --
     remaining = max(1.0, SOURCEGRAPH_WAIT - (time.monotonic() - started))
@@ -443,6 +384,10 @@ def check_code_search(ui, stats, ask):
 
     ui.scroll_to(ui.one("#codesearch .page-head"))
     ui.shot("codesearch")
+    ui.check("Code Search panel spans the page (single column)",
+             ui.js("const p = document.getElementById('sourcegraphPanel').getBoundingClientRect(); "
+                   "const c = document.querySelector('#codesearch .page-container').getBoundingClientRect(); "
+                   "return p.width > c.width * 0.8"))
 
     # ---- light theme on the new components --------------------------------
     ui.one("#themeToggle").click()
@@ -470,7 +415,7 @@ def check_code_search(ui, stats, ask):
     # ---- second repository: still indexed and served by the API ------------
     # The web UI searches Ushahidi only since 2026-10-25; the multi-repository
     # index (course topic 5) stays reachable through the API and the CLI.
-    self_repo = repos.get("self")
+    self_repo = (stats.get("repos") or {}).get("self")
     if not self_repo:
         ui.check("repository 'self' is indexed", False, "missing from /api/stats")
         return
@@ -507,44 +452,137 @@ def check_catalog(ui):
     ui.shot("catalog")
 
 
-def check_impact(ui):
-    """Impact button on a Code Search result: callers / endpoints / tests / history panel (no LLM)."""
+def check_evidence_cards(ui, stats, ask):
+    """
+    The result cards of an Ask reply: an off-topic question is refused with its closest code and no
+    LLM call, so the cards (highlighting, GitHub link, buttons, why panel, summary, Impact) can be
+    checked without tokens. The abstain card itself is checked too.
+    """
 
-    ui.tab("codesearch")
-    box = ui.drv.find_element(By.ID, "codeSearchInput")
-    box.clear()
-    box.send_keys("verifyEntityLoaded implementation")
-    ui.one("#codesearch .search-box .send-btn").click()
-    # wait for THIS search's results (the list still shows the previous query's at first)
-    wait_for(lambda: any("VerifyEntityLoaded" in el.text for el in ui.find("#codeSearchResults .source-item .source-file")[:1]), 30)
-    item = ui.find("#codeSearchResults .source-item")[0]
-    ui.js("arguments[0].open = true", item)
-    ui.js("arguments[0].click()", ui.one("[data-action=impact]", item))
-    panel = wait_for(lambda: ui.find(".impact-result", item), 30)
-    text = panel[0].text if panel else ""
-    ui.check("result cards show the index-time summary", bool(ui.find("#codeSearchResults .source-summary")))
+    repos = stats.get("repos") or {}
+    ushahidi = repos.get("ushahidi", {})
+    ui.tab("home")
+    box = ui.drv.find_element(By.ID, "searchInput")
+    box.send_keys(OFF_TOPIC_QUESTION)
+    box.send_keys(Keys.ENTER)
+    items = wait_for(lambda: ui.find("#chatMessages .answer-stack .source-item"), 40) or []
+    # With GENERAL_ANSWERS on, the model is asked once whether the question is in scope (one short call,
+    # cached afterwards): the cake question is refused as out of scope. Without a working key the plain
+    # "Not enough evidence" refusal shows instead; both count.
+    abstain = ui.find("#chatMessages .abstain-card")
+    header = abstain[0].text.split("\n")[0] if abstain else ""
+    ui.check("off-topic question is refused (out of scope, or not enough evidence without a key)",
+             bool(abstain) and ("Out of scope" in header or "Not enough evidence" in header) and bool(ui.find("#chatMessages .meta-chip.evidence.bad")),
+             (abstain[0].text.replace("\n", " ")[:120] if abstain else "no abstain card"))
+    ui.check("the refusal still lists the closest code", len(items) >= 3, f"{len(items)} cards")
+    if not items:
+        return
+
+    first = items[0]
+    ui.js("arguments[0].open = true", first)
+    time.sleep(0.5)
+    ui.check("code is syntax-highlighted",
+             ui.find(".source-code .hljs-keyword, .source-code .hljs-variable, .source-code .hljs-title", first))
+    ui.check("result cards show the index-time summary", bool(ui.find(".source-summary", first)))
+
+    href = ui.one(".source-link", first).get_attribute("href")
+    commit = ushahidi.get("commit") or stats.get("ushahidi_commit", "")
+    base = (ushahidi.get("url") or "https://github.com/ushahidi/platform").rstrip("/")
+    ui.check("GitHub link pinned to the indexed commit with a line anchor",
+             commit and href.startswith(f"{base}/blob/{commit}/") and "#L" in href, href)
+
+    buttons = {b.get_attribute("data-action"): b for b in ui.find(".source-actions button", first)}
+    ui.check("Explain, Suggest refactor, Impact and Why buttons present and enabled",
+             set(buttons) == {"explain", "refactor", "impact", "why"} and all(b.is_displayed() and b.is_enabled() for b in buttons.values()),
+             ", ".join(b.text for b in buttons.values()))
+
+    # What a click would send, without sending it (no LLM)
+    probe = ui.page_eval("item => ({body: chunkRequestBody(chunkRegistry.get(item.dataset.key), currentModel()),"
+                         " why: chunkRegistry.get(item.dataset.key).why || null})", first) or {}
+    body = probe.get("body") or {}
+    ui.check("Explain / Refactor would POST the chunk id of the result", body.get("chunk_id"), json.dumps(probe.get("body", probe)))
+    if not ask:
+        ui.skip("click Explain / Suggest refactor", "--no-ask: the click calls the LLM (checked in ask mode on the answer's evidence)")
+
+    if "why" in buttons:
+        ui.js("arguments[0].click()", buttons["why"])
+        time.sleep(0.5)
+        rows = ui.find(".why-panel .why-row", first)
+        fills = ui.js("""
+            return Array.from(arguments[0].querySelectorAll('.why-fill')).map(fill =>
+                fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width);""", first)
+        why = probe.get("why") or {}
+        similarity = float(why.get("similarity") or 0)
+        ui.check("why toggle opens a panel with 6 bars", len(rows) == 6 and len(fills) == 6 and fills[0] > 0,
+                 " | ".join(r.text.replace("\n", " ") for r in rows[:3]))
+        # Each bar on its own scale (script.js WHY_SCALE): similarity 0..1, names 0..3, words 0..5, implementation 0..1
+        expected = [
+            similarity,
+            float(why.get("exact_identifier_score") or 0) / 3,
+            len(why.get("identifier_matches") or []) / 5,
+            len(why.get("code_matches") or []) / 5,
+            len(why.get("structural_matches") or []) / 5,
+            float(why.get("implementation_score") or 0),
+        ]
+        expected = [max(0.0, min(1.0, value)) for value in expected]
+        ui.check("why bars are scaled per component (each term on its own scale, not a share of the score)",
+                 len(fills) == 6 and all(abs(f - e) < 0.02 for f, e in zip(fills, expected, strict=True)),
+                 "bars " + ", ".join(f"{f:.0%}" for f in fills) + " | expected " + ", ".join(f"{e:.0%}" for e in expected))
+        ranks = ui.one(".why-panel .why-ranks", first).text.replace("\n", " ")
+        ui.check("why panel shows semantic / hybrid / final ranks",
+                 all(word in ranks for word in ("semantic #", "hybrid #", "final #")) and "not reranked by the LLM" in ranks, ranks)
+        ui.scroll_to(ui.one(".why-panel", first), "center")
+        ui.shot("why")
+
+    ui.js("arguments[0].click()", buttons["impact"])
+    panel = wait_for(lambda: ui.find(".impact-result", first), 30)
+    # textContent, not .text: Selenium's .text is empty for parts scrolled out of the message pane
+    text = ui.js("return arguments[0].textContent", panel[0]) if panel else ""
     ui.check("Impact panel shows risk, callers, endpoints, tests and file history",
              bool(panel) and "risk" in text and "Callers" in text and "File history" in text and "Tests" in text,
              " | ".join(line for line in text.splitlines()[:3]))
+    ui.scroll_to(first, "center")
     ui.shot("impact")
+    # a fresh conversation for whatever asks next (the ask-mode question must not become a follow-up)
+    ui.one("#newChatBtn").click()
+    time.sleep(0.3)
 
 
-def check_path_and_insights(ui):
-    """Learning Path tab (ordered files with summaries) and Insights tab (no LLM)."""
+def check_concepts(ui):
+    """Concept Map tab: concepts open into briefings, sub-concepts open the same way, the filter narrows (no LLM)."""
 
-    ui.tab("path")
-    ui.js("arguments[0].click()", ui.one("#pathSuggestions [data-topic]"))
-    steps = wait_for(lambda: ui.find("#pathSteps .path-step"), 30) or []
-    layers = [el.text for el in ui.find("#pathSteps .path-layer")]
-    ui.check("Learning Path orders files by layer for a suggested topic",
-             len(steps) >= 3 and len(layers) >= 2, f"{len(steps)} steps, layers: {' > '.join(layers)[:120]}")
-    ui.check("Learning Path steps carry index-time summaries", bool(ui.find("#pathSteps .source-summary")))
-    ui.shot("path")
+    ui.tab("concepts")
+    cards = wait_for(lambda: ui.find("#conceptMap > .concept-card"), 30) or []
+    ui.check("Concept Map lists the top-level concepts", len(cards) >= 8, f"{len(cards)} concepts | {ui.text('conceptMeta')[:80]}")
+    if not cards:
+        return
+    ui.js("arguments[0].click()", ui.one(":scope > .concept-head", cards[0]))
+    body = wait_for(lambda: [b for b in ui.find(":scope > .concept-body .concept-section", cards[0])], 30) or []
+    headings = [h.text for h in ui.find(":scope > .concept-body .concept-section > h4", cards[0])]
+    ui.check("a concept opens into its briefing sections", len(body) >= 2, " | ".join(headings)[:120])
+    ui.check("the briefing has 'What it is' and 'Start reading here'",
+             any("WHAT IT IS" in h.upper() for h in headings) and any("START READING" in h.upper() for h in headings), " | ".join(headings)[:120])
+    subs = ui.find(":scope > .concept-body .concept-card", cards[0])
+    ui.check("sub-concepts appear inside the opened concept", len(subs) >= 2, f"{len(subs)} sub-concepts")
+    if subs:
+        ui.js("arguments[0].click()", ui.one(":scope > .concept-head", subs[0]))
+        opened = wait_for(lambda: ui.find(":scope > .concept-body .concept-section", subs[0]), 30)
+        ui.check("a sub-concept opens the same way", bool(opened))
+    ui.shot("concepts")
+    box = ui.drv.find_element(By.ID, "conceptFilter")
+    box.send_keys("sms")
+    time.sleep(0.3)
+    visible = [c for c in ui.find("#conceptMap > .concept-card") if "hidden" not in c.get_attribute("class")]
+    ui.check("the concept filter narrows the list", 0 < len(visible) < len(cards), f"{len(visible)} of {len(cards)}")
+    box.clear()
+    box.send_keys(" ")
+    box.clear()
 
-    ui.tab("insights")
-    tiles = wait_for(lambda: ui.find("#insightsBody .stat-tile"), 20) or []
-    ui.check("Insights page shows its counters", len(tiles) >= 5, " | ".join(t.text.replace("\n", " ") for t in tiles[:5]))
-    ui.shot("insights")
+
+def check_insights(ui):
+    """The Insights tab left the page on 2026-10-27 (GET /api/insights stays): only its absence is checked."""
+
+    ui.check("no Insights tab", not ui.find(".tab-btn[data-tab=insights], #insights"))
 
 
 def check_ask(ui):
@@ -715,29 +753,31 @@ def check_phone(ui):
 
     ui.tab("codesearch")
     box = ui.drv.find_element(By.ID, "codeSearchInput")
-    box.send_keys(SEARCH_QUERY)
+    box.send_keys(SOURCEGRAPH_QUERY)
     box.send_keys(Keys.ENTER)
-    items = wait_for(lambda: ui.find("#codeSearchResults .source-item"), 30) or []
-    if items:
-        ui.one("summary", items[0]).click()
-        time.sleep(0.3)
-        why = ui.find(".why-btn", items[0])
-        if why:
-            why[0].click()
-            time.sleep(0.4)
-    # The stacked Sourcegraph column counts too when it answers in time (cached by the server)
+    # The Sourcegraph panel counts when it answers in time (cached by the server after the desktop run)
     wait_for(lambda: sourcegraph_outcome(ui), 20, interval=0.5)
     time.sleep(0.4)
-    stacked = ui.js("""
-        const local = document.getElementById('localSearchColumn').getBoundingClientRect();
-        const sg = document.getElementById('sourcegraphPanel').getBoundingClientRect();
-        return sg.top >= local.bottom - 1 && Math.abs(sg.left - local.left) < 2;""")
-    ui.check("Code Search columns stack on a phone", stacked)
-    no_hscroll("Code Search with code, why panel and Sourcegraph")
+    no_hscroll("Code Search with the Sourcegraph panel")
     ui.js("window.scrollTo(0, 0)")
     time.sleep(0.3)
     shot("mobile")
-    panel = ui.find("#codeSearchResults .why-panel")
+
+    # evidence cards + why panel on a phone: the refused off-topic question (cached, no LLM)
+    ui.tab("home")
+    box = ui.drv.find_element(By.ID, "searchInput")
+    box.send_keys(OFF_TOPIC_QUESTION)
+    box.send_keys(Keys.ENTER)
+    items = wait_for(lambda: ui.find("#chatMessages .answer-stack .source-item"), 40) or []
+    if items:
+        ui.js("arguments[0].open = true", items[0])
+        time.sleep(0.3)
+        why = ui.find(".why-btn", items[0])
+        if why:
+            ui.js("arguments[0].click()", why[0])
+            time.sleep(0.4)
+    no_hscroll("Ask with evidence cards, code and the why panel")
+    panel = ui.find("#chatMessages .why-panel")
     if panel:
         ui.scroll_to(panel[0], "center")
         shot("mobile-why")
@@ -779,8 +819,9 @@ def main():
         check_home(ui, stats)
         check_code_search(ui, stats, ask=not args.no_ask)
         check_catalog(ui)
-        check_impact(ui)
-        check_path_and_insights(ui)
+        check_evidence_cards(ui, stats, ask=not args.no_ask)
+        check_concepts(ui)
+        check_insights(ui)
         if args.no_ask:
             ui.skip("ask a question, citation badge, diagram, Explain click", "--no-ask")
         else:

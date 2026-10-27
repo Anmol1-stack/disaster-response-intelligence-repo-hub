@@ -1,0 +1,1514 @@
+{
+ "repo": "ushahidi",
+ "briefings": {
+  "reports": {
+   "what": "A report is a single piece of information gathered from the field, such as a text message or a form submission. It is the core unit of data in the platform, and all other features exist to collect, verify, organize, and share these reports. In the code, reports are technically referred to as 'posts'.",
+   "how_it_works": [
+    "Reports are stored and retrieved using the PostRepository, which handles finding specific reports by ID or listing many at once.",
+    "The EloquentPostRepository manages access rules, ensuring that guests can only see published reports unless they have special permissions.",
+    "The PostController handles incoming web requests to view or list reports, acting as the entry point for the user interface.",
+    "PostPolicy checks if a specific user is allowed to see or search for reports, protecting sensitive data.",
+    "Locks are used to prevent multiple people from editing the same report at the same time, managed by the LockRepository."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Post/PostRepository.php",
+     "symbol": "PostRepository::findById",
+     "start_line": 13,
+     "end_line": 13,
+     "summary": "This method retrieves a post by its ID, optionally fetching specific fields and related entities.",
+     "why": "This is the basic method for fetching a single report, which is the most common operation."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+     "symbol": "EloquentPostRepository::setGuestConditions",
+     "start_line": 29,
+     "end_line": 44,
+     "summary": "This method sets conditions for guest users in the Ushahidi platform's post repository, ensuring they can only view published posts unless they have manage permissions.",
+     "why": "Understanding this helps you see how the system hides unpublished reports from the public."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+     "symbol": "PostController::show",
+     "start_line": 75,
+     "end_line": 81,
+     "summary": "This method retrieves a post by its ID and returns it as a resource.",
+     "why": "This shows how a request to view a report is handled and returned to the user."
+    }
+   ],
+   "connects_to": [
+    "report-fields",
+    "report-location",
+    "permissions",
+    "report-locks"
+   ],
+   "questions": [
+    "How do I check if a user is allowed to see a specific report?",
+    "What happens if two people try to edit the same report at the same time?",
+    "How can I list all reports that have been published?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "report-fields": {
+   "what": "Report fields and values represent the specific answers provided for each question in a survey, such as text, numbers, dates, or locations. This concept exists to store and manage the actual data collected from users, linking each answer to its corresponding survey field. It ensures that different types of data are handled correctly based on their format.",
+   "how_it_works": [
+    "The PostValueRepository handles retrieving and querying these answers from the database, allowing the system to find specific values by their ID or associated survey field.",
+    "Different model classes like PostVarchar, PostDatetime, and PostPoint handle specific data types, applying validation rules to ensure the input is correct (e.g., checking string length or date format).",
+    "The PostValue formatter class takes the raw data and converts it into a standardized format suitable for display or API responses.",
+    "PostValueCollection transforms a group of these values into an array structure that the API can send to clients."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Core/Entity/PostValue.php",
+     "symbol": "PostValue::getDefinition",
+     "start_line": 29,
+     "end_line": 41,
+     "summary": "This method returns the schema definition for the PostValue entity, specifying the fields and their data types.",
+     "why": "This shows the basic structure and data types expected for a report value."
+    },
+    {
+     "file": "src/Ushahidi/Contracts/Repository/Entity/PostValueRepository.php",
+     "symbol": "PostValueRepository::get",
+     "start_line": 22,
+     "end_line": 22,
+     "summary": "Retrieves a post value by its ID, optionally filtering by post ID and form attribute ID.",
+     "why": "This explains how the system fetches a specific answer from the database."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Models/PostValues/PostVarchar.php",
+     "symbol": "PostVarchar::getRules",
+     "start_line": 24,
+     "end_line": 30,
+     "summary": "This method defines validation rules for the 'value' field in the PostVarchar model, ensuring it is a string with a maximum length of 8192 characters.",
+     "why": "This demonstrates how text-based answers are validated for length and format."
+    }
+   ],
+   "connects_to": [
+    "surveys",
+    "survey-fields",
+    "reports",
+    "media"
+   ],
+   "questions": [
+    "How does the system know if a value is a date or a text string?",
+    "What happens if a user submits a text answer that is too long?",
+    "How are location coordinates stored and retrieved for a report?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "report-location": {
+   "what": "This concept handles how a report gets a specific location on a map, turning raw data into visual points or shapes. It exists so that users can see where events are happening by converting database records into a standard map format called GeoJSON. It also manages the math needed to figure out which part of the map to load based on the user's view.",
+   "how_it_works": [
+    "The system uses a BoundingBox class to define the rectangular area of the map currently visible to the user, which can be expanded by a certain distance in kilometers.",
+    "A Tile class helps convert geographic coordinates into map tiles, which are small image squares that make up the map at different zoom levels.",
+    "When data is requested, a GeoJSONController prepares the bounding box and filters the results to include only point or geometry types.",
+    "The GeoJSONCollection formatter takes the filtered data and converts it into a GeoJSON FeatureCollection, which is a standard format that map libraries can read and display.",
+    "Specific geometry data, like latitude and longitude, is retrieved from the database using repositories and models like PostPoint, which can also hide locations if needed."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/GeoJSONController.php",
+     "symbol": "GeoJSONController::index",
+     "start_line": 52,
+     "end_line": 65,
+     "summary": "This controller handles requests for GeoJSON data of posts within a bounding box, applying filters and identifiers.",
+     "why": "This is the entry point where the system receives a request for map data and starts the process of filtering and formatting it."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Formatter/Post/GeoJSONCollection.php",
+     "symbol": "GeoJSONCollection::__invoke",
+     "start_line": 75,
+     "end_line": 88,
+     "summary": "This method formats search results into a GeoJSON collection, including bounding box and total count.",
+     "why": "This shows how the raw data is transformed into the final GeoJSON format that the map actually displays."
+    },
+    {
+     "file": "src/Ushahidi/Core/Tool/BoundingBox.php",
+     "symbol": "BoundingBox::__construct",
+     "start_line": 32,
+     "end_line": 38,
+     "summary": "This class initializes a bounding box with four coordinates representing geographical boundaries.",
+     "why": "Understanding the bounding box is essential because it defines the specific area of the world the user is looking at."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "api-versions",
+    "entities-repositories"
+   ],
+   "questions": [
+    "How does the system decide which map tiles to load when a user zooms in or out?",
+    "What happens if a report does not have a valid latitude and longitude?",
+    "How can I hide the exact location of a report for privacy reasons?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "report-locks": {
+   "what": "This concept prevents two people from editing the same report at the same time, which would cause one person's changes to be lost. It works by placing a 'lock' on a report when someone starts editing it. This ensures that only the person holding the lock can make changes until they are finished.",
+   "how_it_works": [
+    "When a user starts editing a report, the system creates a lock record associated with that specific report and user.",
+    "The PostLockRepository is used to find existing locks by report ID or user ID to check if a report is already being edited.",
+    "Commands like UpdatePostLockCommand and DeletePostLockCommand are used to change the lock status or remove it when editing is complete.",
+    "The PostLock entity stores the relationship between the user and the report, ensuring the system knows who is currently working on it."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Core/Usecase/Post/CreatePostLock.php",
+     "symbol": "CreatePostLock::interact",
+     "start_line": 22,
+     "end_line": 35,
+     "summary": "This class creates a lock for a post using the Ushahidi Core framework.",
+     "why": "This shows the logic for how a lock is initially created when a user starts editing."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Post/PostLockRepository.php",
+     "symbol": "PostLockRepository::findByPostId",
+     "start_line": 12,
+     "end_line": 12,
+     "summary": "This repository method retrieves a post lock by its ID.",
+     "why": "This is the key method used to check if a specific report is currently locked by someone else."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/DeletePostLockCommandHandler.php",
+     "symbol": "DeletePostLockCommandHandler::__invoke",
+     "start_line": 26,
+     "end_line": 34,
+     "summary": "This handler deletes a post lock by its ID using the repository.",
+     "why": "This shows how the lock is removed once the user finishes their edits."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "users-roles",
+    "permissions"
+   ],
+   "questions": [
+    "How does the system know which user is currently editing a specific report?",
+    "What happens if a user closes their browser without saving, does the lock stay forever?",
+    "Can an administrator force-remove a lock if a user gets stuck editing a report?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "report-export": {
+   "what": "This feature allows users to download large amounts of report data as CSV files or in the HXL humanitarian standard format. It handles these exports in the background so the user does not have to wait for the file to be generated. The system tracks these export tasks as 'jobs' to manage their status and expiration.",
+   "how_it_works": [
+    "Export tasks are stored as 'jobs' and managed by ExportJobRepository, which retrieves them based on user ID and expiration dates.",
+    "The actual data files are handled by CSVRepository and EloquentCSVRepository, which fetch specific CSV records from the database.",
+    "For HXL exports, SendHXLUsecase coordinates the process by connecting the export job repository with user-specific HXL settings.",
+    "Controllers like CSVController and HXLController handle incoming API requests to list or download these files, checking permissions via CSVPolicy."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Export/ExportJobRepository.php",
+     "symbol": "ExportJobRepository::fetch",
+     "start_line": 25,
+     "end_line": 25,
+     "summary": "Fetches export jobs based on pagination and search criteria.",
+     "why": "This shows how the system finds and lists the background export tasks that have been created."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+     "symbol": "CSVController::index",
+     "start_line": 46,
+     "end_line": 51,
+     "summary": "This controller handles requests to list CSV files, checking authorization and retrieving them using a query bus.",
+     "why": "This is the entry point for API requests that ask for a list of available CSV files."
+    },
+    {
+     "file": "src/Ushahidi/Core/Usecase/HXL/SendHXLUsecase.php",
+     "symbol": "SendHXLUsecase::setRepository",
+     "start_line": 41,
+     "end_line": 44,
+     "summary": "Sets the repository for sending HXL data.",
+     "why": "This demonstrates how the system prepares to send HXL data by linking the necessary data sources."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "permissions",
+    "api-versions"
+   ],
+   "questions": [
+    "How does the system know when an export job has expired and should be cleaned up?",
+    "What is the difference between a CSV export and an HXL export in terms of data structure?",
+    "How does the permission check in CSVPolicy determine if a user can delete a specific CSV file?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "surveys": {
+   "what": "A survey is the digital form that defines what information a report must contain, such as specific questions or fields. It also controls the workflow by defining the stages a report moves through and specifying which user roles are allowed to fill it in. This structure ensures that data collected during an emergency is consistent and organized for analysis.",
+   "how_it_works": [
+    "The FormRepository contract defines the core rules, such as checking if a form type is hidden and retrieving which roles can create posts for it.",
+    "StageRepository manages the workflow steps, using selectQuery to filter stages based on user permissions and the current status of the form.",
+    "AttributeRepository handles the specific fields within the form, including methods to get JSON properties and link attributes to their parent form ID.",
+    "For targeted surveys, ContactRepository and TargetedSurveyStateRepository track specific individuals and their active survey states, often used for SMS conversations.",
+    "EloquentSurveyRepository in the V5 module handles fetching and paginating survey data from the database, applying search conditions and sorting."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Contracts/Repository/Entity/FormRepository.php",
+     "symbol": "FormRepository::getRolesThatCanCreatePosts",
+     "start_line": 34,
+     "end_line": 34,
+     "summary": "Retrieves roles that can create posts for a specific form.",
+     "why": "This method shows how the system determines who is allowed to submit data for a specific survey."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Repository/Form/StageRepository.php",
+     "symbol": "StageRepository::selectQuery",
+     "start_line": 57,
+     "end_line": 71,
+     "summary": "This method modifies the query to filter stages based on user permissions and form status.",
+     "why": "Reading this reveals how the system filters the visible stages of a report based on user permissions."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Repository/Form/AttributeRepository.php",
+     "symbol": "AttributeRepository::getFormId",
+     "start_line": 71,
+     "end_line": 78,
+     "summary": "This method retrieves the form ID associated with a given form stage ID by querying the form stage repository.",
+     "why": "This explains how individual form fields are linked back to their parent survey."
+    }
+   ],
+   "connects_to": [
+    "survey-fields",
+    "survey-roles",
+    "targeted-surveys",
+    "reports"
+   ],
+   "questions": [
+    "How do I check if a specific user role is allowed to see a certain stage of a survey?",
+    "What is the difference between a standard survey and a targeted survey in the code?",
+    "How does the system know which fields belong to which survey when loading data?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "survey-fields": {
+   "what": "Fields and stages are the building blocks of a survey in Ushahidi. A field is a specific question or data point (like 'Name' or 'Location'), while a stage is a section that groups related fields together. This structure allows the platform to organize complex data collection forms into manageable parts.",
+   "how_it_works": [
+    "The FormAttribute entity defines the schema for individual questions, including their key, label, and input type.",
+    "The FormStage entity defines the sections of the form, and each attribute is linked to a specific stage.",
+    "Repositories like FormAttributeRepository and FormStageRepository handle fetching these items from the database, often filtering by form ID.",
+    "Controllers such as AttributesController and StagesController expose these entities via the API, allowing users to view or create new fields and stages.",
+    "Authorizers like FormAttributeAuthorizer check if a user has permission to modify a field based on the permissions of its parent stage."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Core/Entity/FormAttribute.php",
+     "symbol": "FormAttribute::getDefinition",
+     "start_line": 47,
+     "end_line": 66,
+     "summary": "This method returns the schema definition for a form attribute, including various properties like ID, key, label, and input type.",
+     "why": "This shows the basic structure of a single question, including what data it holds."
+    },
+    {
+     "file": "src/Ushahidi/Core/Entity/FormStage.php",
+     "symbol": "FormStage::getDefinition",
+     "start_line": 36,
+     "end_line": 50,
+     "summary": "This method returns the database schema definition for the FormStage entity, specifying the fields and their types.",
+     "why": "This shows the structure of a section, helping you understand how fields are grouped."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/AttributesController.php",
+     "symbol": "AttributesController::index",
+     "start_line": 22,
+     "end_line": 33,
+     "summary": "This controller handles requests to search for form attributes using the Ushahidi V3 API.",
+     "why": "This shows how the system retrieves a list of questions for a form via the API."
+    }
+   ],
+   "connects_to": [
+    "surveys",
+    "report-fields",
+    "access"
+   ],
+   "questions": [
+    "How do I add a new question to an existing survey section?",
+    "What happens if I try to delete a stage that still has questions in it?",
+    "How does the system know which user is allowed to edit a specific question?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "survey-roles": {
+   "what": "This concept controls which user roles are allowed to answer or create posts for a specific survey. It exists so that administrators can restrict access to sensitive or specialized surveys to only certain groups of people. The system stores these permissions and checks them whenever a user tries to interact with a survey.",
+   "how_it_works": [
+    "The system uses a 'Command' pattern where a request to change permissions is wrapped in a CreateSurveyRoleCommand.",
+    "A handler like CreateSurveyRoleCommandHandler receives this command and saves the new role associations to the database.",
+    "The EloquentSurveyRoleRepository handles the actual database operations for creating, fetching, and deleting these role links.",
+    "When the API needs to show who can answer a survey, the SurveyRoleController retrieves the list of allowed roles.",
+    "The FormRoleAuthorizer checks if a specific user has the right permissions to perform actions on the survey."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyRoleController.php",
+     "symbol": "SurveyRoleController::index",
+     "start_line": 42,
+     "end_line": 58,
+     "summary": "This controller retrieves a collection of roles that can create survey posts for a given survey.",
+     "why": "This is the entry point for seeing which roles are currently allowed to answer a specific survey."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Actions/Survey/Handlers/CreateSurveyRoleCommandHandler.php",
+     "symbol": "CreateSurveyRoleCommandHandler::__invoke",
+     "start_line": 34,
+     "end_line": 43,
+     "summary": "This handler creates survey roles for a given survey by mapping role IDs to the survey.",
+     "why": "This shows how the system actually saves the list of allowed roles when an admin updates the survey settings."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Survey/EloquentSurveyRoleRepository.php",
+     "symbol": "EloquentSurveyRoleRepository::fetchBySurveyId",
+     "start_line": 19,
+     "end_line": 28,
+     "summary": "This method retrieves survey roles associated with a specific survey ID from the database.",
+     "why": "This demonstrates how the data is retrieved from the database for a given survey."
+    }
+   ],
+   "connects_to": [
+    "surveys",
+    "users-roles",
+    "permissions",
+    "access"
+   ],
+   "questions": [
+    "How do I add a new user role to the list of people who can answer a specific survey?",
+    "What happens if I try to delete a survey that still has roles assigned to it?",
+    "How does the system know if a specific user is allowed to submit a report for a restricted survey?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "targeted-surveys": {
+   "what": "Targeted surveys are a way to send a series of questions to a specific person via SMS, one at a time. The system keeps track of where each person is in the conversation so it knows which question to send next. This allows for interactive data collection rather than just sending a single static message.",
+   "how_it_works": [
+    "The system stores the current state of each conversation in a database table managed by TargetedSurveyStateRepository.",
+    "When a person replies to an SMS, the HandleTargetedSurveyResponse listener catches the message and updates the survey state.",
+    "The listener then determines the next question to send based on the updated state.",
+    "Contacts are linked to specific survey forms using the FormContact entity, which tracks who is participating in which survey.",
+    "Permissions are checked by FormContactAuthorizer to ensure only authorized users can manage these survey contacts."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V3/Listener/HandleTargetedSurveyResponse.php",
+     "symbol": "HandleTargetedSurveyResponse::handle",
+     "start_line": 87,
+     "end_line": 114,
+     "summary": "This PHP class handles targeted survey responses by updating the survey state and preventing further processing.",
+     "why": "This is the core logic that processes incoming SMS replies and advances the survey conversation."
+    },
+    {
+     "file": "src/Ushahidi/Core/Entity/TargetedSurveyState.php",
+     "symbol": "TargetedSurveyState::getDefinition",
+     "start_line": 33,
+     "end_line": 44,
+     "summary": "This method returns the database schema definition for the TargetedSurveyState entity, specifying the fields and their data types.",
+     "why": "This shows the database structure used to store the progress of each individual survey conversation."
+    },
+    {
+     "file": "src/Ushahidi/Core/Entity/FormContact.php",
+     "symbol": "FormContact::getDefinition",
+     "start_line": 21,
+     "end_line": 34,
+     "summary": "This method returns the database schema definition for the FormContact entity, specifying the fields and their types.",
+     "why": "This defines how a specific person (contact) is linked to a specific survey form."
+    }
+   ],
+   "connects_to": [
+    "sms",
+    "surveys",
+    "messages",
+    "users-roles"
+   ],
+   "questions": [
+    "How does the system know which question to send next after a user replies to an SMS?",
+    "What happens if a user stops responding to the survey questions?",
+    "How are permissions checked to ensure only the right people can see or manage these survey contacts?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "data-sources": {
+   "what": "This concept explains how information from the outside world gets into the Ushahidi system. It acts as a bridge that takes messages from channels like SMS, email, or Twitter and turns them into internal records called reports. This allows the platform to track and display incoming data from various sources in one place.",
+   "how_it_works": [
+    "The DataSourceManager keeps track of all available input channels, combining default and custom sources into a single list.",
+    "When a message arrives, it is stored in the database using the MessageRepository, which handles saving and retrieving these records.",
+    "The ContactRepository manages the people or numbers sending the messages, allowing the system to identify who is reporting.",
+    "Controllers like MessageController and ContactController handle the web requests to view or create these messages and contacts.",
+    "Policies such as MessagePolicy and ContactPolicy check if a user has permission to see or manage specific messages and contacts."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/DataSource/DataSourceManager.php",
+     "symbol": "DataSourceManager::getSources",
+     "start_line": 90,
+     "end_line": 93,
+     "summary": "This method returns an array of all available data sources, combining default and custom sources.",
+     "why": "This shows how the system lists all the different ways data can come in, such as SMS or email."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Message/MessageRepository.php",
+     "symbol": "MessageRepository::fetch",
+     "start_line": 25,
+     "end_line": 25,
+     "summary": "Fetches messages based on pagination and search criteria.",
+     "why": "This demonstrates how the system pulls in the actual message data from the database."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Contact/ContactRepository.php",
+     "symbol": "ContactRepository::fetch",
+     "start_line": 25,
+     "end_line": 25,
+     "summary": "Fetches contacts based on pagination and search criteria.",
+     "why": "This shows how the system retrieves the details of the people or numbers sending the messages."
+    }
+   ],
+   "connects_to": [
+    "messages",
+    "data-source-manager",
+    "sms",
+    "email"
+   ],
+   "questions": [
+    "How do I add a new type of message source, like a new social media platform, to the system?",
+    "Where can I see the list of all the different channels that are currently active for receiving reports?",
+    "How does the system decide if a user is allowed to see a specific incoming message?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "sms": {
+   "what": "SMS gateways are small adapter components that allow Ushahidi to communicate with various external text message providers like Twilio, Nexmo, and Africa's Talking. Each provider has its own specific code structure to handle the unique way they send and receive data. This system exists so that users can choose the best SMS service for their region or budget without changing the core platform.",
+   "how_it_works": [
+    "Each provider has a dedicated Controller class, such as TwilioController or NexmoController, which acts as the entry point for incoming messages.",
+    "When a message arrives, the controller verifies the request using a secret key or token to ensure it is coming from the legitimate provider.",
+    "After verification, the controller processes the message data and saves it to the database, often creating a record for the sender and the message content.",
+    "Some providers, like SMSSync, also have methods to fetch pending messages from the database to send them out through the external service.",
+    "The source classes, like Twilio or AfricasTalkingSource, handle the configuration and basic identification of the data source."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/DataSource/Twilio/TwilioController.php",
+     "symbol": "TwilioController::handleRequest",
+     "start_line": 27,
+     "end_line": 83,
+     "summary": "This PHP class handles incoming SMS messages from Twilio and saves them to the Ushahidi database.",
+     "why": "This is a clear example of how an incoming SMS is received, verified, and saved, which is the most common operation for these gateways."
+    },
+    {
+     "file": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php",
+     "symbol": "SMSSyncController::handleRequest",
+     "start_line": 23,
+     "end_line": 48,
+     "summary": "This PHP controller handles incoming requests from SMS Sync, verifying secrets, processing incoming messages, and executing tasks based on the request method and parameters.",
+     "why": "This shows a more complex flow that includes both receiving messages and preparing outgoing tasks, illustrating the full cycle."
+    },
+    {
+     "file": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMSController.php",
+     "symbol": "FrontlineSMSController::handleRequest",
+     "start_line": 23,
+     "end_line": 58,
+     "summary": "This PHP controller handles incoming SMS messages from FrontlineSMS, verifies the secret key, sanitizes the sender's number, saves the message to the database, and returns a success response.",
+     "why": "This demonstrates how the system sanitizes sender numbers and handles specific provider requirements like secret key verification."
+    }
+   ],
+   "connects_to": [
+    "data-sources",
+    "messages",
+    "reports"
+   ],
+   "questions": [
+    "How do I add a new SMS provider to the platform if it is not already listed?",
+    "Where are the secret keys for these SMS providers stored and how are they used to verify messages?",
+    "What happens to an incoming SMS message after the controller saves it to the database?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "email": {
+   "what": "This concept handles the two-way flow of email for the platform. It allows the system to read incoming reports from a mailbox and send email replies to users. It acts as a bridge between external email services and the internal data sources.",
+   "how_it_works": [
+    "The Email class is initialized with configuration settings and optional components like a mailer and message repository.",
+    "The OutgoingEmail class is set up similarly but focuses specifically on sending messages using a mailer instance.",
+    "Both classes provide methods to retrieve their name and a unique lowercase ID for identification within the system.",
+    "The constructors accept optional dependencies, allowing the system to plug in specific email handling tools as needed."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/DataSource/Email/Email.php",
+     "symbol": "Email::__construct",
+     "start_line": 39,
+     "end_line": 49,
+     "summary": "This constructor initializes the Email data source with configuration settings, optional mailer, message repository, and config repository instances.",
+     "why": "This shows how the incoming email source is set up with its required configuration and optional tools."
+    },
+    {
+     "file": "src/Ushahidi/DataSource/Email/OutgoingEmail.php",
+     "symbol": "OutgoingEmail::__construct",
+     "start_line": 34,
+     "end_line": 40,
+     "summary": "This constructor initializes the email data source with configuration settings and an optional mailer instance.",
+     "why": "This demonstrates how the system prepares to send emails by initializing the outgoing data source."
+    }
+   ],
+   "connects_to": [
+    "data-sources",
+    "messages",
+    "notifications"
+   ],
+   "questions": [
+    "How does the system know which mailbox to check for new reports?",
+    "What happens if the mailer instance is not provided when creating an outgoing email?",
+    "How is the unique ID for the email data source generated?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "twitter": {
+   "what": "This concept allows the Ushahidi platform to automatically pull tweets from Twitter that match specific search terms. It treats these tweets as incoming messages so they can be processed like any other report. This helps emergency teams monitor social media for relevant information without manual entry.",
+   "how_it_works": [
+    "The system uses a specific class called Twitter to handle the connection to the Twitter service.",
+    "When the system starts, the Twitter class sets up its configuration and prepares to receive data.",
+    "It identifies itself by returning a specific name and a lowercase ID to distinguish it from other data sources.",
+    "Once configured, it fetches tweets that match the defined search criteria and adds them to the platform as messages."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/DataSource/Twitter/Twitter.php",
+     "symbol": "Twitter::__construct",
+     "start_line": 44,
+     "end_line": 49,
+     "summary": "This constructor initializes the Twitter data source with configuration settings and optional dependencies.",
+     "why": "This is where the Twitter data source is set up with its settings, so understanding this helps you see how it initializes."
+    }
+   ],
+   "connects_to": [
+    "data-sources",
+    "messages",
+    "reports"
+   ],
+   "questions": [
+    "How do I configure which tweets are pulled into the platform?",
+    "What happens to a tweet once it is pulled in as a message?",
+    "How does the system know when to check for new tweets?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "messages": {
+   "what": "This concept handles the raw data of communications (messages) and the people or numbers they come from (contacts). It exists to store every incoming or outgoing interaction before it is processed into a formal report. It also manages the permissions for who can view, create, or delete these records.",
+   "how_it_works": [
+    "Controllers like MessageController and ContactController receive requests and use a command bus to create new records or a query bus to fetch existing ones.",
+    "Policies such as MessagePolicy and ContactPolicy check if the current user has permission to view, search, or delete specific messages or contacts.",
+    "Repositories like EloquentMessageRepository and EloquentContactRepository talk to the database, using search conditions to filter results by specific criteria.",
+    "The system distinguishes between the raw message data and the contact details, allowing a single contact to be linked to multiple messages."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/MessageController.php",
+     "symbol": "MessageController::index",
+     "start_line": 46,
+     "end_line": 51,
+     "summary": "This controller handles requests to fetch messages using the query bus and returns them as a collection.",
+     "why": "This shows how the system handles requests to list messages, which is the most common operation for this concept."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Message/EloquentMessageRepository.php",
+     "symbol": "EloquentMessageRepository::setSearchCondition",
+     "start_line": 17,
+     "end_line": 67,
+     "summary": "This method constructs a search query based on the provided search fields for messages in the Ushahidi platform.",
+     "why": "This explains how the system filters messages based on search criteria, which is key to understanding data retrieval."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Policies/MessagePolicy.php",
+     "symbol": "MessagePolicy::show",
+     "start_line": 63,
+     "end_line": 67,
+     "summary": "This method checks if a user has permission to view a message.",
+     "why": "This demonstrates how access control is applied to ensure only authorized users can view message details."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "access",
+    "data-sources"
+   ],
+   "questions": [
+    "How does a raw message get turned into a report?",
+    "What happens if a user tries to delete a contact that is linked to existing messages?",
+    "How do I search for messages from a specific phone number?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "data-source-manager": {
+   "what": "The data source manager is the central registry that keeps track of every channel (like SMS, email, or Twitter) that can send messages to the platform. It stores the settings for each channel and determines which specific channel is responsible for handling an incoming message. This component exists so the system can manage multiple input methods without needing to know the details of each one individually.",
+   "how_it_works": [
+    "The DataSourceManager class acts as the main holder for all available data sources, combining default and custom options.",
+    "When the site configuration changes, the DataSourceServiceProvider resets all data sources to ensure they use the latest settings.",
+    "The DataSourceController uses the manager to retrieve pending messages from a specific source and assigns them unique identifiers.",
+    "API controllers like DatasourceController and DataProviderController use query handlers to list or fetch specific data source details for the user interface.",
+    "The OutgoingCommand uses the manager to identify which enabled sources should be processed for sending data out."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/DataSource/DataSourceManager.php",
+     "symbol": "DataSourceManager::__construct",
+     "start_line": 78,
+     "end_line": 81,
+     "summary": "The constructor initializes the DataSourceManager with an optional ConfigRepository instance.",
+     "why": "This shows how the central registry is initialized and what dependencies it needs to start working."
+    },
+    {
+     "file": "src/Ushahidi/DataSource/DataSourceServiceProvider.php",
+     "symbol": "DataSourceServiceProvider::registerManager",
+     "start_line": 50,
+     "end_line": 64,
+     "summary": "Registers a data source manager singleton in the application container.",
+     "why": "This explains how the manager is made available to the rest of the application as a single shared instance."
+    }
+   ],
+   "connects_to": [
+    "data-sources",
+    "messages",
+    "settings",
+    "sms"
+   ],
+   "questions": [
+    "How does the system decide which specific channel, like SMS or email, should handle a new incoming message?",
+    "What happens to the data source settings if I change the site configuration while the system is running?",
+    "How can I check which data sources are currently enabled and ready to process messages?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "access": {
+   "what": "This concept controls who can access the platform and what they are allowed to do. It manages user accounts, assigns them to roles like admin or regular user, and defines the specific permissions attached to those roles. It ensures that only authorized people can view or change data, which is critical for security in an emergency setting.",
+   "how_it_works": [
+    "UserRepository and EloquentUserRepository handle finding and managing user accounts, including looking them up by email or ID.",
+    "RoleRepository and EloquentRoleRepository manage the different roles available in the system, allowing the platform to fetch roles by name or ID.",
+    "Policy classes like UserPolicy, PostPolicy, and SurveyPolicy act as gatekeepers, checking if a specific user has the right permission to perform an action like viewing or deleting data.",
+    "ClientRepository manages API clients, ensuring that only active and valid clients can interact with the system's API."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/User/UserRepository.php",
+     "symbol": "UserRepository::fetch",
+     "start_line": 22,
+     "end_line": 28,
+     "summary": "Fetches users based on search criteria and pagination parameters.",
+     "why": "This shows how the system retrieves user data, which is the foundation for identifying who is logged in."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Policies/UserPolicy.php",
+     "symbol": "UserPolicy::index",
+     "start_line": 34,
+     "end_line": 38,
+     "summary": "This method checks if the user has permission to view the search page.",
+     "why": "This demonstrates the basic permission check that determines if a user is allowed to even see the list of other users."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Role/EloquentRoleRepository.php",
+     "symbol": "EloquentRoleRepository::findByRole",
+     "start_line": 62,
+     "end_line": 65,
+     "summary": "This method retrieves a role by its name from the database using Eloquent ORM.",
+     "why": "This shows how the system finds a specific role by name, which is key to understanding how permissions are assigned."
+    }
+   ],
+   "connects_to": [
+    "permissions",
+    "login",
+    "users-roles",
+    "api-versions"
+   ],
+   "questions": [
+    "How do I check if a specific user has permission to delete a survey?",
+    "Where in the code is the list of available roles defined?",
+    "How does the system verify that an API key belongs to an active user?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "users-roles": {
+   "what": "This concept manages the people who use the Ushahidi platform and the specific permissions they have. A 'role' is a named group of permissions that can be assigned to a user, allowing the system to control what each person can see or do. It exists to ensure that only authorized individuals can access sensitive data or perform administrative actions.",
+   "how_it_works": [
+    "UserRepository and RoleRepository classes handle fetching data from the database, supporting search, sorting, and pagination.",
+    "EloquentUserRepository and EloquentRoleRepository provide specific methods to find users or roles by ID, email, or name using the Eloquent ORM.",
+    "UserPolicy and RolePolicy classes check if a specific user has the right to view, create, or delete other users or roles.",
+    "UserController and RoleController handle incoming web requests, verifying permissions via policies before returning user or role details.",
+    "UserSettingController manages individual user preferences, ensuring the user has permission to view or modify their own settings."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/User/UserRepository.php",
+     "symbol": "UserRepository::fetch",
+     "start_line": 22,
+     "end_line": 28,
+     "summary": "Fetches users based on search criteria and pagination parameters.",
+     "why": "This shows the basic interface for retrieving user data, which is the foundation for most user-related features."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Role/RoleRepository.php",
+     "symbol": "RoleRepository::fetch",
+     "start_line": 23,
+     "end_line": 29,
+     "summary": "Fetches paginated roles based on search criteria.",
+     "why": "This demonstrates how roles are retrieved, helping you understand how permissions are grouped and accessed."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Policies/UserPolicy.php",
+     "symbol": "UserPolicy::index",
+     "start_line": 34,
+     "end_line": 38,
+     "summary": "This method checks if the user has permission to view the search page.",
+     "why": "This explains how the system decides if a user is allowed to see the list of other users, a key security check."
+    }
+   ],
+   "connects_to": [
+    "permissions",
+    "access",
+    "login"
+   ],
+   "questions": [
+    "How do I assign a specific role to a user account?",
+    "What happens if I try to delete a user who still has active reports?",
+    "How can I check which permissions are included in a specific role?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "permissions": {
+   "what": "Permission checks are the security gatekeepers of the Ushahidi platform, deciding whether a specific user is allowed to perform an action on a specific item. They exist to ensure that only authorized people can view, edit, or delete data, protecting sensitive information and maintaining system integrity. Without these checks, anyone could potentially access or modify any part of the system.",
+   "how_it_works": [
+    "The system uses specific Policy classes, such as PostPolicy or UserPolicy, to handle decisions for different types of data.",
+    "Each policy contains methods like index, show, or delete that return a yes-or-no answer based on the user's current permissions.",
+    "Some policies, like SurveyPolicy, check permissions by looking at related items, such as verifying if a user can read the form associated with a survey.",
+    "Policies often use helper components, like the Acl instance in CategoryPolicy, to enforce the actual rules.",
+    "These checks happen before any action is taken, ensuring that unauthorized requests are blocked immediately."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+     "symbol": "PostPolicy::show",
+     "start_line": 75,
+     "end_line": 79,
+     "summary": "This policy checks if a user has permission to view a post.",
+     "why": "This is a simple example of how the system decides if a user can view a single post, which is a core function of the platform."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Policies/UserPolicy.php",
+     "symbol": "UserPolicy::delete",
+     "start_line": 47,
+     "end_line": 53,
+     "summary": "This method checks if a user has permission to delete another user's account.",
+     "why": "This shows how the system handles high-stakes actions like deleting user accounts, illustrating the importance of strict permission checks."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Policies/CategoryPolicy.php",
+     "symbol": "CategoryPolicy::__construct",
+     "start_line": 15,
+     "end_line": 19,
+     "summary": "This constructor initializes the CategoryPolicy with an Acl instance and a TagAuthorizer instance, setting up the necessary components for policy enforcement.",
+     "why": "This demonstrates how policies are set up with the necessary tools, like the Acl, to perform their checks."
+    }
+   ],
+   "connects_to": [
+    "users-roles",
+    "access",
+    "reports",
+    "surveys"
+   ],
+   "questions": [
+    "How do I find out which specific role a user needs to pass a permission check for a post?",
+    "What happens if a user tries to delete a survey but doesn't have permission to delete the associated form?",
+    "Where can I see the list of all the actions that are protected by these permission checks?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "login": {
+   "what": "This concept handles how people and other programs get access to the Ushahidi platform. It covers signing in, creating new accounts, resetting forgotten passwords, and generating special keys that allow external software to talk to the system. It ensures that only authorized users and applications can interact with the data.",
+   "how_it_works": [
+    "Users can register for new accounts or request password resets through controllers like RegisterController and PasswordResetController.",
+    "When a password reset is requested, a handler sends an email with a unique token, and a confirmation handler validates that token to set a new password.",
+    "External programs use API keys, which are managed by ApiKeyRepository and exposed via ApiKeysController, to authenticate their requests.",
+    "The system uses OAuth tokens for session management, including the ability to revoke refresh tokens to end a user's session securely."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/AuthController.php",
+     "symbol": "AuthController::register",
+     "start_line": 30,
+     "end_line": 36,
+     "summary": "This method handles user registration by validating the request, authorizing the action, processing the command, and returning the registered user's resource.",
+     "why": "This shows the modern entry point for creating a new user account."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Actions/Auth/Handlers/PasswordResetCommandHandler.php",
+     "symbol": "PasswordResetCommandHandler::__invoke",
+     "start_line": 31,
+     "end_line": 51,
+     "summary": "This PHP class handles password reset requests by sending an email with a reset token to the user's email address.",
+     "why": "This explains how the system generates and sends the reset link to a user's email."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Repository/ApiKeyRepository.php",
+     "symbol": "ApiKeyRepository::getTable",
+     "start_line": 25,
+     "end_line": 28,
+     "summary": "This method returns the table name used for storing API keys in the database.",
+     "why": "This helps you understand where API keys are stored in the database."
+    }
+   ],
+   "connects_to": [
+    "users-roles",
+    "permissions",
+    "email",
+    "api-versions"
+   ],
+   "questions": [
+    "How do I generate a new API key for a third-party app?",
+    "What happens if a user requests a password reset but never clicks the link?",
+    "How can I revoke an active API key if it gets compromised?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "collections": {
+   "what": "Collections and saved searches are tools that let users organize and save their work. A collection is a hand-picked group of reports, while a saved search is a query you can run again later without typing it out. Both features allow users to share these organized views with others.",
+   "how_it_works": [
+    "The CollectionController handles requests to view or list collections, checking permissions before showing data.",
+    "The SavedSearchController manages retrieving saved searches, using a query bus to fetch the data.",
+    "EloquentSetRepository handles the database logic for finding and paginating collections based on search criteria.",
+    "SetPostRepository manages the link between a specific collection and the individual reports inside it.",
+    "Command handlers like CreateSavedSearchCommandHandler process the actions to create or delete saved searches."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionController.php",
+     "symbol": "CollectionController::show",
+     "start_line": 27,
+     "end_line": 34,
+     "summary": "This controller handles requests to display a collection by its ID, ensuring the user has permission to view it before returning the collection data.",
+     "why": "This is the entry point for viewing a specific collection, showing how permissions and data retrieval work together."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/SavedSearchController.php",
+     "symbol": "SavedSearchController::index",
+     "start_line": 41,
+     "end_line": 47,
+     "summary": "This controller retrieves saved search queries from the database using the query bus and returns them as a collection.",
+     "why": "This shows how the system lists all saved searches for a user, demonstrating the basic read operation."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Set/EloquentSetRepository.php",
+     "symbol": "EloquentSetRepository::paginate",
+     "start_line": 42,
+     "end_line": 67,
+     "summary": "This method retrieves paginated sets based on search criteria and sorting options.",
+     "why": "This reveals how the database queries are built to find and sort collections efficiently."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "permissions",
+    "api-versions"
+   ],
+   "questions": [
+    "How do I add a specific report to a collection?",
+    "What happens to a saved search if the user who created it is deleted?",
+    "How can I share a collection with another user?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "categories": {
+   "what": "Categories are labels used to organize reports into parent and child groups, similar to folders in a file system. They help users filter and find specific types of information quickly. The system also controls who can see or manage these categories based on their permissions.",
+   "how_it_works": [
+    "The EloquentCategoryRepository handles the actual database work, such as finding a category by its ID or saving new ones with details like color and icon.",
+    "The CategoryController acts as the entry point for web requests, using the repository to fetch and return category data to the user.",
+    "The CategoryPolicy checks if a user has the right to view or create a category before allowing the action to proceed.",
+    "The DeleteCategoryCommandHandler manages the removal of a category, ensuring that related translations are also deleted in a safe transaction."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/CategoryController.php",
+     "symbol": "CategoryController::index",
+     "start_line": 49,
+     "end_line": 57,
+     "summary": "This controller handles requests to fetch all categories using the query bus.",
+     "why": "This shows how the system responds when a user asks to see all available categories."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Category/EloquentCategoryRepository.php",
+     "symbol": "EloquentCategoryRepository::findById",
+     "start_line": 43,
+     "end_line": 57,
+     "summary": "This method retrieves a category by its ID from the database, optionally selecting specific fields and including related models.",
+     "why": "This demonstrates how the system retrieves a specific category from the database."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Policies/CategoryPolicy.php",
+     "symbol": "CategoryPolicy::view",
+     "start_line": 21,
+     "end_line": 26,
+     "summary": "This policy checks if a user has permission to view a category by searching for it.",
+     "why": "This explains how the system decides if a specific user is allowed to see a category."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "permissions",
+    "access"
+   ],
+   "questions": [
+    "How do I create a new sub-category under an existing parent category?",
+    "What happens to the reports attached to a category if I delete that category?",
+    "How can I change who is allowed to see a specific category?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "notifications": {
+   "what": "This concept handles how the platform tells people and other systems when something happens. It manages email notifications for users and webhooks that send data to external servers. It exists so that users are informed about changes and other software can react to events in real-time.",
+   "how_it_works": [
+    "Webhooks are stored in the database and managed by WebhookRepository classes, which handle fetching and searching for them.",
+    "Notifications are tracked in a queue table to ensure they are sent, with NotificationRepository classes managing their retrieval and status.",
+    "Controllers like WebhookController and NotificationController handle incoming requests to create, view, or list these items.",
+    "Policies such as WebhookPolicy and NotificationPolicy check if a user has permission to see or modify these notifications and webhooks."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/WebhookController.php",
+     "symbol": "WebhookController::index",
+     "start_line": 43,
+     "end_line": 48,
+     "summary": "This controller handles requests to list all webhooks, checking authorization and retrieving them using a query bus.",
+     "why": "This shows how the system lists webhooks and checks permissions before showing them to a user."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/NotificationController.php",
+     "symbol": "NotificationController::show",
+     "start_line": 28,
+     "end_line": 33,
+     "summary": "This method retrieves a notification by its ID and returns it as a resource.",
+     "why": "This demonstrates how a specific notification is retrieved and returned to the user."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Webhook/WebhookRepository.php",
+     "symbol": "WebhookRepository::fetch",
+     "start_line": 25,
+     "end_line": 25,
+     "summary": "Fetches webhooks based on pagination and search criteria.",
+     "why": "This explains how the system finds and filters webhook records from the database."
+    }
+   ],
+   "connects_to": [
+    "email",
+    "collections",
+    "surveys",
+    "permissions"
+   ],
+   "questions": [
+    "How do I create a new webhook to send data to my own server?",
+    "Where can I see which notifications are waiting to be sent to users?",
+    "How do I check if a specific user is allowed to delete a notification?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "media": {
+   "what": "This concept handles the storage and management of photos, files, and extra map layers attached to crisis reports. It allows users to upload media and define custom map overlays, which are then stored either on the local server or in cloud storage. This system ensures that visual evidence and geographic context are preserved alongside text-based reports.",
+   "how_it_works": [
+    "Media uploads are processed by MediaController, which uses a use-case pattern to handle the request and store the file.",
+    "The MediaRepository and EloquentMediaRepository classes manage how media items are saved to and retrieved from the database, supporting search and pagination.",
+    "Map layers are managed by LayerRepository and EloquentLayerRepository, which handle the creation, retrieval, and filtering of layer data based on type and status.",
+    "Storage can be directed to cloud providers like Rackspace via the RackspaceAdapter, or handled by a FallbackStorageAdapter that manages multiple storage options.",
+    "Access to media and layers is controlled by MediaPolicy and LayerPolicy, which check user permissions before allowing viewing, searching, or deletion."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MediaController.php",
+     "symbol": "MediaController::store",
+     "start_line": 29,
+     "end_line": 40,
+     "summary": "This controller handles media uploads for the Ushahidi platform, using Laravel's Usecase pattern to process the request.",
+     "why": "This is the entry point for uploading new media files, showing how the system accepts and processes incoming uploads."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Media/EloquentMediaRepository.php",
+     "symbol": "EloquentMediaRepository::fetch",
+     "start_line": 45,
+     "end_line": 53,
+     "summary": "Fetches media data based on search criteria and pagination settings.",
+     "why": "This shows how the system retrieves and filters media items from the database, which is essential for displaying them in the UI."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Repository/LayerRepository.php",
+     "symbol": "LayerRepository::getEntity",
+     "start_line": 30,
+     "end_line": 33,
+     "summary": "This method creates a new instance of the Layer class using the provided data.",
+     "why": "This demonstrates how a new map layer object is created, helping you understand the basic structure of layer data."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "report-location",
+    "access"
+   ],
+   "questions": [
+    "How do I configure the system to save uploaded photos to Rackspace cloud storage instead of the local disk?",
+    "What permissions does a user need to delete a map layer, and where is that logic defined?",
+    "How does the system handle searching for specific media files or layers when there are thousands of records?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "settings": {
+   "what": "This concept handles the core settings for a Ushahidi deployment, such as the site name, default map views, and which features are turned on or off. It also manages legal requirements like Terms of Service and supports running multiple separate sites from a single software installation. This allows administrators to customize the platform for specific emergencies or organizations without changing the underlying code.",
+   "how_it_works": [
+    "The SiteManager class acts as a central tool that loads configuration data from the database to define the current site's identity and settings.",
+    "ConfigRepository handles the actual storage and retrieval of these settings, allowing the system to create, update, or find specific configuration keys by their group name.",
+    "MultisiteManager enables the platform to distinguish between different websites hosted on the same server by checking the domain name and managing domain-specific settings.",
+    "TosRepository and TosController manage the Terms of Service records, ensuring users can view and agree to the legal terms required for using the platform.",
+    "LanguagesController provides the list of supported languages, allowing the interface to be displayed in different languages based on user preference."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Core/Tool/SiteManager.php",
+     "symbol": "SiteManager::instance",
+     "start_line": 32,
+     "end_line": 35,
+     "summary": "The `instance` method returns a singleton instance of the `Site` class, using the configuration settings provided by the `getConfig` method.",
+     "why": "This is the main entry point for accessing the current site's configuration settings throughout the application."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Config/ConfigRepository.php",
+     "symbol": "ConfigRepository::findByGroupName",
+     "start_line": 15,
+     "end_line": 15,
+     "summary": "This method retrieves configuration settings by group name from the database.",
+     "why": "Understanding how settings are fetched from the database is essential for knowing how the site gets its configuration."
+    },
+    {
+     "file": "src/Ushahidi/Multisite/MultisiteManager.php",
+     "symbol": "MultisiteManager::enabled",
+     "start_line": 60,
+     "end_line": 63,
+     "summary": "This method checks if the Ushahidi platform is enabled.",
+     "why": "This shows how the system determines if it is running in a multi-site mode, which changes how settings are applied."
+    }
+   ],
+   "connects_to": [
+    "multisite",
+    "access",
+    "users-roles",
+    "architecture"
+   ],
+   "questions": [
+    "How do I change the default map view for a specific site without affecting other sites on the same server?",
+    "Where are the Terms of Service stored, and how do I update them for new users?",
+    "How does the system know which language to display for a user who hasn't explicitly chosen one?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "multisite": {
+   "what": "This feature allows a single Ushahidi server to host multiple independent sites, each with its own unique database and settings. It exists so that one installation can serve different organizations or regions without mixing their data. The system automatically identifies which site a user is visiting based on the web address they use.",
+   "how_it_works": [
+    "The DetectSite middleware checks the web address of every incoming request to figure out which specific site the user is trying to access.",
+    "Once the site is identified, the SiteRepository looks up the site's details, such as its ID and status, from the main database.",
+    "The MultisiteManager holds the configuration for the active site, allowing the rest of the application to know which database and settings to use.",
+    "Middleware like MaintenanceMode and CheckDemoExpiration can block access to a specific site if it is under maintenance or if its trial period has ended.",
+    "The MultisiteServiceProvider sets up these components when the application starts, ensuring the correct site is active for each request."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Multisite/Middleware/DetectSite.php",
+     "symbol": "DetectSite::handle",
+     "start_line": 35,
+     "end_line": 68,
+     "summary": "This middleware detects the active site based on the host and checks its status before allowing requests to proceed.",
+     "why": "This is the entry point where the system decides which site is being visited based on the URL."
+    },
+    {
+     "file": "src/Ushahidi/Multisite/SiteRepository.php",
+     "symbol": "SiteRepository::getByDomain",
+     "start_line": 25,
+     "end_line": 39,
+     "summary": "This method retrieves a site by its subdomain and domain from the database.",
+     "why": "This shows how the system finds the specific site record in the database using the web address."
+    },
+    {
+     "file": "src/Ushahidi/Multisite/MultisiteManager.php",
+     "symbol": "MultisiteManager::__construct",
+     "start_line": 47,
+     "end_line": 53,
+     "summary": "This class manages multisite configurations for the Ushahidi platform, allowing for domain-specific settings and event dispatching.",
+     "why": "This class manages the active site's settings and is central to how the application knows which site is current."
+    }
+   ],
+   "connects_to": [
+    "settings",
+    "architecture",
+    "access"
+   ],
+   "questions": [
+    "How does the system know which database to connect to when a user visits a specific subdomain?",
+    "What happens if a user tries to access a site that is currently in maintenance mode?",
+    "How can I check if multisite mode is currently enabled on this server?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "architecture": {
+   "what": "This concept explains the structural layers of the Ushahidi platform, which is built on the Laravel PHP framework. It defines how features are constructed using specific patterns like use cases, entities, and repositories to keep the code organized. This structure allows the system to handle different API versions and manage data access securely and consistently.",
+   "how_it_works": [
+    "The system uses a command and query bus pattern, where classes like V5Controller initialize these buses to route requests to the correct handlers.",
+    "Data access is handled by repositories, such as EloquentPostRepository and EloquentUserRepository, which interact with the database using the Eloquent ORM.",
+    "There are two main API versions, with V3 and V5 controllers managing their respective routing and response formats, including specific error handling for forbidden or server errors.",
+    "Query handlers, like FindConfigByNameQueryHandler, process specific requests by checking if they support the query type and then executing the logic, often merging results with default values.",
+    "Permission checks are integrated into repositories, for example, EloquentPostRepository ensures guests can only see published posts unless they have specific management permissions."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/V5Controller.php",
+     "symbol": "V5Controller::__construct",
+     "start_line": 46,
+     "end_line": 50,
+     "summary": "This constructor initializes the query and command buses for handling requests and commands in the Ushahidi platform.",
+     "why": "This shows how the main entry point for the V5 API sets up the command and query buses that drive the application's logic."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+     "symbol": "EloquentPostRepository::__construct",
+     "start_line": 23,
+     "end_line": 27,
+     "summary": "This constructor initializes an EloquentPostRepository instance with a query builder and an empty array for joined tables.",
+     "why": "This demonstrates the basic structure of a repository, which is the primary way the code interacts with the database for posts."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Actions/Config/Handlers/FindConfigByNameQueryHandler.php",
+     "symbol": "FindConfigByNameQueryHandler::__invoke",
+     "start_line": 31,
+     "end_line": 71,
+     "summary": "This PHP class handles finding configuration settings by name in the Ushahidi platform, merging them with default values and applying specific configurations based on the group name.",
+     "why": "This provides a concrete example of how a query handler processes a request and returns data, illustrating the use case pattern."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "users-roles",
+    "settings",
+    "surveys"
+   ],
+   "questions": [
+    "What is the difference between a command and a query in the bus system?",
+    "How do repositories handle permissions for different user roles?",
+    "Why are there two different API versions, V3 and V5, and how do they differ in structure?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "usecases": {
+   "what": "A use case is a specific class that handles one single action, like creating a report or searching for data. It exists to keep the code organized by bundling the permission check, data validation, and the actual action into one place. This ensures that every request follows the same safe and consistent steps before touching the database.",
+   "how_it_works": [
+    "Each use case class, such as CreateUsecase or SearchUsecase, is given a repository to talk to the database.",
+    "The Authorizer trait checks if the current user has permission to perform the action before anything else happens.",
+    "Traits like StatefulData track changes to the data, while TransformData cleans up inputs like emails or JSON.",
+    "Methods like isWrite and isSearch tell the system what kind of operation is happening, which helps control the flow.",
+    "Once permissions and data are verified, the use case runs the action and formats the result for the user."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Core/Usecase/Concerns/Authorizer.php",
+     "symbol": "Authorizer::verifyAuth",
+     "start_line": 49,
+     "end_line": 60,
+     "summary": "This method checks if the current user has permission to perform a specific action on an entity.",
+     "why": "This shows how the system checks if a user is allowed to do something, which is the first step in every use case."
+    },
+    {
+     "file": "src/Ushahidi/Core/Usecase/CreateUsecase.php",
+     "symbol": "CreateUsecase::isWrite",
+     "start_line": 58,
+     "end_line": 61,
+     "summary": "This method checks if the use case allows write operations, returning true.",
+     "why": "This simple method helps you understand how the system distinguishes between actions that change data and those that just read it."
+    },
+    {
+     "file": "src/Ushahidi/Core/Concerns/StatefulData.php",
+     "symbol": "StatefulData::__set",
+     "start_line": 75,
+     "end_line": 81,
+     "summary": "This method prevents direct modification of stateful objects, requiring the use of the setState() method to change properties.",
+     "why": "This explains how the system prevents accidental changes to data by forcing you to use specific methods to update it."
+    }
+   ],
+   "connects_to": [
+    "permissions",
+    "entities-repositories",
+    "validation",
+    "architecture"
+   ],
+   "questions": [
+    "How does the system know if a user is allowed to delete a report versus just reading it?",
+    "What happens if the data I send in is not in the right format, like a broken email address?",
+    "Why do we need separate classes for creating, updating, and deleting instead of one big class?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "entities-repositories": {
+   "what": "An entity is a single piece of data, like a user or a post, while a repository is the tool that finds and saves these entities. Repositories hide the complex database details so the rest of the app doesn't need to know how the data is stored. This separation makes the code easier to manage and test.",
+   "how_it_works": [
+    "Repositories like EloquentPostRepository and EloquentUserRepository use a query builder to talk to the database.",
+    "Methods like fetch and findById allow the app to retrieve specific entities based on search criteria or unique IDs.",
+    "Some repositories, like EloquentPostRepository, apply permission checks to ensure users only see data they are allowed to view.",
+    "Classes like EloquentSurveyRepository handle pagination to load data in manageable chunks rather than all at once."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+     "symbol": "EloquentPostRepository::__construct",
+     "start_line": 23,
+     "end_line": 27,
+     "summary": "This constructor initializes an EloquentPostRepository instance with a query builder and an empty array for joined tables.",
+     "why": "This shows how a repository is set up with the tools it needs to talk to the database."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/User/UserRepository.php",
+     "symbol": "UserRepository::fetch",
+     "start_line": 22,
+     "end_line": 28,
+     "summary": "Fetches users based on search criteria and pagination parameters.",
+     "why": "This is a simple example of how to ask a repository for a list of users."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Repository/User/EloquentUserRepository.php",
+     "symbol": "EloquentUserRepository::findById",
+     "start_line": 49,
+     "end_line": 56,
+     "summary": "This method retrieves a user by their ID using Eloquent ORM and throws an exception if the user is not found.",
+     "why": "This demonstrates how to get a single specific entity and what happens if it is missing."
+    }
+   ],
+   "connects_to": [
+    "reports",
+    "users-roles",
+    "surveys",
+    "messages"
+   ],
+   "questions": [
+    "How do I add a new type of entity to the system?",
+    "Where do I look if a repository is returning the wrong data?",
+    "How do repositories handle permissions for different user roles?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "api-versions": {
+   "what": "Ushahidi supports two different versions of its web interface for sending and receiving data: the older v3 API and the newer v5 API. They exist side by side so that older tools can keep working while new features are built in the newer version. The system uses 'routes' to decide which part of the code handles a specific web address.",
+   "how_it_works": [
+    "When a request comes in, the system checks the web address to see if it belongs to the v3 or v5 API.",
+    "For v5 requests, the V5Controller class starts up and prepares the tools needed to process the data.",
+    "For v3 requests, the RESTController class handles the request, including checking if the site is in demo mode to limit data.",
+    "Both controllers can send back error messages if something goes wrong, such as when a user does not have permission to see the data.",
+    "The IndexController in v3 provides basic information about the current user and the API version when requested."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Http/Controllers/V5Controller.php",
+     "symbol": "V5Controller::__construct",
+     "start_line": 46,
+     "end_line": 50,
+     "summary": "This constructor initializes the query and command buses for handling requests and commands in the Ushahidi platform.",
+     "why": "This shows how the newer v5 API gets ready to handle requests."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+     "symbol": "RESTController::__construct",
+     "start_line": 48,
+     "end_line": 52,
+     "summary": "This constructor initializes the RESTController with a usecase factory and a multisite manager.",
+     "why": "This shows how the older v3 API gets ready to handle requests."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/IndexController.php",
+     "symbol": "IndexController::index",
+     "start_line": 22,
+     "end_line": 35,
+     "summary": "This PHP controller returns basic information about the current user and the API version.",
+     "why": "This is a simple example of a v3 endpoint that returns basic info."
+    }
+   ],
+   "connects_to": [
+    "architecture",
+    "access",
+    "multisite"
+   ],
+   "questions": [
+    "How do I know if a specific web address goes to the v3 or v5 API?",
+    "What happens if a user tries to access data they are not allowed to see in the v5 API?",
+    "How does the v3 API limit the amount of data shown in a demo site?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "commands-bus": {
+   "what": "In the Ushahidi v5 code, an action is represented as a specific object called a command or a query that is sent along a 'bus' to a handler. This pattern separates the request to do something from the code that actually performs it. It exists to keep the application organized so that different parts of the system can communicate without being tightly linked together.",
+   "how_it_works": [
+    "A command or query object is created to represent a specific task, such as updating a post or finding a config setting.",
+    "This object is sent to a handler class, like UpdatePostCommandHandler or FindConfigByNameQueryHandler, which is responsible for executing the task.",
+    "Before doing the work, the handler checks if it supports the specific object type using an isSupported method to ensure it is the right handler.",
+    "The handler then performs the action, such as saving data to a repository, and may handle validation errors or translations as part of the process."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Modules/V5/Actions/V5CommandHandler.php",
+     "symbol": "V5CommandHandler::failedValidation",
+     "start_line": 14,
+     "end_line": 31,
+     "summary": "This method handles validation errors by converting them into a JSON response with a status code of 422.",
+     "why": "This shows how the system handles errors when a command or query fails validation, which is a common part of the workflow."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/UpdatePostCommandHandler.php",
+     "symbol": "UpdatePostCommandHandler::isSupported",
+     "start_line": 25,
+     "end_line": 30,
+     "summary": "This method checks if the provided command is an instance of UpdatePostCommand, throwing an exception if it's not.",
+     "why": "This demonstrates the standard check a handler performs to verify it is receiving the correct type of command before processing it."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Actions/Config/Handlers/FindConfigByNameQueryHandler.php",
+     "symbol": "FindConfigByNameQueryHandler::__invoke",
+     "start_line": 31,
+     "end_line": 71,
+     "summary": "This PHP class handles finding configuration settings by name in the Ushahidi platform, merging them with default values and applying specific configurations based on the group name.",
+     "why": "This provides a clear example of a query handler executing a read operation, showing how data is retrieved and merged with defaults."
+    }
+   ],
+   "connects_to": [
+    "architecture",
+    "entities-repositories",
+    "validation"
+   ],
+   "questions": [
+    "How do I know which handler will process a specific command or query?",
+    "What happens if a handler receives a command it does not support?",
+    "Where are the command and query objects defined in the codebase?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "app-shell": {
+   "what": "This is the structural framework that wraps around the actual features of the Ushahidi platform. It handles the 'plumbing' of the application, such as how errors are reported, how user requests are processed, and how background tasks are scheduled. It ensures the system runs smoothly by managing authentication, routing, and configuration without getting into the specific business logic of reports or surveys.",
+   "how_it_works": [
+    "Service providers like AppServiceProvider and AuthServiceProvider initialize the core services, such as authentication tokens and feature repositories, when the application starts.",
+    "Middleware like SetCacheHeadersIfAuth intercepts incoming web requests to set browser caching rules based on whether the user is logged in.",
+    "The Handler class in the Exceptions folder catches errors and converts them into standard JSON responses or sends them to Sentry for monitoring.",
+    "Console commands like ConfigGetCommand and EnvironmentVerifyCommand allow developers to check system settings and verify that the server environment meets requirements from the command line.",
+    "RouteServiceProvider maps the URLs for both the web interface and the API, directing traffic to the correct controllers."
+   ],
+   "start_here": [
+    {
+     "file": "app/Providers/AppServiceProvider.php",
+     "symbol": "AppServiceProvider::register",
+     "start_line": 58,
+     "end_line": 81,
+     "summary": "This registers various services and event listeners in the Laravel application, including a site manager, feature manager, and an Ohanzee resolver.",
+     "why": "This shows how the core services and repositories are wired into the application at startup."
+    },
+    {
+     "file": "app/Exceptions/Handler.php",
+     "symbol": "Handler::render",
+     "start_line": 124,
+     "end_line": 172,
+     "summary": "Handles exceptions by returning JSON responses with error details, including status codes and messages.",
+     "why": "This explains how the system formats error messages when something goes wrong."
+    },
+    {
+     "file": "app/Providers/RouteServiceProvider.php",
+     "symbol": "RouteServiceProvider::map",
+     "start_line": 36,
+     "end_line": 43,
+     "summary": "This method maps API and web routes in the Ushahidi platform.",
+     "why": "This demonstrates how the application decides which code to run for a specific URL."
+    }
+   ],
+   "connects_to": [
+    "architecture",
+    "access",
+    "settings",
+    "api-versions"
+   ],
+   "questions": [
+    "How does the system decide which error message to show to a user when something breaks?",
+    "What is the difference between the web routes and the API routes in the routing setup?",
+    "How can I use the console commands to check if my server is configured correctly for Ushahidi?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  },
+  "validation": {
+   "what": "Validation is the safety check that happens before any new information is saved to the system. It ensures that data like survey names or contact details follow specific rules, such as being the right length or format. If the data is wrong, the system stops the save and tells the user what went wrong instead of breaking the database.",
+   "how_it_works": [
+    "Each type of data, like a survey or a message, has its own 'Request' class that defines the rules for what is allowed.",
+    "These Request classes use a method called 'rules' to list the requirements, such as checking if a field is required or if a file is too big.",
+    "A central 'ValidationEngine' takes the incoming data and checks it against those rules.",
+    "If the data fails a check, the engine uses a translator to create a clear error message for the user.",
+    "Some requests, like those for CSV files, also check specific limits, such as a maximum file size of 20 MiB."
+   ],
+   "start_here": [
+    {
+     "file": "src/Ushahidi/Contracts/ValidationEngine.php",
+     "symbol": "ValidationEngine::setData",
+     "start_line": 22,
+     "end_line": 22,
+     "summary": "Sets data to be validated by the validation engine.",
+     "why": "This shows how the system receives the data it needs to check."
+    },
+    {
+     "file": "src/Ushahidi/Modules/V5/Requests/SurveyRequest.php",
+     "symbol": "SurveyRequest::rules",
+     "start_line": 28,
+     "end_line": 37,
+     "summary": "This method determines the validation rules based on the HTTP request method.",
+     "why": "This is a clear example of how specific rules are defined for creating or updating a survey."
+    },
+    {
+     "file": "src/Ushahidi/Core/Tool/KohanaValidationEngine.php",
+     "symbol": "KohanaValidationEngine::getTranslationCallback",
+     "start_line": 33,
+     "end_line": 44,
+     "summary": "This method returns a callback function that translates validation error messages based on the provided file, field, and error codes.",
+     "why": "This explains how error messages are turned into readable text for the user."
+    }
+   ],
+   "connects_to": [
+    "surveys",
+    "messages",
+    "data-sources",
+    "access"
+   ],
+   "questions": [
+    "How do I add a new rule to check if a survey title is too long?",
+    "Where do I change the error message that appears when a CSV file is too big?",
+    "How does the system know which rules to apply when I update a post versus when I create a new one?"
+   ],
+   "prompt_version": "concept@v1",
+   "written": "2026-10-27"
+  }
+ }
+}

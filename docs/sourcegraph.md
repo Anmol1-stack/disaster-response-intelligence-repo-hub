@@ -24,8 +24,11 @@ The hub has two independent ways to find code:
 
 Sourcegraph is used in three places:
 
-1. **Code Search tab**: the local index and Sourcegraph are queried side by side
-   for the same text (section 6).
+1. **Code Search tab**: Sourcegraph search with the formulated query (section 6).
+   Until 2026-10-27 the tab also showed the local index in a second column;
+   that column left the page (the local search still serves Ask and
+   `GET /api/search`), so the two engines are compared by the benchmark
+   (section 4), not on screen.
 2. **`GET /api/sourcegraph`**: question in, formulated queries and normalised
    results out (section 6).
 3. **`tools/sourcegraph_eval.py`**: runs the 33 benchmark questions through
@@ -390,8 +393,8 @@ per-question table.
   it is **not implemented and not measured**.
 - **Latency.** Local retrieval takes about 0.06 s per question
   (`reports/rag-ablation-2026-10-21.md`); Sourcegraph's server time alone averaged
-  3.1 s on the public instance. The UI therefore runs both requests in parallel
-  and never makes the local results wait.
+  3.1 s on the public instance. The Code Search tab therefore shows a
+  "thinking" state while it waits, and Ask never waits for Sourcegraph.
 - **The LLM reranker is not part of this comparison.** RAG with LLM reranking
   scored MRR@10 0.842 and Hit@1 78.8% in a separate run
   (`reports/eval/2026-10-07-full-rerank25.json`). To put it in the same report
@@ -445,9 +448,9 @@ truncated Sourcegraph response returns 502 with the reason.
 
 ### 6.2 Code Search panel
 
-The Code Search tab sends the same text to `GET /api/search` (local index, left
-column) and `GET /api/sourcegraph` (right column) at the same time. The
-Sourcegraph column shows:
+The Code Search tab sends the text to `GET /api/sourcegraph` (since
+2026-10-27 it is the tab's only engine; the local index answers Ask). The
+panel shows:
 
 - the formulated query with its detected intent, and, when fallbacks ran, every
   query tried with its match count;
