@@ -736,9 +736,9 @@ def normalise_match(match, base_url):
 
 # Skip reasons that only say "Sourcegraph stopped at a match limit". "display":
 # more results than `display` exist. "shard-match-limit" /
-# "document-match-limit": the `count:<display>` limit this client adds
-# (effective_query) was reached; Sourcegraph never reports "display" for
-# it. With at least `display` matches that is the same "more results
+# "document-match-limit": the `count:` limit this client adds
+# (effective_query, count_limit) was reached; Sourcegraph never reports "display" for
+# it. With at least that many matches it is the same "more results
 # exist" signal (limit_hit), not a partial search. Every other reason
 # (shard-timeout, ...) means results may be missing and stays in `skipped`.
 DISPLAY_LIMIT_REASONS = {"display"}
@@ -746,8 +746,8 @@ DISPLAY_LIMIT_REASONS = {"display"}
 COUNT_LIMIT_REASONS = {"shard-match-limit", "document-match-limit"}
 
 
-def limit_and_skipped(progress, display):
-    """(limit_hit, skipped reasons) from the last `progress` event."""
+def limit_and_skipped(progress, count):
+    """(limit_hit, skipped reasons) from the last `progress` event; `count` is the count: limit the query carried."""
 
     reasons = {
         entry.get("reason")
@@ -757,7 +757,7 @@ def limit_and_skipped(progress, display):
 
     match_count = progress.get("matchCount")
 
-    count_limit = bool(reasons & COUNT_LIMIT_REASONS) and isinstance(match_count, int) and match_count >= display
+    count_limit = bool(reasons & COUNT_LIMIT_REASONS) and isinstance(match_count, int) and match_count >= count
 
     limit_hit = bool(reasons & DISPLAY_LIMIT_REASONS) or count_limit
 
@@ -777,22 +777,31 @@ class SourcegraphClient:
 
         self.timeout = timeout or config.SOURCEGRAPH_TIMEOUT
 
+        self.match_count = config.SOURCEGRAPH_MATCH_COUNT
+
     # --------------------------------------------------------
     # HTTP
     # --------------------------------------------------------
+
+    def count_limit(self, display):
+        """The `count:` and stream `display` this client sends: matches (lines), so at least `display` files' worth (SOURCEGRAPH_MATCH_COUNT)."""
+
+        return max(int(display), int(self.match_count or 0))
 
     def effective_query(self, query, display):
         """
         Add server-side limits unless the caller set them: `count:` stops the
         search once enough matches exist and `timeout:` returns partial
         results instead of hanging when the public instance is busy.
+        `display` counts results (files); `count:` counts matches (lines),
+        hence count_limit().
         """
 
         extras = []
 
         if not re.search(r"\bcount:", query):
 
-            extras.append(f"count:{display}")
+            extras.append(f"count:{self.count_limit(display)}")
 
         if not re.search(r"\btimeout:", query):
 
@@ -872,7 +881,9 @@ class SourcegraphClient:
 
         started = time.perf_counter()
 
-        events = parse_sse(self._fetch(query, display, pattern_type))
+        # display counts files for the caller, but Sourcegraph's display and
+        # count: count matching lines: fetch count_limit lines, keep `display` files
+        events = parse_sse(self._fetch(query, self.count_limit(display), pattern_type))
 
         if not any(event == "done" for event, _ in events):
 
@@ -900,7 +911,10 @@ class SourcegraphClient:
 
                 alerts.append(data.get("title") or data.get("description") or str(data))
 
-        limit_hit, skipped = limit_and_skipped(progress, display)
+        limit_hit, skipped = limit_and_skipped(progress, self.count_limit(display))
+
+        # more files matched than are shown
+        limit_hit = limit_hit or len(results) > display
 
         result = {
             "query": query,

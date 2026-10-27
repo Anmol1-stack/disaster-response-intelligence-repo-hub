@@ -166,7 +166,9 @@ def test_web_url_without_commit_or_line():
 def test_effective_query_adds_count_and_timeout_once():
     client = SourcegraphClient(base_url="https://sg", token="", timeout=20)
 
-    assert client.effective_query("repo:x foo", 10) == "repo:x foo count:10 timeout:15s"
+    # count: counts matching LINES, display counts FILES: the client asks for far more matches than files
+    assert client.effective_query("repo:x foo", 10) == "repo:x foo count:500 timeout:15s"
+    assert client.effective_query("repo:x foo", 800) == "repo:x foo count:800 timeout:15s"
     assert client.effective_query("repo:x foo count:all timeout:3s", 10) == "repo:x foo count:all timeout:3s"
 
 
@@ -195,7 +197,7 @@ def test_token_header_only_when_configured(monkeypatch):
 
     SourcegraphClient(base_url="https://sg", token="abc").search("q2")
     assert seen["auth"] == "token abc"
-    assert "count%3A20" in seen["url"] and "timeout%3A" in seen["url"]
+    assert "count%3A500" in seen["url"] and "display=500" in seen["url"] and "timeout%3A" in seen["url"]
 
 
 # ------------------------------------------------------------
@@ -528,11 +530,11 @@ def progress_stream(match_count, *reasons):
 
 
 @pytest.mark.parametrize("match_count, reasons, limit_hit, skipped", [
-    (10, ["shard-match-limit"], True, []),                         # 30/30 benchmark rows: count:10 reached
-    (10, ["document-match-limit"], True, []),
-    (12, ["shard-match-limit"], True, []),
-    (3, ["shard-match-limit"], False, ["shard-match-limit"]),      # fewer than asked for: genuinely partial
-    (10, ["shard-match-limit", "shard-timeout"], True, ["shard-timeout"]),
+    (500, ["shard-match-limit"], True, []),                        # the client's own count:500 reached
+    (500, ["document-match-limit"], True, []),
+    (530, ["shard-match-limit"], True, []),
+    (10, ["shard-match-limit"], False, ["shard-match-limit"]),     # fewer than count: genuinely partial
+    (500, ["shard-match-limit", "shard-timeout"], True, ["shard-timeout"]),
     (2, ["shard-timeout"], False, ["shard-timeout"]),
     (59, ["display"], True, []),                                   # the recorded fixtures' reason
     (0, [], False, []),
@@ -578,3 +580,22 @@ def test_called_name_that_is_an_english_word_is_searched():
 
     assert formulation["intent"] == "usage"
     assert formulation["queries"][0].endswith(" Post find")
+
+
+def test_ten_results_means_ten_files_not_ten_matching_lines():
+    """The 2026-10-27 bug: display=10 and count:10 both stopped at 10 matching LINES, often 1-2 files. Now 500 lines, 10 files kept."""
+    client = FakeClient()
+    sent = []
+    client._fetch = lambda query, display, pattern_type: sent.append((query, display)) or progress_stream(0)
+
+    client.search(f"{REPO} post permission", display=10)
+
+    query, display = sent[0]
+    sent_query = client.effective_query(query, display)      # what _fetch puts on the wire
+    assert display == 500 and "count:500" in sent_query and "count:10 " not in sent_query
+
+
+def test_limit_hit_when_more_files_than_shown():
+    client = FakeClient()
+    result = client.search(f"{REPO} file:^app post", display=1)    # the recorded fixture returns several files
+    assert len(result["results"]) == 1 and result["limit_hit"] is True

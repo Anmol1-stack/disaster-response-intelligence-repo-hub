@@ -224,6 +224,15 @@ SOURCEGRAPH_REV = os.environ.get("SOURCEGRAPH_REV", USHAHIDI_COMMIT)
 
 SOURCEGRAPH_TIMEOUT = int(os.environ.get("SOURCEGRAPH_TIMEOUT", "20"))
 
+# Matches (lines, for a content search) Sourcegraph may collect (`count:`)
+# and stream back (the stream API's `display`): both limits count matching
+# LINES, not files. The page asks for k FILES; until 2026-10-27 k was used
+# for both, so "10 results" stopped after 10 matching lines, often 1 or 2
+# files. Now both are this many lines and the page shows the top k files.
+# Measured 2026-10-27 on sourcegraph.com: "post" 64 files, "post permission
+# check" 14, "twilio" 12 at 500 (200 still gave 1-2 files for "post").
+SOURCEGRAPH_MATCH_COUNT = int(os.environ.get("SOURCEGRAPH_MATCH_COUNT", "500"))
+
 
 # ------------------------------------------------------------
 # LLM models available for comparison / per-request selection
