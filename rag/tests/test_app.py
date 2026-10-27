@@ -1205,3 +1205,18 @@ def test_concept_endpoints_go_through_rag_api_and_validate_the_id(client, fake_p
     assert client.get("/api/concepts/reports").json() == {"id": "reports", "briefing": None}
     assert client.get("/api/concepts/nope").status_code == 404
     assert client.get("/api/concepts/..%2Fetc").status_code == 404 and seen == ["reports", "nope"]
+
+
+def test_investigate_endpoint_validates_and_forwards(client, fake_pipeline, monkeypatch):
+    import types
+    seen = []
+    fake = types.ModuleType("investigate")
+    fake.run_investigation = lambda incident, model=None, use_ai=True: seen.append((incident, model, use_ai)) or {"mode": "rules", "report": "r"}
+    monkeypatch.setitem(sys.modules, "investigate", fake)
+
+    assert client.post("/api/investigate", json={"incident": "short"}).status_code == 422
+    out = client.post("/api/investigate", json={"incident": "SMS reports from Twilio are arriving empty", "use_ai": False})
+    assert out.status_code == 200 and out.json() == {"mode": "rules", "report": "r"}
+    assert seen == [("SMS reports from Twilio are arriving empty", None, False)]
+    # guarded like the other LLM endpoints
+    assert "/api/investigate" in app_module.LLM_PATHS

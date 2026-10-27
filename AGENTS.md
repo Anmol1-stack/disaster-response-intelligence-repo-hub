@@ -19,7 +19,7 @@ Home: `github.com/Anmol1-stack/disaster-response-intelligence-repo-hub` (private
 rag/                      backend; run every Python command from here
   app.py                  FastAPI: / (UI), POST /api/ask, GET /api/search, GET /api/sourcegraph,
                           POST /api/explain, POST /api/refactor, GET /api/catalog, GET /api/impact,
-                          GET /api/history, GET /api/path, GET /api/concepts[/{id}], POST /api/feedback,
+                          GET /api/history, GET /api/path, GET /api/concepts[/{id}], POST /api/investigate, POST /api/feedback,
                           GET /api/insights, GET /api/stats, GET /healthz
   config.py               every setting, env-overridable; loads ../.env
   retrieval.py            vector search + hybrid scoring + LLM rerank (shared by API, CLI, evaluation)
@@ -31,6 +31,8 @@ rag/                      backend; run every Python command from here
   insights.py             built-in observability + answer feedback (hub-data/ next to the DB)
   concepts.py             concept map: concepts + patterns joined with the index; briefings from
                           data/concepts_<repo>.json (written once by tools/build_concepts.py)
+  investigate.py          Investigate tab: rule-based incident trace + a CrewAI crew (finder, tracer,
+                          checker, writer) over the hub's tools; crewai is optional (dev container only)
   generator.py            answer / explain / refactor generation, parsing, citation check
   llm.py                  Groq key chain, local Ollama fallback, reranker
   prompts.py              versioned prompt registry

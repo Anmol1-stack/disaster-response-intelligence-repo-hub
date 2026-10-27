@@ -307,7 +307,7 @@ function switchTab(tabId) {
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
     if (tabId === 'catalog') loadCatalog();
     if (tabId === 'concepts') loadConcepts();
-    const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', concepts: 'conceptFilter' }[tabId];
+    const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', concepts: 'conceptFilter', investigate: 'incidentInput' }[tabId];
     if (focus) setTimeout(() => $(focus).focus(), 50);
 }
 
@@ -593,6 +593,92 @@ async function sendFeedback(button, rating) {
         box.querySelectorAll('button').forEach(b => { b.disabled = false; });
         showToast(error.message || 'Could not record the feedback', 'ph-warning');
     }
+}
+
+// ------------------------------------------------------------
+// Investigate (POST /api/investigate): a crew of four agents over the hub's tools, or a rule-based trace
+// ------------------------------------------------------------
+const CREW = [
+    ['finder', 'Finder', 'ph-magnifying-glass', 'finds where the data enters'],
+    ['tracer', 'Tracer', 'ph-flow-arrow', 'follows the code path'],
+    ['checker', 'Checker', 'ph-test-tube', 'checks tests and recent changes'],
+    ['writer', 'Writer', 'ph-note-pencil', 'writes the report'],
+];
+let investigating = false;
+
+function crewProgressHtml(useAi) {
+    if (!useAi) return `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Tracing the incident without AI (search, endpoints, impact, history)…</div>`;
+    return `<div class="crew-steps">${CREW.map(([id, name, icon, what], i) => `
+        <div class="crew-step ${i === 0 ? 'active' : ''}" data-agent="${id}"><i class="ph ${icon}"></i><span class="crew-name">${name}</span><span class="crew-what">${what}</span></div>`).join('')}
+        <div class="muted crew-note">The agents run one after another on the server; this usually takes one to three minutes.</div></div>`;
+}
+
+async function runInvestigation(text) {
+    const incident = String(text || $('incidentInput').value || '').trim();
+    if (incident.length < 10 || investigating) return;
+    $('incidentInput').value = incident;
+    const useAi = $('investigateAi').checked;
+    investigating = true;
+    setBusy($('investigateBtn'), true);
+    $('investigateProgress').classList.remove('hidden');
+    $('investigateProgress').innerHTML = crewProgressHtml(useAi);
+    $('investigateResult').innerHTML = '';
+    // the server runs the agents in sequence without streaming: advance the stepper on a timer
+    let step = 0;
+    const ticker = useAi ? setInterval(() => {
+        step = Math.min(step + 1, CREW.length - 1);
+        document.querySelectorAll('#investigateProgress .crew-step').forEach((el, i) => el.classList.toggle('active', i === step));
+    }, 25000) : null;
+    try {
+        const response = await apiFetch('/api/investigate', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ incident, use_ai: useAi, model: currentModel() || undefined }),
+        });
+        const data = await readJson(response);
+        renderInvestigation(data);
+    } catch (error) {
+        $('investigateResult').innerHTML = renderErrorCard(error.message || 'Could not reach the server.', 'Investigation failed');
+    } finally {
+        if (ticker) clearInterval(ticker);
+        $('investigateProgress').classList.add('hidden');
+        setBusy($('investigateBtn'), false);
+        investigating = false;
+    }
+}
+
+function renderInvestigation(d) {
+    const usage = d.usage || {};
+    const t = d.timings || {};
+    const chips = [
+        d.mode === 'agents'
+            ? `<span class="meta-chip strong" title="Report written by the four AI agents"><i class="ph ph-detective"></i> AI agents</span>`
+            : `<span class="meta-chip muted" title="Rule-based trace: search, endpoints, impact and history, no AI call"><i class="ph ph-list-checks"></i> rule-based trace</span>`,
+        `<span class="meta-chip"><i class="ph ph-timer"></i> ${fmtMs(t.total_ms)}</span>`,
+        usage.calls && usage.calls.length ? `<span class="meta-chip" title="Groq calls made by the agents"><i class="ph ph-coins"></i> ${usage.calls.length} AI calls · ${fmtNum((usage.prompt_tokens || 0) + (usage.completion_tokens || 0))} tokens</span>` : '',
+        d.llm_model ? `<span class="meta-chip" title="${escapeHtml(d.llm_model)}"><i class="ph ph-robot"></i> ${escapeHtml(String(d.llm_model).split('/').pop())}</span>` : '',
+        d.prompt_version ? `<span class="meta-chip" title="Prompt version of the crew"><i class="ph ph-scroll"></i> ${escapeHtml(d.prompt_version)}</span>` : '',
+        intentChipHtml(d.intent),
+    ].join('');
+    let html = `<div class="answer-meta">${chips}</div>`;
+    if (d.warning) {
+        html += `<div class="info-card warning-card"><div class="card-header warning-header"><i class="ph ph-warning-circle"></i> Note</div><div class="card-body">${escapeHtml(d.warning)}</div></div>`;
+    }
+    html += `<div class="info-card simple-card"><div class="card-header blue-header"><i class="ph ph-clipboard-text"></i> Incident report</div>
+        <div class="card-body markdown-body" data-copy>${renderMarkdown(d.report || '')}</div></div>`;
+    html += endpointsCardHtml(d.endpoints);
+    const evidence = d.evidence || [];
+    if (evidence.length) {
+        html += `<div class="info-card sources-container green-card"><div class="card-header green-header"><i class="ph ph-file-code"></i> Evidence the trace found <span class="pill">${evidence.length} chunks</span></div>
+            <div class="sources-list">${evidence.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: false })).join('')}</div></div>`;
+    }
+    if (d.steps && d.steps.length) {
+        html += `<div class="info-card crew-card"><div class="card-header"><i class="ph ph-users-three"></i> What each agent found</div><div class="card-body">
+            ${d.steps.map(s => `<details class="crew-detail"><summary><i class="ph ${(CREW.find(c => c[0] === s.agent) || [])[2] || 'ph-user'}"></i> ${escapeHtml(s.role)}</summary><div class="markdown-body">${renderMarkdown(s.output || '')}</div></details>`).join('')}
+        </div></div>`;
+    }
+    const box = $('investigateResult');
+    box.innerHTML = html;
+    highlightCode(box);
 }
 
 // ------------------------------------------------------------
@@ -1829,6 +1915,9 @@ document.addEventListener('DOMContentLoaded', () => {
     $('searchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') askQuestion(); });
     $('codeSearchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') runCodeSearch(); });
     $('conceptFilter').addEventListener('input', filterConcepts);
+    $('investigateBtn').addEventListener('click', () => runInvestigation());
+    $('incidentInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runInvestigation(); });
+    document.querySelectorAll('#investigate [data-incident]').forEach(chip => chip.addEventListener('click', () => runInvestigation(chip.dataset.incident)));
 
     // Rotate example questions in the empty, unfocused search box (not
     // once a conversation is running: the placeholder then says "follow-up")

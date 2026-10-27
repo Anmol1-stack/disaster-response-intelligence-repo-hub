@@ -579,6 +579,24 @@ def check_concepts(ui):
     box.clear()
 
 
+def check_investigate(ui):
+    """Investigate tab in rule-based mode (no AI call): report with the fixed headings, evidence cards, endpoints."""
+
+    ui.tab("investigate")
+    switch = ui.drv.find_element(By.ID, "investigateAi")
+    if switch.is_selected():
+        ui.js("arguments[0].click()", switch)          # no AI agents in the automated check
+    ui.js("arguments[0].click()", ui.one("#investigate [data-incident]"))
+    report = wait_for(lambda: ui.find("#investigateResult .simple-card .markdown-body h2"), 60) or []
+    # textContent: Selenium's .text is empty for headings outside the visible pane
+    headings = [ui.js("return arguments[0].textContent", h).strip() for h in report]
+    ui.check("Investigate (rule-based) produces a report with the six headings",
+             len(headings) == 6 and headings[0] == "Likely cause" and headings[-1] == "What to check first", " | ".join(headings))
+    ui.check("the investigation shows evidence cards", len(ui.find("#investigateResult .source-item")) >= 3)
+    ui.check("the investigation is marked as a rule-based trace", any("rule-based" in c.text for c in ui.find("#investigateResult .meta-chip")))
+    ui.shot("investigate")
+
+
 def check_insights(ui):
     """The Insights tab left the page on 2026-10-27 (GET /api/insights stays): only its absence is checked."""
 
@@ -821,6 +839,7 @@ def main():
         check_catalog(ui)
         check_evidence_cards(ui, stats, ask=not args.no_ask)
         check_concepts(ui)
+        check_investigate(ui)
         check_insights(ui)
         if args.no_ask:
             ui.skip("ask a question, citation badge, diagram, Explain click", "--no-ask")

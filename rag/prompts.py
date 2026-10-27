@@ -208,6 +208,59 @@ Cite locations as `{file}:LINE` using the real line numbers above. Keep the whol
 
 # ---- refactor (prompt engineering for completion / refactoring) ------------
 
+# ---- incident investigation crew (Investigate tab, 2026-10-27) ---------------
+# Four CrewAI agents work on one incident in sequence; each task's result is
+# handed to the next. Roles, goals and task descriptions live here (prompts
+# only in prompts.py); {incident} is filled per run. The Writer's expected
+# output fixes the report's five headings so the page can rely on them.
+INVESTIGATE_AGENTS_V1 = {
+    "finder": {
+        "role": "Entry-point finder",
+        "goal": "Find where in the {repository} code base the incident's data enters the system and which code first handles it.",
+        "backstory": "You know how to search a large code base you have never read: you search by meaning with the hub's index, "
+                     "check the API catalog for the endpoints involved, and name exact files and symbols, never guesses.",
+        "task": "Incident report from a volunteer: {incident}\n\nFind the entry points: the endpoints, controllers or data-source adapters "
+                "where the data involved in this incident enters the system. Use the search tool with 2 or 3 differently worded queries "
+                "(the channel name, the action, the kind of data) and the endpoint tool once. Report at most 4 entry points as "
+                "'file:start-end symbol: why it is involved'. Only name files the tools returned.",
+        "expected": "A short list (max 4) of entry points, each with file path, line range, symbol and one sentence of reason.",
+    },
+    "tracer": {
+        "role": "Code-path tracer",
+        "goal": "Follow the code path from each entry point to where the incident's data is processed, validated and stored.",
+        "backstory": "You trace calls patiently. For each entry point you look at what it calls and what calls it, using the impact tool, "
+                     "and you search for the next step when a name appears. You stop when you reach storage or an external service.",
+        "task": "Starting from the entry points found so far, trace the path the incident's data takes: entry point -> handling -> "
+                "validation -> storage or outgoing call. Use the impact tool on the most relevant entry point(s) and the search tool "
+                "for the next steps. Produce the path as numbered steps 'file:start-end symbol: what happens here'. Mark the step where "
+                "the incident's symptom most likely arises and say why. Only name files the tools returned.",
+        "expected": "A numbered path of 3 to 8 steps with files, symbols and one sentence each, plus the single most suspicious step marked.",
+    },
+    "checker": {
+        "role": "Test and history checker",
+        "goal": "Find which tests cover the suspicious path and what changed there recently.",
+        "backstory": "You believe in evidence: which test files mention this code, which endpoints reach it, how often the files changed, "
+                     "who changed them last. You use the impact and history tools and report facts only.",
+        "task": "For the 2 or 3 most suspicious steps of the path, use the impact tool and the history tool. Report: which test files "
+                "cover them (or that none do), which API endpoints reach them, how many commits each file has, when it last changed and "
+                "by whom, and the risk level the hub assigns. Keep it factual.",
+        "expected": "For each checked step: tests (or none), endpoints, commit count, last change (date, author) and risk level.",
+    },
+    "writer": {
+        "role": "Incident report writer",
+        "goal": "Write a short, plain-English incident report a volunteer developer can act on in minutes.",
+        "backstory": "You write for someone under time pressure who does not know this code base. You use the findings handed to you, "
+                     "cite files with line numbers, and never invent a file, class or function that the findings do not contain.",
+        "task": "Using the findings from the finder, the tracer and the checker, write the incident report for: {incident}\n\n"
+                "Use exactly these Markdown headings, in this order: '## Likely cause', '## Where the data enters', '## The path it takes', "
+                "'## Tests that should catch it', '## Recent changes', '## What to check first'. Under 'What to check first' give 3 to 5 "
+                "numbered, concrete steps (open file X at line Y, run test Z, check commit W). Keep the whole report under 400 words. "
+                "Only cite files and symbols that appear in the findings.",
+        "expected": "A Markdown report with the six required headings, under 400 words, citing files with line numbers.",
+    },
+}
+
+
 # ---- general answer (2026-10-27) ---------------------------------------------
 # Asked ONLY when retrieval found no good evidence: the model first decides
 # whether the question is in scope (this project, the Ushahidi platform,
@@ -386,6 +439,16 @@ PROMPTS = {
             "since": "2026-10-21",
         },
     },
+    "investigate": {
+        "v1": {
+            "template": INVESTIGATE_AGENTS_V1["writer"]["task"],
+            "purpose": "Incident investigation by a crew of four agents (finder, tracer, checker, writer) over the hub's own tools; "
+                       "the writer's task fixes the report's six headings. The other roles are in prompts.INVESTIGATE_AGENTS_V1.",
+            "technique": "role prompting per agent; sequential hand-off of findings (CrewAI tasks with context); tool grounding "
+                         "('only name files the tools returned'); fixed Markdown skeleton and word budget for the report",
+            "since": "2026-10-27",
+        },
+    },
     "general": {
         "v1": {
             "template": GENERAL_V1,
@@ -434,6 +497,7 @@ DEFAULTS = {
     "explain": "v1",
     "concept": "v1",
     "general": "v1",
+    "investigate": "v1",
     "refactor": "v1",
     "query_formulation": "v1",
 }

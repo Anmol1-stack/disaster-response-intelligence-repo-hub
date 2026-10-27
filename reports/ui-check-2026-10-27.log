@@ -1,7 +1,7 @@
 INFO desktop viewport 1440x900, console capture: BiDi
 PASS stats loaded | 7743 chunks
 PASS no sidebar status box, no input hints under the Ask bar, no Insights tab
-PASS page sends its CSP (script nonce, no inline handlers, frame-ancestors 'self'), nosniff and no-referrer | default-src 'self'; script-src 'self' 'nonce-pDlcQWKBhdZNGJFtw_v3BQ' https://cdn.jsdelivr.net/npm/marked@15.0.…
+PASS page sends its CSP (script nonce, no inline handlers, frame-ancestors 'self'), nosniff and no-referrer | default-src 'self'; script-src 'self' 'nonce-AyFmrM7Ugf5l1Sp5OmPVLQ' https://cdn.jsdelivr.net/npm/marked@15.0.…
 PASS pinned CDN libraries loaded through their integrity checks (marked, DOMPurify, mermaid, highlight.js, Phosphor) | scripts marked, DOMPurify, mermaid, hljs | phosphor sheets [True, True] font '"Phosphor"' | all sha384: True
 PASS 6 question cards
 PASS hero shows only the title (no badge, description, repository chips or number tiles)
@@ -13,7 +13,9 @@ INFO screenshot docs/screenshots/ui-2026-10-27-home-light.png
 PASS dark theme restored
 PASS '/' focuses the search box
 PASS Code Search has no local-index column (Sourcegraph only)
-PASS Sourcegraph panel answered within 60 s (warning) | 0.1 s | 
+PASS Sourcegraph panel answered within 60 s (results) | 0.1 s | 2 shown · 2 matches server 1.8 s total 13 ms Open in Sourcegraph
+PASS formulated Sourcegraph query shown | repo:^github\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs
+PASS Sourcegraph deep link pinned to the indexed commit | https://sourcegraph.com/github.com/ushahidi/platform@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/-/blob/src/Ushahidi/Modules/V5/Policies/CollectionPostPolicy.php?L19:7-19:27
 INFO screenshot docs/screenshots/ui-2026-10-27-sourcegraph.png
 INFO screenshot docs/screenshots/ui-2026-10-27-codesearch.png
 PASS Code Search panel spans the page (single column)
@@ -52,6 +54,10 @@ PASS sub-concepts appear inside the opened concept | 4 sub-concepts
 PASS a sub-concept opens the same way
 INFO screenshot docs/screenshots/ui-2026-10-27-concepts.png
 PASS the concept filter narrows the list | 2 of 10
+PASS Investigate (rule-based) produces a report with the six headings | Likely cause | Where the data enters | The path it takes | Tests that should catch it | Recent changes | What to check first
+PASS the investigation shows evidence cards
+PASS the investigation is marked as a rule-based trace
+INFO screenshot docs/screenshots/ui-2026-10-27-investigate.png
 PASS no Insights tab
 SKIP ask a question, citation badge, diagram, Explain click | --no-ask
 PASS history: 1 SAVED | nav badge 1

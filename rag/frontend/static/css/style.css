@@ -1209,3 +1209,25 @@ a.meta-chip.link:hover { background: color-mix(in srgb, var(--violet) 12%, trans
 @media (max-width: 640px) { .concept-counts { display: none; } .concept-body { padding-left: 1rem; } }
 
 .general-card .card-body { font-size: 0.85rem; color: var(--text-2); }
+
+/* ---------- investigate ---------- */
+.investigate-form { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.4rem; }
+.investigate-form textarea { width: 100%; resize: vertical; min-height: 4.5rem; padding: 0.75rem 0.9rem; border-radius: 14px; border: 1px solid var(--line-2); background: var(--surf); color: var(--text); font: inherit; line-height: 1.5; }
+.investigate-form textarea:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 22%, transparent); }
+.investigate-controls { display: flex; align-items: center; gap: 0.6rem; }
+.investigate-controls .spacer { flex: 1; }
+.send-btn.wide { width: auto; padding: 0 1rem; gap: 0.4rem; border-radius: 12px; }
+.pill-violet { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 40%, transparent); }
+.crew-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem; margin: 0.9rem 0; }
+.crew-step { border: 1px solid var(--line); border-radius: 12px; padding: 0.6rem 0.7rem; display: flex; flex-direction: column; gap: 0.15rem; color: var(--text-3); }
+.crew-step i { font-size: 1.1rem; color: var(--text-3); }
+.crew-step .crew-name { font-weight: 700; color: var(--text-2); }
+.crew-step .crew-what { font-size: 0.76rem; }
+.crew-step.active { border-color: var(--violet); color: var(--text); background: color-mix(in srgb, var(--violet) 8%, transparent); }
+.crew-step.active i, .crew-step.active .crew-name { color: var(--violet); }
+.crew-note { grid-column: 1 / -1; font-size: 0.78rem; }
+.investigate-result { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.8rem; }
+.crew-card .card-header { display: flex; align-items: center; gap: 0.5rem; }
+.crew-detail { border: 1px solid var(--line); border-radius: 10px; padding: 0.45rem 0.7rem; margin-bottom: 0.45rem; }
+.crew-detail summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 0.4rem; }
+.crew-detail .markdown-body { margin-top: 0.5rem; font-size: 0.86rem; }

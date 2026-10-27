@@ -103,7 +103,7 @@ templates = Jinja2Templates(directory=FRONTEND_DIR / "templates")
 # The settings are read from config.py when it defines them, else from
 # the environment (config.py has already loaded the project's .env).
 
-LLM_PATHS = frozenset({"/api/ask", "/api/explain", "/api/refactor"})
+LLM_PATHS = frozenset({"/api/ask", "/api/explain", "/api/refactor", "/api/investigate"})
 
 TOKEN_HEADER = "X-Hub-Token"
 
@@ -1013,6 +1013,27 @@ def path(topic: str = Query(min_length=2, max_length=300), repo: Optional[str] =
     import rag_api
 
     return run_pipeline(lambda: rag_api.learning_path(topic, repo))
+
+
+class IncidentRequest(BaseModel):
+    """An incident described in plain words for the Investigate tab."""
+
+    incident: str = Field(min_length=10, max_length=1500)
+    use_ai: bool = True
+    model: Optional[str] = Field(default=None, max_length=100)
+
+
+@app.post("/api/investigate")
+def investigate(req: IncidentRequest):
+    """
+    Incident investigation: a rule-based trace (always) and, with use_ai, a
+    crew of four AI agents (finder, tracer, checker, writer) over the hub's
+    tools. Returns the report, per-agent steps, evidence cards, endpoints,
+    token usage and timings. Guarded like the other LLM endpoints.
+    """
+    import investigate as investigation
+
+    return run_pipeline(lambda: investigation.run_investigation(req.incident, model=req.model or None, use_ai=req.use_ai))
 
 
 @app.get("/api/concepts")

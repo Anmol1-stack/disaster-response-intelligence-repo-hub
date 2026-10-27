@@ -7,8 +7,8 @@ below was checked against the code.
 The hub is a website where a volunteer developer types a question about the
 Ushahidi crisis-mapping code ("Where is an incoming SMS report parsed?") and
 gets the exact files and an explanation. The features below were added on top
-of that. The sidebar now reads: Ask, Code Search, API Catalog, Concept Map,
-Test Dataset, History.
+of that. The sidebar now reads: Ask, Investigate, Code Search, API Catalog,
+Concept Map, Test Dataset, History.
 
 ## Two labels that explain how the hub treated your question
 
@@ -140,6 +140,32 @@ before you edit, how many other places depend on the code and whether any test
 touches it.
 
 ## New tabs in the sidebar
+
+### 7b. Investigate: a team of AI agents on an incident
+
+Describe a problem in plain words, for example "SMS reports from Twilio are
+arriving with an empty message text", and click *Investigate*. Four AI agents
+then work like a small team, one after another, each using the hub's own
+tools:
+
+- the **Finder** searches the code and the API catalog for where that data
+  enters the system;
+- the **Tracer** follows the code path from there, using the same impact
+  analysis as the Impact button;
+- the **Checker** looks up which tests cover the suspicious steps and what
+  changed in those files recently;
+- the **Writer** turns the findings into a short incident report with fixed
+  headings: likely cause, where the data enters, the path it takes, tests that
+  should catch it, recent changes, and what to check first.
+
+Under the report you get the evidence cards the trace found, the matching
+endpoints, and a collapsible section showing what each agent found. A run
+takes one to three minutes and about 10 AI calls (roughly 10,000 tokens).
+
+Switch *AI agents* off and the same evidence is gathered in a second by rules
+alone, with a templated report; this is also what you get automatically when
+the AI is unavailable. Built with CrewAI; the agents run through the hub's
+own key chain and limits.
 
 ### 8. API Catalog
 

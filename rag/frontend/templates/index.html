@@ -41,6 +41,9 @@
                 <button class="tab-btn active" data-tab="home">
                     <span class="nav-icon"><i class="ph ph-chat-circle-dots"></i></span> Ask
                 </button>
+                <button class="tab-btn" data-tab="investigate">
+                    <span class="nav-icon"><i class="ph ph-detective"></i></span> Investigate <span class="tag tag-violet">agents</span>
+                </button>
                 <button class="tab-btn" data-tab="codesearch">
                     <span class="nav-icon"><i class="ph ph-magnifying-glass"></i></span> Code Search <span class="tag tag-teal">instant</span>
                 </button>
@@ -146,6 +149,36 @@
             </section>
 
             <!-- CODE SEARCH TAB -->
+
+            <section id="investigate" class="tab-content">
+                <div class="page-container glass-panel">
+                    <div class="page-head">
+                        <h2>Investigate</h2>
+                        <span class="pill pill-violet"><i class="ph ph-detective"></i> a crew of 4 AI agents · finder, tracer, checker, writer</span>
+                    </div>
+                    <p class="subtitle">Describe what is going wrong in plain words. Four AI agents investigate like a team: one finds where the data enters, one follows the code path, one checks tests and recent changes, one writes a short incident report with the files to open first. Without AI agents you get the same evidence as a quick rule-based trace.</p>
+                    <div class="investigate-form">
+                        <textarea id="incidentInput" rows="3" maxlength="1500" placeholder="e.g. SMS reports from Twilio are arriving with an empty message text since yesterday"></textarea>
+                        <div class="investigate-controls">
+                            <label class="switch" title="On: the four AI agents run (about 10 AI calls, 1-3 minutes). Off: an instant rule-based trace with no AI call.">
+                                <input type="checkbox" id="investigateAi" checked>
+                                <span class="switch-track"></span>
+                                <span class="switch-label">AI agents</span>
+                            </label>
+                            <span class="spacer"></span>
+                            <button class="send-btn wide" id="investigateBtn" title="Investigate"><i class="ph ph-detective"></i> Investigate</button>
+                        </div>
+                        <div class="path-suggestions">
+                            <button type="button" class="chip-btn" data-incident="SMS reports from Twilio are arriving with an empty message text">Empty Twilio SMS reports</button>
+                            <button type="button" class="chip-btn" data-incident="A volunteer with the editor role cannot update posts, the API answers 403">Editor cannot update posts</button>
+                            <button type="button" class="chip-btn" data-incident="Posts created through the v5 API are missing their map location">Posts lose their map location</button>
+                            <button type="button" class="chip-btn" data-incident="Email reports are no longer being collected from the mailbox">Email reports stopped</button>
+                        </div>
+                    </div>
+                    <div id="investigateProgress" class="investigate-progress hidden"></div>
+                    <div id="investigateResult" class="investigate-result"></div>
+                </div>
+            </section>
 
             <section id="concepts" class="tab-content">
                 <div class="page-container glass-panel">
