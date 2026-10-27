@@ -160,7 +160,8 @@ tools:
 
 Under the report you get the evidence cards the trace found, the matching
 endpoints, and a collapsible section showing what each agent found. A run
-takes one to three minutes and about 10 AI calls (roughly 10,000 tokens).
+takes about three minutes and at most 13 AI calls; after each run the page
+shows the exact number of AI calls and tokens it used.
 
 Switch *AI agents* off and the same evidence is gathered in a second by rules
 alone, with a templated report; this is also what you get automatically when
