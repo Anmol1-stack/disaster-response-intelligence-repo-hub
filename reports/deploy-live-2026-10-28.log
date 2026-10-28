@@ -1,0 +1,22 @@
+== before
+git@github.com:Anmol1-stack/disaster-response-intelligence-repo-hub.git
+8dbc8d6 2026-10-25 fix(insights): 'answered by an LLM' counts fresh answers only, not cached repeats
+/dev/root        19G  9.7G  8.7G  53% /
+Mem:            7776        1256        5835           3         952        6520
+disaster-response-rag-rag-1 Up 18 minutes (healthy) disaster-response-rag
+== update
+c0b76c4 2026-10-28 build: CrewAI in the Docker image (WITH_AGENTS=0 skips it); ui_check takes the access token; feature_coverage --out
+== build (old container keeps running)
+
+#17 resolving provenance for metadata file
+#17 DONE 0.0s
+ Image disaster-response-rag Built 
+== smoke test of the new image
+ok, crewai 1.15.30
+== switch over
+ Container disaster-response-rag-rag-1 Recreated 
+ Container disaster-response-rag-rag-1 Starting 
+ Container disaster-response-rag-rag-1 Started 
+/dev/root        19G   12G  7.0G  63% /
+disaster-response-rag-rag-1 Up Less than a second (health: starting)
+== done

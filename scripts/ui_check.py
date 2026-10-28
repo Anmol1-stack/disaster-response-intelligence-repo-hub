@@ -471,10 +471,11 @@ def check_evidence_cards(ui, stats, ask):
     # cached afterwards): the cake question is refused as out of scope. Without a working key the plain
     # "Not enough evidence" refusal shows instead; both count.
     abstain = ui.find("#chatMessages .abstain-card")
-    header = abstain[0].text.split("\n")[0] if abstain else ""
+    # textContent: Selenium's .text is empty for a card scrolled out of the visible pane
+    card_text = " ".join(ui.js("return arguments[0].textContent", abstain[0]).split()) if abstain else ""
     ui.check("off-topic question is refused (out of scope, or not enough evidence without a key)",
-             bool(abstain) and ("Out of scope" in header or "Not enough evidence" in header) and bool(ui.find("#chatMessages .meta-chip.evidence.bad")),
-             (abstain[0].text.replace("\n", " ")[:120] if abstain else "no abstain card"))
+             bool(abstain) and ("Out of scope" in card_text or "Not enough evidence" in card_text) and bool(ui.find("#chatMessages .meta-chip.evidence.bad")),
+             card_text[:120] if abstain else "no abstain card")
     ui.check("the refusal still lists the closest code", len(items) >= 3, f"{len(items)} cards")
     if not items:
         return
@@ -597,6 +598,7 @@ def check_scenarios(ui):
     links = [a.get_attribute("href") for a in ui.find("#scenarioPlayer .scenario-step a.source-link")]
     ui.check("the first story opens on step 1 with a link to its exact lines", bool(step) and number.startswith("Step 1 of")
              and any("#L" in str(h) for h in links), f"{number} | {links[0] if links else '-'}")
+    time.sleep(0.6)   # the step card fades in
     ui.shot("scenarios")
     ui.js("arguments[0].click()", ui.one('#scenarioPlayer [data-action="scenario-next"]'))
     time.sleep(0.4)

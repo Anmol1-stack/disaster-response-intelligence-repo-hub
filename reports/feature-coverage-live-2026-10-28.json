@@ -1,0 +1,63 @@
+{
+ "when": "2026-10-28 21:04",
+ "base": "https://13-210-119-136.sslip.io",
+ "scenarios": [
+  {
+   "id": "sms-flood-report",
+   "version": "shared",
+   "steps": 9,
+   "index": 9,
+   "routes": 0,
+   "routes_found": 0
+  },
+  {
+   "id": "web-report",
+   "version": "v5",
+   "steps": 7,
+   "index": 7,
+   "routes": 1,
+   "routes_found": 1
+  },
+  {
+   "id": "web-report",
+   "version": "v3",
+   "steps": 7,
+   "index": 7,
+   "routes": 1,
+   "routes_found": 1
+  },
+  {
+   "id": "csv-import",
+   "version": "v5",
+   "steps": 5,
+   "index": 5,
+   "routes": 3,
+   "routes_found": 3
+  },
+  {
+   "id": "verify-and-notify",
+   "version": "v5",
+   "steps": 5,
+   "index": 5,
+   "routes": 1,
+   "routes_found": 1
+  }
+ ],
+ "examples": {
+  "endpoints": 215,
+  "write endpoints": 83,
+  "with a form request": 46,
+  "with parsed rules": 42,
+  "with a passing Ushahidi test": 133,
+  "with expected status codes": 136,
+  "write: body from a test": 49,
+  "write: body from the rules": 21,
+  "write: no body": 13
+ },
+ "code_map": {
+  "files": 1384,
+  "references": 5848,
+  "concept links": 53,
+  "files in no concept": 234
+ }
+}
