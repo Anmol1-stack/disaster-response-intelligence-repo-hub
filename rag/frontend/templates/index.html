@@ -44,6 +44,9 @@
                 <button class="tab-btn" data-tab="investigate">
                     <span class="nav-icon"><i class="ph ph-detective"></i></span> Investigate <span class="tag tag-violet">agents</span>
                 </button>
+                <button class="tab-btn" data-tab="scenarios">
+                    <span class="nav-icon"><i class="ph ph-path"></i></span> Scenarios
+                </button>
                 <button class="tab-btn" data-tab="codesearch">
                     <span class="nav-icon"><i class="ph ph-magnifying-glass"></i></span> Code Search <span class="tag tag-teal">instant</span>
                 </button>
@@ -180,19 +183,53 @@
                 </div>
             </section>
 
+            <section id="scenarios" class="tab-content">
+                <div class="page-container glass-panel">
+                    <div class="page-head">
+                        <h2>Scenarios</h2>
+                        <span class="pill pill-teal"><i class="ph ph-path"></i> real stories through the code · no AI call</span>
+                    </div>
+                    <p class="subtitle">Pick a story and follow it step by step, from the moment a report is sent to the moment partners hear about it. Each step says in plain words what happens, opens the exact code, and shows what the data looks like. For the web report you can also compare the older V3 API with today's V5 API.</p>
+                    <div id="scenarioPicker" class="scenario-picker"><div class="empty-state"><i class="ph ph-path"></i>Loading the stories…</div></div>
+                    <div id="scenarioPlayer" class="scenario-player"></div>
+                </div>
+            </section>
+
+
             <section id="concepts" class="tab-content">
                 <div class="page-container glass-panel">
                     <div class="page-head">
                         <h2>Concept Map</h2>
                         <span class="pill pill-teal"><i class="ph ph-compass"></i> learn the code base · no AI call while you browse</span>
                     </div>
-                    <p class="subtitle">New to Ushahidi? Start here, no names needed. Each concept opens into a plain-English briefing: what it is, how it works, where to start reading, what to learn next, and ready-made questions for Ask. Sub-concepts open the same way.</p>
-                    <div class="search-box compact">
-                        <i class="ph ph-funnel search-icon"></i>
-                        <input type="text" id="conceptFilter" placeholder="Filter concepts: sms, permission, export, survey…" autocomplete="off" maxlength="100" aria-label="Filter concepts">
+                    <p class="subtitle">New to Ushahidi? Start here, no names needed. <strong>Explanations</strong>: each concept opens into a plain-English briefing (what it is, how it works, where to start reading, what to learn next). <strong>Connections</strong>: see how the concepts and their classes depend on each other, and what a change to one file would touch.</p>
+                    <div class="segmented view-switch" role="tablist" aria-label="Concept Map view">
+                        <button type="button" role="tab" class="seg-btn active" data-action="map-view" data-view="read"><i class="ph ph-book-open"></i> Explanations</button>
+                        <button type="button" role="tab" class="seg-btn" data-action="map-view" data-view="graph"><i class="ph ph-graph"></i> Connections</button>
                     </div>
-                    <div id="conceptMeta" class="code-search-meta"></div>
-                    <div id="conceptMap" class="concept-grid"><div class="empty-state"><i class="ph ph-compass"></i>Loading the concepts…</div></div>
+                    <div id="conceptReadView">
+                        <div class="search-box compact">
+                            <i class="ph ph-funnel search-icon"></i>
+                            <input type="text" id="conceptFilter" placeholder="Filter concepts: sms, permission, export, survey…" autocomplete="off" maxlength="100" aria-label="Filter concepts">
+                        </div>
+                        <div id="conceptMeta" class="code-search-meta"></div>
+                        <div id="conceptMap" class="concept-grid"><div class="empty-state"><i class="ph ph-compass"></i>Loading the concepts…</div></div>
+                    </div>
+                    <div id="codeMapView" class="codemap hidden">
+                        <div class="codemap-toolbar">
+                            <div class="search-box compact codemap-search">
+                                <i class="ph ph-magnifying-glass search-icon"></i>
+                                <input type="text" id="codeMapSearch" placeholder="Find a class or file: PostRepository, TwilioController…" autocomplete="off" maxlength="100" aria-label="Find a class or file">
+                                <div id="codeMapSuggest" class="suggest hidden"></div>
+                            </div>
+                            <nav id="codeMapCrumbs" class="crumbs" aria-label="Where you are in the map"></nav>
+                        </div>
+                        <div class="codemap-layout">
+                            <div id="codeMapCanvas" class="codemap-canvas"></div>
+                            <aside id="codeMapPanel" class="codemap-panel"></aside>
+                        </div>
+                        <div id="codeMapLegend" class="scenario-legend codemap-legend"></div>
+                    </div>
                 </div>
             </section>
 

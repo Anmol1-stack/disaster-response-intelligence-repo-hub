@@ -1056,6 +1056,78 @@ def concept(concept_id: str, repo: Optional[str] = Query(default=None, max_lengt
     return run_pipeline(lambda: rag_api.concept_detail(concept_id, repo))
 
 
+@app.get("/api/scenarios")
+def scenarios_outline(repo: Optional[str] = Query(default=None, max_length=100)):
+    """The scenario walkthroughs: real disaster-response stories followed through the code. No LLM."""
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.scenario_outline(repo))
+
+
+@app.get("/api/scenarios/{scenario_id}")
+def scenario(scenario_id: str, repo: Optional[str] = Query(default=None, max_length=100)):
+    """One scenario, every step with its exact lines, route declaration and (V3 vs V5) comparison. No LLM."""
+    import rag_api
+
+    if not re.fullmatch(r"[a-z0-9-]{1,60}", scenario_id):
+
+        return error_json(404, f"No scenario {scenario_id!r}.")
+
+    return run_pipeline(lambda: rag_api.scenario_detail(scenario_id, repo))
+
+
+@app.get("/api/codemap")
+def codemap(repo: Optional[str] = Query(default=None, max_length=100)):
+    """Code map, first view: the concepts and how many file dependencies run between them. No LLM."""
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.code_map(repo))
+
+
+@app.get("/api/codemap/concept/{concept_id}")
+def codemap_concept(concept_id: str, repo: Optional[str] = Query(default=None, max_length=100)):
+    """One concept's most connected classes, by role, and the links among them. No LLM."""
+    import rag_api
+
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", concept_id):
+
+        return error_json(404, f"No concept {concept_id!r}.")
+
+    return run_pipeline(lambda: rag_api.code_map_concept(concept_id, repo))
+
+
+@app.get("/api/codemap/file")
+def codemap_file(path: str = Query(min_length=1, max_length=500), repo: Optional[str] = Query(default=None, max_length=100)):
+    """One PHP file: who uses it, what it uses, and the blast radius of changing it. No LLM."""
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.code_map_file(path, repo))
+
+
+@app.get("/api/codemap/search")
+def codemap_search(q: str = Query(min_length=2, max_length=100), repo: Optional[str] = Query(default=None, max_length=100)):
+    """Classes and files whose name or path contains q, for the code map's search box. No LLM."""
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.code_map_search(q, repo))
+
+
+@app.get("/api/catalog/example")
+def catalog_example(
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "ANY"],
+    path: str = Query(min_length=1, max_length=300),
+    repo: Optional[str] = Query(default=None, max_length=100),
+):
+    """
+    Example request for one catalog endpoint: its form request's rules, a body
+    from Ushahidi's own tests (or generated from the rules), cURL, and the
+    status codes the tests expect. No LLM.
+    """
+    import rag_api
+
+    return run_pipeline(lambda: rag_api.catalog_example(method, path, repo))
+
+
 @app.get("/api/stats")
 def stats():
     """Index size per repository, pinned commits, models, prompt versions, whether the LLM is configured."""

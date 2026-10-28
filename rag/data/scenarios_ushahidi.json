@@ -1,0 +1,276 @@
+{
+  "repo": "ushahidi",
+  "commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+  "note": "Written by hand from the code at the pinned commit (2026-10-28). Every step names a real file and method; scenarios.py looks up its lines in the index, tests/test_scenarios.py checks each one exists. Data blocks are example values, not live data.",
+  "scenarios": [
+    {
+      "id": "sms-flood-report",
+      "title": "A citizen texts about a flash flood",
+      "actor": "Citizen with a basic phone",
+      "icon": "ph-chat-text",
+      "story": "Amina texts “Flash flood on Mombasa Road, 3 cars stuck” to the deployment's Twilio number. Moments later it is a message in the inbox and a report waiting for a coordinator.",
+      "versions": [
+        {
+          "id": "shared",
+          "label": "Shared intake code",
+          "note": "Incoming SMS does not go through the V3 or V5 API: every SMS provider uses the same intake code, so there is one path for both.",
+          "steps": [
+            {
+              "layer": "entry", "title": "Twilio forwards the text to the platform",
+              "file": "src/Ushahidi/DataSource/Twilio/Twilio.php", "symbol": "Twilio::registerRoutes",
+              "what": "Each SMS provider registers its own webhook. Twilio's is POST /sms/twilio, and Twilio calls it once for every text that reaches the number.",
+              "data": {"From": "+254712345678", "To": "+254700000123", "Body": "Flash flood on Mombasa Road, 3 cars stuck", "MessageSid": "SM2c1f…", "AccountSid": "AC…"}
+            },
+            {
+              "layer": "check", "title": "The Twilio handler checks the caller and cleans the numbers",
+              "file": "src/Ushahidi/DataSource/Twilio/TwilioController.php", "symbol": "TwilioController::handleRequest",
+              "what": "A wrong AccountSid is refused with 403. It tells WhatsApp apart from plain SMS and removes spaces, dashes and brackets from the phone numbers, because that is how the database stores them.",
+              "data": {"type": "sms", "from": "+254712345678", "to": "+254700000123", "contact_type": "phone", "message": "Flash flood on Mombasa Road, 3 cars stuck", "data_source_message_id": "SM2c1f…"}
+            },
+            {
+              "layer": "logic", "title": "Shared data-source code adds the survey settings",
+              "file": "src/Ushahidi/DataSource/DataSourceController.php", "symbol": "DataSourceController::save",
+              "what": "Every provider's handler ends here. It adds which survey incoming texts should fill (the source's inbound form) and which survey field gets the title, message, date and location, then passes everything to storage.",
+              "data": {"source": "twilio", "inbound_form_id": 2, "inbound_fields": {"Message": "<key of the survey's description field>"}}
+            },
+            {
+              "layer": "logic", "title": "Storage runs the “receive message” use case",
+              "file": "src/Ushahidi/DataSource/DataSourceStorage.php", "symbol": "DataSourceStorage::receive",
+              "what": "It packs the message into a payload and runs ReceiveMessage. Failures become clear replies to the provider: 404 not found, 403 not allowed, 422 invalid, 400 bad request, 500 anything else."
+            },
+            {
+              "layer": "store", "title": "The sender becomes a contact and the message is saved",
+              "file": "src/Ushahidi/Core/Usecase/Message/ReceiveMessage.php", "symbol": "ReceiveMessage::interact",
+              "what": "The message is validated, then the phone number is looked up: a first-time sender is saved as a new contact. The message is stored in the inbox with that contact, and a “message.receive” event is fired.",
+              "data": {"message_id": 812, "contact_id": 57, "event": "message.receive"}
+            },
+            {
+              "layer": "after", "title": "Two listeners are waiting for that event",
+              "file": "src/Ushahidi/Modules/V3/EventSubscriber.php", "symbol": "EventSubscriber::subscribe",
+              "what": "One handles targeted surveys (questions sent to a list of contacts). The other, CreatePostFromMessage, turns an ordinary message into a report."
+            },
+            {
+              "layer": "logic", "title": "The text is turned into a report",
+              "file": "src/Ushahidi/Modules/V3/Listener/CreatePostFromMessage.php", "symbol": "CreatePostFromMessage::createPost",
+              "what": "The message text becomes the report's content. If the source is linked to a survey, the title, message, date and any location point are also copied into that survey's fields.",
+              "data": {"title": null, "content": "Flash flood on Mombasa Road, 3 cars stuck", "form_id": 2, "values": {"<description field key>": ["Flash flood on Mombasa Road, 3 cars stuck"]}}
+            },
+            {
+              "layer": "store", "title": "The report is saved",
+              "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php", "symbol": "PostRepository::create",
+              "what": "It fills in the creation time and a post date (now, if the message had none), writes the report and its field values, and emits a “create” event that queues webhooks for partner systems."
+            },
+            {
+              "layer": "reply", "title": "The message is linked to its report",
+              "file": "src/Ushahidi/Modules/V3/Listener/CreatePostFromMessage.php", "symbol": "CreatePostFromMessage::handle",
+              "what": "The new report's id is stored on the message, so the inbox shows which report each text became. If the contact is in the middle of a targeted survey, no report is made: that listener handles the reply instead."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "web-report",
+      "title": "A volunteer submits a report from the app",
+      "actor": "Field volunteer using the web or mobile app",
+      "icon": "ph-note-pencil",
+      "story": "Joseph fills in the “Flood damage” survey and presses Submit. Today's app sends it to the V5 API; older clients used the V3 API for the same job, and both are still in the code.",
+      "versions": [
+        {
+          "id": "v5",
+          "label": "V5 API (current)",
+          "steps": [
+            {
+              "layer": "entry", "title": "The app sends POST /api/v5/posts",
+              "route": "POST /v5/posts",
+              "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php", "symbol": "PostController::store",
+              "what": "The route needs no login: a survey can accept anonymous reports, so whether this person may post is decided a step later, per survey.",
+              "data": {"form_id": 2, "type": "report", "title": "Flooded houses near the river bank", "content": "Water is 1 m deep in 12 houses; families moved to the school.", "status": "draft", "post_content": [{"form_id": 2, "fields": ["…the survey's answers…"]}]}
+            },
+            {
+              "layer": "check", "title": "Laravel checks the body before the controller runs",
+              "file": "src/Ushahidi/Modules/V5/Requests/PostRequest.php", "symbol": "PostRequest::storeRules",
+              "what": "Required: type (report, update or revision) and a title of at most 255 characters. The status must be draft, published or archived, and post_content carries the survey's answers. Any failing rule returns 422 with the field errors."
+            },
+            {
+              "layer": "check", "title": "May this person post to this survey?",
+              "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php", "symbol": "PostPolicy::store",
+              "what": "The V5 policy reuses the older V3 authorizer: it builds a V3 Post entity and asks the same “create” question, so both APIs follow one set of permission rules."
+            },
+            {
+              "layer": "logic", "title": "The request becomes a command",
+              "file": "src/Ushahidi/Modules/V5/Actions/Post/Commands/CreatePostCommand.php", "symbol": "CreatePostCommand::createFromRequest",
+              "what": "A plain object holding only what creating a report needs. A missing status becomes draft, so a coordinator reviews the report before the public sees it."
+            },
+            {
+              "layer": "store", "title": "One handler saves everything in a transaction",
+              "file": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/CreatePostCommandHandler.php", "symbol": "CreatePostCommandHandler::createPost",
+              "what": "Post::create (an Eloquent model), then the completed survey stages, the field values and the translations. If any part fails, everything is rolled back, so no half-saved report is left behind."
+            },
+            {
+              "layer": "after", "title": "An event tells partner systems",
+              "file": "src/Ushahidi/Modules/V5/Listeners/PostCreatedListener.php", "symbol": "PostCreatedListener::handle",
+              "what": "The controller fires PostCreatedEvent; this listener queues a webhook job (event type “create”) so systems subscribed to this deployment hear about the new report."
+            },
+            {
+              "layer": "reply", "title": "The app gets the new report back",
+              "file": "src/Ushahidi/Modules/V5/Http/Resources/Post/PostResource.php", "symbol": "PostResource::toArray",
+              "what": "HTTP 201 with the saved report as JSON: the report's own fields, its translations, the ids of the collections it is in, and the actions this user may take on it (allowed_privileges)."
+            }
+          ]
+        },
+        {
+          "id": "v3",
+          "label": "V3 API (older)",
+          "steps": [
+            {
+              "layer": "entry", "title": "An older client sends POST /api/v3/posts",
+              "route": "POST /v3/posts",
+              "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php", "symbol": "PostsController::store",
+              "what": "The controller does not create anything itself: it asks a factory for the “posts / create” use case and hands it the request body."
+            },
+            {
+              "layer": "logic", "title": "A container map picks the use case and its helpers",
+              "file": "src/Ushahidi/Modules/V3/ContainerConfig/CoreConfig.php", "symbol": "CoreConfig::define",
+              "what": "Lookup tables say that (posts, create) means the CreatePost use case; similar tables pick the validator, repository and formatter. The wiring lives in configuration, not in the controller."
+            },
+            {
+              "layer": "check", "title": "One generic use case checks permission and validity",
+              "file": "src/Ushahidi/Core/Usecase/CreateUsecase.php", "symbol": "CreateUsecase::interact",
+              "what": "The same class creates every kind of record: check the user may create it (the authorizer), check it is valid (the validator), save it with the repository, format the reply."
+            },
+            {
+              "layer": "check", "title": "The V3 validator checks the fields",
+              "file": "src/Ushahidi/Modules/V3/Validator/Post/Create.php", "symbol": "Create::getRules",
+              "what": "Rules for each field plus custom checks, such as a limit on published reports and whether the survey requires approval before publishing."
+            },
+            {
+              "layer": "store", "title": "The repository writes the report",
+              "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php", "symbol": "PostRepository::create",
+              "what": "It sets the creation time and post date, writes the post row, then the field values and tags. The same method saves the reports made from SMS."
+            },
+            {
+              "layer": "after", "title": "A listener queues the webhooks",
+              "file": "src/Ushahidi/Modules/V3/Listener/PostListener.php", "symbol": "PostListener::handle",
+              "what": "The repository emits a “create” event and this listener queues a webhook job: the same job the V5 listener queues."
+            },
+            {
+              "layer": "reply", "title": "A formatter shapes the JSON",
+              "file": "src/Ushahidi/Modules/V3/Formatter/Post.php", "symbol": "Post::__invoke",
+              "what": "The V3 reply is built by a formatter class, where V5 uses a Laravel resource."
+            }
+          ]
+        }
+      ],
+      "compare": {
+        "title": "Same job, two generations of the code",
+        "intro": "V5 is where new work goes; V3 still answers older clients. Some V5 parts reuse V3 underneath, such as the permission rules. The “V2” folder in this repository is not an older API: it only imports data from old Ushahidi v2 sites.",
+        "rows": [
+          {"layer": "entry", "aspect": "Entry point", "v3": "PostsController::store, POST /api/v3/posts (login required)", "v5": "PostController::store, POST /api/v5/posts (no login needed: the policy decides)"},
+          {"layer": "check", "aspect": "Field checks", "v3": "V3 Validator (Post\\Create), run inside the use case after the permission check", "v5": "PostRequest (Laravel form request), run before the controller starts"},
+          {"layer": "check", "aspect": "Permission", "v3": "The Post authorizer, called by the use case", "v5": "PostPolicy::store, which calls the same V3 authorizer"},
+          {"layer": "logic", "aspect": "Business logic", "v3": "One generic CreateUsecase for every kind of record", "v5": "A command and a handler per action (CreatePostCommand → CreatePostCommandHandler)"},
+          {"layer": "store", "aspect": "Saving", "v3": "PostRepository writing SQL through a query builder", "v5": "Eloquent model Post::create inside one database transaction"},
+          {"layer": "after", "aspect": "Side effects", "v3": "The repository emits an event; PostListener queues a webhook", "v5": "PostCreatedEvent; PostCreatedListener queues the same webhook job"},
+          {"layer": "reply", "aspect": "Reply", "v3": "Formatter class (V3\\Formatter\\Post)", "v5": "PostResource, HTTP 201"}
+        ],
+        "activity": [
+          {"label": "V3 posts controller", "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php"},
+          {"label": "V5 posts controller", "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php"},
+          {"label": "V5 create handler", "file": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/CreatePostCommandHandler.php"}
+        ]
+      }
+    },
+    {
+      "id": "csv-import",
+      "title": "A partner agency imports a spreadsheet of reports",
+      "actor": "Partner agency with an admin account",
+      "icon": "ph-file-csv",
+      "story": "After a cyclone, a partner agency shares 500 field assessments as a CSV file. An admin uploads it, matches its columns to a survey's fields and starts the import.",
+      "versions": [
+        {
+          "id": "v5",
+          "label": "V5 API (with V3 import code)",
+          "steps": [
+            {
+              "layer": "entry", "title": "Upload the file: POST /api/v5/csv",
+              "route": "POST /v5/csv",
+              "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php", "symbol": "CSVController::store",
+              "what": "CSVRequest checks the upload, a CreateCSVCommand stores the file and its column names, and the policy must allow the user to import (login required).",
+              "data": {"columns": ["Date", "District", "Damage", "Latitude", "Longitude", "Status"], "filename": "cyclone-assessments.csv"}
+            },
+            {
+              "layer": "logic", "title": "Match columns to survey fields: PUT /api/v5/csv/{id}",
+              "route": "PUT /v5/csv/{id}",
+              "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php", "symbol": "CSVController::update",
+              "what": "The admin's mapping (maps_to) says which column fills which survey field. Fixed values, the same for every row (the survey, a status, tags, who may see the reports), are saved with it.",
+              "data": {"maps_to": ["<date field>", "<district field>", "<damage field>", "<location field>.lat", "<location field>.lon", null], "fixed": {"form": 3, "status": "published", "tags": ["cyclone"], "published_to": ["admin"]}}
+            },
+            {
+              "layer": "logic", "title": "Start the import: POST /api/v5/csv/{id}/import",
+              "route": "POST /v5/csv/{id}/import",
+              "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php", "symbol": "CSVController::import",
+              "what": "It reads the stored file, sets up a transformer with the columns, the mapping and the fixed values, marks the job PENDING, and hands all rows to the V3 Import listener. A comment in the code says this call into V3 should be retired.",
+              "data": {"result": {"import": "PENDING"}}
+            },
+            {
+              "layer": "store", "title": "Each row becomes a report in a new collection",
+              "file": "src/Ushahidi/Modules/V3/Listener/Import.php", "symbol": "Import::handle",
+              "what": "A collection named after the file is created. For each row: transform it into a report, turn an empty or “under review” status into draft, save it with the post repository and add it to the collection. At the end the job is marked SUCCESS with the processed and error counts.",
+              "data": {"status": "SUCCESS", "collection_id": 41, "processed": 500, "errors": 0},
+              "watch": "If saving a row fails, the error is counted, but the loop still adds $id to the collection, and $id still holds the previous row's report (nothing at all on the first row). Failed rows are also counted as processed."
+            },
+            {
+              "layer": "after", "title": "Each saved report queues a webhook",
+              "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php", "symbol": "PostRepository::create",
+              "what": "Rows are saved through the same repository method as SMS reports, so each imported report emits a “create” event and partner systems are told, one webhook job per row."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "verify-and-notify",
+      "title": "A coordinator publishes a checked report and partners are told",
+      "actor": "Coordinator in the operations room",
+      "icon": "ph-seal-check",
+      "story": "A coordinator confirms Amina's flood report with a call to the area and publishes it. The change of status reaches the partner systems through a signed webhook.",
+      "versions": [
+        {
+          "id": "v5",
+          "label": "V5 API",
+          "steps": [
+            {
+              "layer": "entry", "title": "PATCH /api/v5/posts/{id} with the new status",
+              "route": "PATCH /v5/posts/{id}",
+              "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php", "symbol": "PostController::patch",
+              "what": "Only the status can be patched today (a TODO in the code says so). An unknown report gives 404, a missing status 422.",
+              "data": {"status": "published"}
+            },
+            {
+              "layer": "check", "title": "May this user change the status?",
+              "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php", "symbol": "PostPolicy::changeStatus",
+              "what": "Answered by the same V3 authorizer as an edit: the report is converted to a V3 Post entity and checked against its “update” rule."
+            },
+            {
+              "layer": "store", "title": "Saved inside a transaction, the event fired after it",
+              "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php", "symbol": "PostController::patch",
+              "what": "The status is saved and committed first; PostUpdatedEvent is fired only after the commit, which a comment in the code says avoids a database deadlock."
+            },
+            {
+              "layer": "after", "title": "A listener queues the webhook",
+              "file": "src/Ushahidi/Modules/V5/Listeners/PostUpdatedListener.php", "symbol": "PostUpdatedListener::handle",
+              "what": "A webhook job with event type “update” is queued for the report. Nothing is sent yet: sending happens in the background."
+            },
+            {
+              "layer": "reply", "title": "A background command sends the signed webhook",
+              "file": "src/Ushahidi/Modules/V3/Console/WebhookCommand.php", "symbol": "WebhookCommand::handle",
+              "what": "php artisan webhook:send picks up queued jobs and POSTs the report to each subscribed URL. Each request carries an X-Ushahidi-Signature made with the webhook's shared secret, so the partner can check it really came from this deployment.",
+              "data": {"headers": {"X-Ushahidi-Signature": "<signature of url + body>"}, "body": {"id": 128, "status": "published", "webhook_uuid": "…"}}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

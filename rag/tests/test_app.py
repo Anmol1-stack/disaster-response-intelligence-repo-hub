@@ -1207,6 +1207,44 @@ def test_concept_endpoints_go_through_rag_api_and_validate_the_id(client, fake_p
     assert client.get("/api/concepts/..%2Fetc").status_code == 404 and seen == ["reports", "nope"]
 
 
+def test_scenario_endpoints_go_through_rag_api_and_validate_the_id(client, fake_pipeline):
+    fake_pipeline.scenario_outline = lambda repo: {"repo": "ushahidi", "scenarios": [{"id": "web-report"}]}
+    seen = []
+
+    def scenario_detail(scenario_id, repo):
+        seen.append(scenario_id)
+        if scenario_id != "web-report":
+            raise fake_pipeline.ChunkNotFoundError(f"No scenario {scenario_id!r}.")
+        return {"id": "web-report", "versions": []}
+
+    fake_pipeline.scenario_detail = scenario_detail
+
+    assert client.get("/api/scenarios").json()["scenarios"] == [{"id": "web-report"}]
+    assert client.get("/api/scenarios/web-report").json() == {"id": "web-report", "versions": []}
+    assert client.get("/api/scenarios/nope").status_code == 404
+    assert client.get("/api/scenarios/Bad_Id").status_code == 404 and seen == ["web-report", "nope"]
+
+
+def test_code_map_and_example_endpoints_forward_and_validate(client, fake_pipeline):
+    calls = []
+    fake_pipeline.code_map = lambda repo: {"nodes": [], "edges": []}
+    fake_pipeline.code_map_concept = lambda concept_id, repo: calls.append(("concept", concept_id)) or {"concept": concept_id}
+    fake_pipeline.code_map_file = lambda path, repo: calls.append(("file", path)) or {"node": {"file": path}}
+    fake_pipeline.code_map_search = lambda q, repo: {"results": [q]}
+    fake_pipeline.catalog_example = lambda method, path, repo: calls.append(("example", method, path)) or {"curl": "curl"}
+
+    assert client.get("/api/codemap").json() == {"nodes": [], "edges": []}
+    assert client.get("/api/codemap/concept/reports").json() == {"concept": "reports"}
+    assert client.get("/api/codemap/concept/Bad_Id").status_code == 404
+    assert client.get("/api/codemap/file", params={"path": "src/A.php"}).json()["node"]["file"] == "src/A.php"
+    assert client.get("/api/codemap/search", params={"q": "p"}).status_code == 422   # at least 2 characters
+    assert client.get("/api/codemap/search", params={"q": "post"}).json() == {"results": ["post"]}
+    assert client.get("/api/catalog/example", params={"method": "POST", "path": "/v5/posts"}).json() == {"curl": "curl"}
+    assert client.get("/api/catalog/example", params={"method": "TRACE", "path": "/v5/posts"}).status_code == 422
+    assert client.get("/api/catalog/example", params={"method": "ANY", "path": "/x"}).status_code == 200   # the catalog has ANY routes
+    assert calls == [("concept", "reports"), ("file", "src/A.php"), ("example", "POST", "/v5/posts"), ("example", "ANY", "/x")]
+
+
 def test_investigate_endpoint_validates_and_forwards(client, fake_pipeline, monkeypatch):
     import types
     seen = []

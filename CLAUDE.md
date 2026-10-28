@@ -20,6 +20,7 @@ rag/                      backend; run every Python command from here
   app.py                  FastAPI: / (UI), POST /api/ask, GET /api/search, GET /api/sourcegraph,
                           POST /api/explain, POST /api/refactor, GET /api/catalog, GET /api/impact,
                           GET /api/history, GET /api/path, GET /api/concepts[/{id}], POST /api/investigate, POST /api/feedback,
+                          GET /api/scenarios[/{id}], GET /api/codemap[/concept/{id}|/file|/search], GET /api/catalog/example,
                           GET /api/insights, GET /api/stats, GET /healthz
   config.py               every setting, env-overridable; loads ../.env
   retrieval.py            vector search + hybrid scoring + LLM rerank (shared by API, CLI, evaluation)
@@ -33,6 +34,12 @@ rag/                      backend; run every Python command from here
                           data/concepts_<repo>.json (written once by tools/build_concepts.py)
   investigate.py          Investigate tab: rule-based incident trace + a CrewAI crew (finder, tracer,
                           checker, writer) over the hub's tools; crewai is optional (dev container only)
+  scenarios.py            Scenarios tab: hand-written crisis stories (data/scenarios_<repo>.json, every step a
+                          real Class::method) joined with the index, API catalog and git history; V3 vs V5 compare
+  api_examples.py         API Catalog "Example request": form-request rules, bodies from Ushahidi's own Behat
+                          tests (or generated from the rules), cURL, the status codes the tests expect
+  depgraph.py             Concept Map "Connections": file dependency graph (imports, namespaces, V3 container
+                          wiring); concept / class / file views and the blast radius of changing a file
   generator.py            answer / explain / refactor generation, parsing, citation check
   llm.py                  Groq key chain, local Ollama fallback, reranker
   prompts.py              versioned prompt registry
@@ -44,7 +51,8 @@ rag/                      backend; run every Python command from here
   data/git_history_ushahidi.json                                per-file git history (tools/build_git_history.py)
   search.py, check_db.py                                        CLI search, database inspection
   tools/                  ai_review, generate_tests, ai_fix, compare_models, coverage_report,
-                          rag_ablation, sourcegraph_eval, tag_repo, groq_key_status (per-key Groq allowance)
+                          rag_ablation, sourcegraph_eval, tag_repo, groq_key_status (per-key Groq allowance),
+                          feature_coverage (scenarios / example requests / code map, from the running app)
   tests/                  unit tests (fakes.py, fixtures/), test_integration.py (marker "integration"),
                           generated/ (AI-generated regression tests, kept only when they pass)
   frontend/               templates/index.html, static/js/script.js, static/css/style.css

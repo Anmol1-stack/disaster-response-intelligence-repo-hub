@@ -1,0 +1,93 @@
+"""
+Coverage of the 2026-10-28 features (Scenarios, Example request, Code map),
+read from a running app: no LLM, no second copy of the embedding model.
+
+- Scenarios: how many steps the index locates exactly ("index"), only in the
+  checkout ("file") or not at all ("missing"); route steps with their route.
+- Example requests: over every API catalog endpoint, how many have a form
+  request with rules, a passing Ushahidi test to copy from, and a body
+  (from a test, or generated from the rules) for each write endpoint.
+- Code map: files, references, links between concepts.
+
+    python tools/feature_coverage.py                      # app on http://localhost:8080
+    python tools/feature_coverage.py --base http://localhost:8001
+Writes reports/feature-coverage-<date>.md / .json.
+"""
+
+import argparse
+import json
+import urllib.parse
+import urllib.request
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+REPORTS_DIR = Path(__file__).resolve().parents[2] / "reports"
+
+
+def get(base, route, **params):
+    url = base.rstrip("/") + route + ("?" + urllib.parse.urlencode(params) if params else "")
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return json.load(response)
+
+
+def measure(base):
+    out = {"scenarios": [], "examples": Counter(), "code_map": {}}
+    for card in get(base, "/api/scenarios")["scenarios"]:
+        detail = get(base, f"/api/scenarios/{card['id']}")
+        for version in detail["versions"]:
+            found = Counter(step["found"] for step in version["steps"])
+            routes = [step for step in version["steps"] if step.get("route")]
+            out["scenarios"].append({"id": card["id"], "version": version["id"], "steps": len(version["steps"]), **found,
+                                     "routes": len(routes), "routes_found": sum(1 for s in routes if s.get("route_info"))})
+    catalog = get(base, "/api/catalog")
+    examples = out["examples"]
+    for endpoint in catalog["endpoints"]:
+        e = get(base, "/api/catalog/example", method=endpoint["method"], path=endpoint["path"])
+        write = endpoint["method"] in ("POST", "PUT", "PATCH")
+        examples["endpoints"] += 1
+        examples["write endpoints"] += write
+        examples["with a form request"] += bool(e["request_class"])
+        examples["with parsed rules"] += bool(e["rules"])
+        examples["with a passing Ushahidi test"] += bool(e["test_example"])
+        examples["with expected status codes"] += bool(e["outcomes"])
+        examples["write: body from a test"] += write and e["body_source"] == "test"
+        examples["write: body from the rules"] += write and e["body_source"] == "rules"
+        examples["write: no body"] += write and not e["body_source"]
+    code_map = get(base, "/api/codemap")
+    out["code_map"] = {"files": code_map["files"], "references": code_map["edge_count"], "concept links": len(code_map["edges"]),
+                       "files in no concept": code_map["unassigned"]}
+    out["examples"] = dict(examples)
+    return out
+
+
+def render(result, when, base):
+    lines = [f"# Feature coverage — {when}", "", f"Command: `python tools/feature_coverage.py --base {base}` (from `rag/`). No LLM call.", "",
+             "## Scenarios", "", "| scenario | version | steps | located in the index | only in the checkout | missing | route steps (found) |",
+             "|---|---|---|---|---|---|---|"]
+    for s in result["scenarios"]:
+        lines.append(f"| {s['id']} | {s['version']} | {s['steps']} | {s.get('index', 0)} | {s.get('file', 0)} | {s.get('missing', 0)} | "
+                     f"{s['routes']} ({s['routes_found']}) |")
+    lines += ["", "## Example requests (every API catalog endpoint)", "", "| measure | endpoints |", "|---|---|"]
+    lines += [f"| {k} | {v} |" for k, v in result["examples"].items()]
+    lines += ["", "## Code map", "", "| measure | value |", "|---|---|"]
+    lines += [f"| {k} | {v:,} |" for k, v in result["code_map"].items()]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base", default="http://localhost:8080")
+    args = parser.parse_args()
+    result = measure(args.base)
+    when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    report = render(result, when, args.base)
+    print(report)
+    REPORTS_DIR.mkdir(exist_ok=True)
+    stem = REPORTS_DIR / f"feature-coverage-{when[:10]}"
+    stem.with_suffix(".md").write_text(report, encoding="utf-8")
+    stem.with_suffix(".json").write_text(json.dumps({"when": when, "base": args.base, **result}, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

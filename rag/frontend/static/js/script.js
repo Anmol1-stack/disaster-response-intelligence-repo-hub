@@ -307,6 +307,8 @@ function switchTab(tabId) {
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
     if (tabId === 'catalog') loadCatalog();
     if (tabId === 'concepts') loadConcepts();
+    if (tabId === 'scenarios') loadScenarios();
+    else pauseScenarioInPlace();
     const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', concepts: 'conceptFilter', investigate: 'incidentInput' }[tabId];
     if (focus) setTimeout(() => $(focus).focus(), 50);
 }
@@ -834,6 +836,578 @@ function filterConcepts() {
 }
 
 // ------------------------------------------------------------
+// Scenarios (GET /api/scenarios, GET /api/scenarios/{id}): real stories followed step by step through the code, no AI
+// ------------------------------------------------------------
+const LAYER_COLORS = { entry: 'var(--blue)', check: 'var(--orange)', logic: 'var(--violet)', store: 'var(--teal)', after: 'var(--pink)', reply: 'var(--green)' };
+const SCENARIO_PLAY_MS = 6000;
+let scenarioList = null;
+const scenarioCache = new Map();
+const scn = { id: null, version: 0, step: 0, compare: false, timer: null };
+
+async function loadScenarios() {
+    if (scenarioList) return;
+    try {
+        scenarioList = await readJson(await apiFetch('/api/scenarios'));
+        const first = (scenarioList.scenarios || [])[0];
+        renderScenarioPicker();
+        if (first) openScenario(first.id);
+    } catch (error) {
+        $('scenarioPicker').innerHTML = renderErrorCard(error.message || 'Could not load the scenarios.', 'Scenarios unavailable');
+    }
+}
+
+function renderScenarioPicker() {
+    $('scenarioPicker').innerHTML = (scenarioList.scenarios || []).map(s => {
+        const versions = s.versions || [];
+        const meta = versions.length > 1
+            ? `${versions.map(v => `${escapeHtml(v.label.split(' (')[0])}: ${v.steps} steps`).join(' · ')}`
+            : `${(versions[0] || {}).steps || 0} steps`;
+        return `
+            <button type="button" class="scenario-card${s.id === scn.id ? ' active' : ''}" data-action="scenario-open" data-id="${escapeHtml(s.id)}">
+                <span class="scenario-icon"><i class="ph ${escapeHtml(s.icon || 'ph-path')}"></i></span>
+                <span class="scenario-card-text">
+                    <span class="scenario-card-title">${escapeHtml(s.title)}</span>
+                    <span class="scenario-card-actor">${escapeHtml(s.actor)}</span>
+                    <span class="scenario-card-meta">${meta}${s.compare ? ' · <i class="ph ph-arrows-left-right"></i> compare' : ''}</span>
+                </span>
+            </button>`;
+    }).join('');
+}
+
+async function openScenario(id) {
+    stopScenarioPlay();
+    Object.assign(scn, { id, version: 0, step: 0, compare: false });
+    renderScenarioPicker();
+    if (!scenarioCache.has(id)) {
+        $('scenarioPlayer').innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Opening the story…</div>`;
+        try {
+            scenarioCache.set(id, await readJson(await apiFetch(`/api/scenarios/${encodeURIComponent(id)}`)));
+        } catch (error) {
+            $('scenarioPlayer').innerHTML = renderErrorCard(error.message || 'Could not open this scenario.', 'Scenario unavailable');
+            return;
+        }
+    }
+    renderScenario();
+}
+
+function scenarioSteps() {
+    const d = scenarioCache.get(scn.id);
+    return ((d && d.versions || [])[scn.version] || {}).steps || [];
+}
+
+function renderScenario() {
+    const d = scenarioCache.get(scn.id);
+    if (!d) return;
+    const versions = d.versions || [];
+    const v = versions[scn.version] || versions[0] || { steps: [] };
+    const switcher = versions.length > 1 || d.compare ? `
+        <div class="segmented" role="tablist" aria-label="Which version of the code">
+            ${versions.map((x, i) => `<button type="button" role="tab" class="seg-btn${!scn.compare && i === scn.version ? ' active' : ''}" data-action="scenario-version" data-index="${i}">${escapeHtml(x.label)}</button>`).join('')}
+            ${d.compare ? `<button type="button" role="tab" class="seg-btn${scn.compare ? ' active' : ''}" data-action="scenario-compare"><i class="ph ph-arrows-left-right"></i> Compare</button>` : ''}
+        </div>` : '';
+    $('scenarioPlayer').innerHTML = `
+        <div class="scenario-head">
+            <span class="scenario-icon big"><i class="ph ${escapeHtml(d.icon || 'ph-path')}"></i></span>
+            <div class="scenario-head-text">
+                <h3>${escapeHtml(d.title)}</h3>
+                <p class="scenario-story">${escapeHtml(d.story)}</p>
+            </div>
+        </div>
+        ${switcher}
+        ${v.note && !scn.compare ? `<p class="scenario-note"><i class="ph ph-info"></i> ${escapeHtml(v.note)}</p>` : ''}
+        ${scn.compare ? scenarioCompareHtml(d) : scenarioStepsHtml(d, v)}`;
+    highlightCode($('scenarioPlayer'));
+}
+
+function scenarioStepsHtml(d, v) {
+    const steps = v.steps || [];
+    if (!steps.length) return '<div class="empty-state"><i class="ph ph-path"></i>No steps.</div>';
+    const i = Math.min(scn.step, steps.length - 1);
+    const layers = d.layers || {};
+    const rail = steps.map((x, k) => `<button type="button" class="rail-dot${k === i ? ' current' : ''}${k < i ? ' done' : ''}" style="--c: ${LAYER_COLORS[x.layer] || 'var(--accent)'}" data-action="scenario-step" data-index="${k}" title="${escapeHtml(`${k + 1}. ${x.title}`)}" aria-label="${escapeHtml(`Step ${k + 1}: ${x.title}`)}">${k + 1}</button>`).join('<span class="rail-line"></span>');
+    return `
+        <div class="scenario-rail" role="tablist" aria-label="Steps">${rail}</div>
+        ${scenarioStepHtml(steps[i], i, steps.length, layers, d.repo)}
+        <div class="scenario-nav">
+            <button type="button" class="chip-btn" data-action="scenario-prev" ${i === 0 ? 'disabled' : ''}><i class="ph ph-arrow-left"></i> Back</button>
+            <button type="button" class="chip-btn play" data-action="scenario-play" title="Move to the next step every ${SCENARIO_PLAY_MS / 1000} seconds"><i class="ph ${scn.timer ? 'ph-pause' : 'ph-play'}"></i> ${scn.timer ? 'Pause' : 'Play the story'}</button>
+            <button type="button" class="chip-btn next" data-action="scenario-next" ${i === steps.length - 1 ? 'disabled' : ''}>Next <i class="ph ph-arrow-right"></i></button>
+        </div>
+        <div class="scenario-legend">${Object.entries(layers).map(([k, label]) => `<span style="--c: ${LAYER_COLORS[k] || 'var(--accent)'}"><i></i>${escapeHtml(label)}</span>`).join('')}</div>`;
+}
+
+function scenarioStepHtml(s, i, total, layers, repo) {
+    repo = repo || defaultRepo();
+    const href = safeUrl(githubUrl(s.file, s.start_line, s.end_line, repo));
+    const r = s.route_info;
+    const routeHref = r ? safeUrl(githubUrl(r.file, r.line, r.line, repo)) : '';
+    const route = r ? `
+        <div class="scenario-route">
+            <span class="http-method ${METHOD_CLASS[r.method] || ''}">${escapeHtml(r.method)}</span>
+            <code>/api${escapeHtml(r.path)}</code>
+            ${middlewareChips(r.middleware)}
+            ${routeHref ? `<a class="source-link" href="${routeHref}" target="_blank" rel="noopener" title="Where the route is declared: ${escapeHtml(r.file)}:${r.line}"><i class="ph ph-signpost"></i> Route</a>` : ''}
+        </div>` : '';
+    const lines = s.start_line ? ` · L${s.start_line}${s.end_line > s.start_line ? `-${s.end_line}` : ''}` : '';
+    return `
+        <article class="scenario-step${scn.timer ? ' playing' : ''}" style="--c: ${LAYER_COLORS[s.layer] || 'var(--accent)'}; --play: ${SCENARIO_PLAY_MS}ms" data-file="${escapeHtml(s.file)}" data-start="${Number(s.start_line) || 1}" data-repo="${escapeHtml(repo)}" data-symbol="${escapeHtml(s.symbol)}">
+            <div class="scenario-step-top">
+                <span class="scenario-num">Step ${i + 1} of ${total}</span>
+                <span class="scenario-layer">${escapeHtml(layers[s.layer] || s.layer)}</span>
+            </div>
+            <h4>${escapeHtml(s.title)}</h4>
+            <p>${escapeHtml(s.what)}</p>
+            ${route}
+            <div class="scenario-code"><code class="concept-symbol">${escapeHtml(s.symbol)}</code><span class="muted">${escapeHtml(s.file)}${lines}</span></div>
+            ${s.data ? `<details class="scenario-data" open><summary><i class="ph ph-brackets-curly"></i> The data at this step <span class="muted">example values</span></summary><pre class="source-code"><code class="language-json">${escapeHtml(JSON.stringify(s.data, null, 2))}</code></pre></details>` : ''}
+            ${s.watch ? `<div class="scenario-watch"><i class="ph ph-warning"></i><div><strong>Worth knowing:</strong> ${escapeHtml(s.watch)}</div></div>` : ''}
+            <div class="source-actions">
+                ${href ? `<a class="source-link" href="${href}" target="_blank" rel="noopener"><i class="ph ph-github-logo"></i> Open the code</a>` : ''}
+                ${s.found === 'index' ? '<button type="button" data-action="scenario-impact" title="What could break if this method changes: callers, endpoints, tests, history (no AI)"><i class="ph ph-tree-structure"></i> Impact</button>' : ''}
+                <button type="button" data-action="scenario-map" title="Who uses this file and what it uses, in the Concept Map (no AI)"><i class="ph ph-graph"></i> Connections</button>
+                <button type="button" data-action="scenario-ask" title="Put a question about this step into Ask"><i class="ph ph-chat-circle-dots"></i> Ask about it</button>
+            </div>
+            <div class="tool-slot"></div>
+        </article>`;
+}
+
+function scenarioCompareHtml(d) {
+    const c = d.compare || {};
+    const rows = (c.rows || []).map(row => `
+        <tr style="--c: ${LAYER_COLORS[row.layer] || 'var(--accent)'}">
+            <th scope="row">${escapeHtml(row.aspect)}</th><td>${escapeHtml(row.v3)}</td><td>${escapeHtml(row.v5)}</td>
+        </tr>`).join('');
+    const activity = (c.activity || []).map(a => `
+        <div class="activity-card">
+            <span class="activity-label">${escapeHtml(a.label)}</span>
+            <strong>${a.commits == null ? '–' : fmtNum(a.commits)}</strong>
+            <span class="muted">commit${a.commits === 1 ? '' : 's'}${a.first ? ` since ${escapeHtml(a.first)}` : ''}${a.last ? `, last ${escapeHtml(a.last)}` : ''}</span>
+        </div>`).join('');
+    return `
+        <div class="scenario-compare">
+            <h4>${escapeHtml(c.title || 'Compare')}</h4>
+            <p class="scenario-story">${escapeHtml(c.intro || '')}</p>
+            <div class="table-scroll"><table class="compare-table">
+                <thead><tr><th></th><th>V3 API (older)</th><th>V5 API (current)</th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table></div>
+            ${activity ? `<h5>Where the work happens now</h5><div class="activity-row">${activity}</div>
+                <p class="muted small">From the git history, counted at today's file paths: changes made before a file moved there are not included.</p>` : ''}
+        </div>`;
+}
+
+// pause without redrawing the step, so an open Impact panel stays where it is
+function pauseScenarioInPlace() {
+    if (!scn.timer) return;
+    stopScenarioPlay();
+    const play = document.querySelector('#scenarioPlayer [data-action="scenario-play"]');
+    if (play) play.innerHTML = '<i class="ph ph-play"></i> Play the story';
+    document.querySelectorAll('#scenarioPlayer .scenario-step.playing').forEach(el => el.classList.remove('playing'));
+}
+
+function stopScenarioPlay() {
+    if (scn.timer) clearInterval(scn.timer);
+    scn.timer = null;
+}
+
+function toggleScenarioPlay() {
+    if (scn.timer) {
+        stopScenarioPlay();
+    } else {
+        if (scn.step >= scenarioSteps().length - 1) scn.step = 0;
+        scn.timer = setInterval(() => {
+            if (scn.step >= scenarioSteps().length - 1) stopScenarioPlay();
+            else scn.step += 1;
+            renderScenario();
+        }, SCENARIO_PLAY_MS);
+    }
+    renderScenario();
+}
+
+function moveScenario(delta) {
+    const steps = scenarioSteps();
+    scn.step = Math.max(0, Math.min(steps.length - 1, scn.step + delta));
+    renderScenario();
+}
+
+// ------------------------------------------------------------
+// Example requests (GET /api/catalog/example): what to send to an endpoint and what comes back, no AI
+// ------------------------------------------------------------
+const exampleCache = new Map();
+const RULE_WORDS = {
+    required: 'required', nullable: 'may be empty', sometimes: 'checked only when sent', filled: 'not empty when sent',
+    present: 'must be sent (may be empty)', string: 'text', integer: 'whole number', numeric: 'number', boolean: 'true or false',
+    array: 'a list', email: 'an email address', date: 'a date', url: 'a web address', json: 'JSON text',
+};
+
+function ruleWords(rule) {
+    const [name, arg] = String(rule).split(/:(.*)/s);
+    if (RULE_WORDS[name]) return RULE_WORDS[name];
+    if (name === 'max') return `at most ${arg}`;
+    if (name === 'min') return `at least ${arg}`;
+    if (name === 'in') return null;   // shown as the allowed values
+    if (name === 'exists') return `must exist in ${String(arg).split(',')[0]}`;
+    if (name === 'unique') return `must be unique in ${String(arg).split(',')[0]}`;
+    if (name === 'same') return `same as ${arg}`;
+    return rule;
+}
+
+async function runExample(row, button) {
+    const slot = row.querySelector('.tool-slot');
+    if (slot.querySelector('.example-result')) { slot.innerHTML = ''; return; }
+    const [method, path] = row.dataset.key.split(' ');
+    const key = `${method} ${path}`;
+    let data = exampleCache.get(key);
+    if (!data) {
+        setBusy(button, true);
+        slot.innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Reading the validation rules and Ushahidi's own tests…</div>`;
+        try {
+            data = await readJson(await apiFetch(`/api/catalog/example?${new URLSearchParams({ method, path })}`));
+            exampleCache.set(key, data);
+        } catch (error) {
+            slot.innerHTML = `<div class="tool-result error">${renderErrorCard(error.message || 'Could not reach the server.', 'Example unavailable')}</div>`;
+            return;
+        } finally {
+            setBusy(button, false);
+        }
+    }
+    slot.innerHTML = exampleHtml(data);
+    highlightCode(slot);
+}
+
+function statusClass(status) {
+    return status < 300 ? 'ok' : status < 500 ? 'warn' : 'bad';
+}
+
+function exampleHtml(d) {
+    const repo = d.repo || defaultRepo();
+    const e = d.endpoint || {};
+    const t = d.test_example;
+    const testLink = (file, line, label) => { const href = safeUrl(githubUrl(file, line, line, repo)); return href ? `<a href="${href}" target="_blank" rel="noopener">${label}</a>` : label; };
+    let request;
+    if (d.body_source === 'test') {
+        request = `<p class="example-source"><i class="ph ph-seal-check"></i> A real request from Ushahidi's own tests: ${testLink(t.file, t.line, `“${escapeHtml(t.scenario)}”`)}, sent as ${escapeHtml(t.as)}, expected ${t.status}.</p>`;
+    } else if (d.body_source === 'rules') {
+        request = `<p class="example-source"><i class="ph ph-magic-wand"></i> No test sends a body here, so this one is made from the validation rules: required fields only, with example values.</p>`;
+    } else if (['POST', 'PUT', 'PATCH'].includes(e.method)) {
+        request = '<p class="example-source"><i class="ph ph-info"></i> No test sends a body to this endpoint and no validation class was found, so there is no example body.</p>';
+    } else {
+        request = `<p class="example-source"><i class="ph ph-info"></i> A ${escapeHtml(e.method)} request has no body${t ? `; Ushahidi's test ${testLink(t.file, t.line, `“${escapeHtml(t.scenario)}”`)} calls it as ${escapeHtml(t.as)}` : ''}.</p>`;
+    }
+    if (d.body != null) request += `<pre class="source-code"><code class="language-json">${escapeHtml(JSON.stringify(d.body, null, 2))}</code></pre>`;
+    const rc = d.request_class;
+    const rcHref = rc ? safeUrl(githubUrl(rc.file, rc.line, rc.line, repo)) : '';
+    const rules = (d.rules || []).map(f => {
+        const words = f.rules.map(ruleWords).filter(Boolean).filter(w => w !== 'required');
+        const allowed = f.allowed ? `one of: ${f.allowed.map(a => `<code>${escapeHtml(String(a))}</code>`).join(' ')}` : '';
+        return `<tr><td><code>${escapeHtml(f.field)}</code></td><td>${f.required ? '<span class="pill pill-amber">required</span>' : '<span class="muted">optional</span>'}</td>
+            <td>${escapeHtml(words.join(', '))}${allowed ? (words.length ? '; ' : '') + allowed : ''}${f.custom.length ? `<span class="muted">${words.length || allowed ? '; ' : ''}custom check: ${escapeHtml(f.custom.join(', '))}</span>` : ''}</td></tr>`;
+    }).join('');
+    const rulesPane = rc ? `
+        <p class="example-source"><i class="ph ph-shield-check"></i> Checked by ${rcHref ? `<a href="${rcHref}" target="_blank" rel="noopener"><code>${escapeHtml(rc.name)}</code></a>` : `<code>${escapeHtml(rc.name)}</code>`}${rc.rules_method ? ` (${escapeHtml(rc.rules_method)}())` : ''} before the controller runs; a failing rule returns 422 with the field errors.</p>
+        ${rules ? `<div class="table-scroll"><table class="rules-table"><thead><tr><th>Field</th><th></th><th>Rule</th></tr></thead><tbody>${rules}</tbody></table></div>` : '<p class="muted">No rules for this HTTP verb.</p>'}`
+        : '<p class="muted">This handler takes no Laravel form request (V3 endpoints validate inside their use case), so there are no rules to list.</p>';
+    const outcomes = (d.outcomes || []).map(o => `<li><span class="meta-chip grounding ${statusClass(o.status)}">${o.status}</span> ${testLink(o.file, o.line, escapeHtml(o.scenario))} <span class="muted">as ${escapeHtml(o.as)}</span></li>`).join('');
+    const counts = Object.entries(d.status_counts || {}).map(([s, n]) => `${s} × ${n}`).join(', ');
+    const res = d.resource;
+    const resHref = res ? safeUrl(githubUrl(res.file, 1, 1, repo)) : '';
+    const responsePane = `
+        ${res ? `<p class="example-source"><i class="ph ph-brackets-curly"></i> The JSON is built at run time by ${resHref ? `<a href="${resHref}" target="_blank" rel="noopener"><code>${escapeHtml(res.name)}</code></a>` : `<code>${escapeHtml(res.name)}</code>`} from the saved record.</p>` : ''}
+        ${t && t.checks && t.checks.length ? `<p class="example-source"><i class="ph ph-check-square"></i> The test checks these properties: ${t.checks.map(c => `<code>${escapeHtml(c)}</code>`).join(' ')}</p>` : ''}
+        ${outcomes ? `<h5>Status codes Ushahidi's tests expect${counts ? ` <span class="muted">(${counts})</span>` : ''}</h5><ul class="outcome-list">${outcomes}</ul>` : '<p class="muted">No Ushahidi test calls this endpoint.</p>'}`;
+    const panes = [['request', 'Request', request], ['curl', 'cURL', `<pre class="source-code"><code class="language-bash">${escapeHtml(d.curl || '')}</code></pre>`],
+        ['rules', `Rules${d.rules && d.rules.length ? ` (${d.rules.length})` : ''}`, rulesPane], ['response', 'What comes back', responsePane]];
+    return `
+        <div class="tool-result example-result">
+            <div class="tool-meta">
+                <span class="tool-title"><i class="ph ph-paper-plane-tilt"></i> Example request</span>
+                <span class="meta-chip">${d.needs_login ? '<i class="ph ph-lock-simple"></i> needs a login token' : '<i class="ph ph-lock-simple-open"></i> no login needed'}</span>
+                <span class="spacer"></span>
+                <button type="button" class="icon-btn" data-action="copy-curl"><i class="ph ph-copy"></i> Copy cURL</button>
+                <button type="button" class="icon-btn" data-action="close-tool" title="Close"><i class="ph ph-x"></i></button>
+            </div>
+            <div class="example-tabs" role="tablist">${panes.map(([id, label], k) => `<button type="button" role="tab" class="seg-btn${k ? '' : ' active'}" data-action="example-tab" data-pane="${id}">${label}</button>`).join('')}</div>
+            ${panes.map(([id, , html], k) => `<div class="example-pane${k ? ' hidden' : ''}" data-pane="${id}">${html}</div>`).join('')}
+            <textarea class="hidden example-curl-text">${escapeHtml(d.curl || '')}</textarea>
+        </div>`;
+}
+
+// ------------------------------------------------------------
+// Code map, the Concept Map's "Connections" view (GET /api/codemap[...]): who depends on whom, no AI
+// ------------------------------------------------------------
+const GROUP_COLORS = { entry: 'var(--blue)', checks: 'var(--orange)', logic: 'var(--violet)', data: 'var(--teal)', other: 'var(--text-3)' };
+const codeMap = { data: null, view: 'concepts', concept: null, file: null, concepts: new Map(), files: new Map(), searchTimer: null };
+
+function conceptColor(id) {
+    const index = ((codeMap.data && codeMap.data.nodes) || []).findIndex(n => n.id === id);
+    return CONCEPT_COLORS[(index < 0 ? 0 : index) % CONCEPT_COLORS.length];
+}
+
+function conceptLabel(id) {
+    const node = ((codeMap.data && codeMap.data.nodes) || []).find(n => n.id === id);
+    return node ? node.name : (id || 'no concept');
+}
+
+function setConceptView(view) {
+    document.querySelectorAll('#concepts [data-action="map-view"]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    $('conceptReadView').classList.toggle('hidden', view !== 'read');
+    $('codeMapView').classList.toggle('hidden', view !== 'graph');
+    if (view === 'graph') loadCodeMap();
+}
+
+async function loadCodeMap() {
+    if (codeMap.data) return renderCodeMap();
+    $('codeMapCanvas').innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Reading which files depend on which…</div>`;
+    try {
+        codeMap.data = await readJson(await apiFetch('/api/codemap'));
+        renderCodeMap();
+    } catch (error) {
+        $('codeMapCanvas').innerHTML = renderErrorCard(error.message || 'Could not load the code map.', 'Code map unavailable');
+    }
+}
+
+async function openMapConcept(id) {
+    if (!codeMap.data) await loadCodeMap();
+    try {
+        if (!codeMap.concepts.has(id)) codeMap.concepts.set(id, await readJson(await apiFetch(`/api/codemap/concept/${encodeURIComponent(id)}`)));
+        Object.assign(codeMap, { view: 'concept', concept: id, file: null });
+        renderCodeMap();
+    } catch (error) {
+        $('codeMapPanel').innerHTML = renderErrorCard(error.message || 'Could not open this concept.', 'Concept unavailable');
+    }
+}
+
+async function openMapFile(path) {
+    if (!codeMap.data) await loadCodeMap();
+    try {
+        if (!codeMap.files.has(path)) codeMap.files.set(path, await readJson(await apiFetch(`/api/codemap/file?${new URLSearchParams({ path })}`)));
+        const d = codeMap.files.get(path);
+        Object.assign(codeMap, { view: 'file', file: path, concept: d.node.concept || codeMap.concept });
+        renderCodeMap();
+    } catch (error) {
+        $('codeMapPanel').innerHTML = renderErrorCard(error.message || 'Could not open this file.', 'File unavailable');
+    }
+}
+
+function renderCodeMap() {
+    if (!codeMap.data) return;
+    if (codeMap.view === 'file' && codeMap.files.has(codeMap.file)) renderFileGraph(codeMap.files.get(codeMap.file));
+    else if (codeMap.view === 'concept' && codeMap.concepts.has(codeMap.concept)) renderConceptClasses(codeMap.concepts.get(codeMap.concept));
+    else renderConceptGraph(codeMap.data);
+    const crumbs = [`<button type="button" class="crumb" data-action="map-home"><i class="ph ph-graph"></i> All concepts</button>`];
+    if (codeMap.view !== 'concepts' && codeMap.concept) crumbs.push(`<button type="button" class="crumb" data-action="map-concept" data-id="${escapeHtml(codeMap.concept)}">${escapeHtml(conceptLabel(codeMap.concept))}</button>`);
+    if (codeMap.view === 'file') crumbs.push(`<span class="crumb current">${escapeHtml(codeMap.files.get(codeMap.file).node.name)}</span>`);
+    $('codeMapCrumbs').innerHTML = crumbs.join('<i class="ph ph-caret-right crumb-sep"></i>');
+}
+
+function truncate(text, n) {
+    text = String(text || '');
+    return text.length > n ? text.slice(0, n - 1) + '…' : text;
+}
+
+// two lines for a long name, split at the space nearest the middle
+function wrapLabel(text, max) {
+    text = String(text || '');
+    if (text.length <= max) return [text];
+    const spaces = [...text.matchAll(/ /g)].map(m => m.index);
+    if (!spaces.length) return [truncate(text, max)];
+    const cut = spaces.reduce((best, i) => (Math.abs(i - text.length / 2) < Math.abs(best - text.length / 2) ? i : best), spaces[0]);
+    return [text.slice(0, cut), truncate(text.slice(cut + 1), max + 4)];
+}
+
+function curvePath(x1, y1, x2, y2) {
+    const dx = Math.max(40, Math.abs(x2 - x1) / 2);
+    return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+}
+
+function boxNode(n, x, y, w, color, extra = '') {
+    return `
+        <g class="cm-node" data-action="map-file" data-path="${escapeHtml(n.file)}" data-node="${escapeHtml(n.file)}" transform="translate(${x},${y})" style="--c: ${color}" tabindex="0" role="button" aria-label="${escapeHtml(`${n.name}, ${(codeMap.data.roles || {})[n.role] || n.role}`)}">
+            <title>${escapeHtml(`${n.name} · ${(codeMap.data.roles || {})[n.role] || n.role}\n${n.file}\nused by ${n.used_by} · uses ${n.uses}`)}</title>
+            <rect width="${w}" height="34" rx="10"></rect>
+            <circle cx="14" cy="17" r="4"></circle>
+            <text x="26" y="21">${escapeHtml(truncate(n.name, Math.floor((w - 34) / 7.2) - (n.area ? n.area.length + 1 : 0)))}${n.area ? `<tspan class="cm-area" dx="5">${escapeHtml(n.area)}</tspan>` : ''}</text>
+            ${extra}
+        </g>`;
+}
+
+function renderConceptGraph(d) {
+    const W = 900, H = 600, cx = W / 2, cy = H / 2;
+    const nodes = d.nodes || [];
+    const hub = nodes.find(n => n.id === 'architecture');
+    const ring = nodes.filter(n => n !== hub);
+    const maxFiles = Math.max(1, ...nodes.map(n => n.files));
+    const pos = {};
+    ring.forEach((n, k) => {
+        const angle = -Math.PI / 2 + (2 * Math.PI * k) / ring.length;
+        pos[n.id] = [cx + Math.cos(angle) * 330, cy + Math.sin(angle) * 205];
+    });
+    if (hub) pos[hub.id] = [cx, cy];
+    const pairs = {};
+    (d.edges || []).forEach(e => {
+        const key = [e.source, e.target].sort().join('|');
+        pairs[key] = pairs[key] || { a: [e.source, e.target].sort()[0], b: [e.source, e.target].sort()[1], weight: 0, parts: [] };
+        pairs[key].weight += e.weight;
+        pairs[key].parts.push(e);
+    });
+    const list = Object.values(pairs).filter(p => pos[p.a] && pos[p.b]);
+    const domain = list.filter(p => !hub || (p.a !== hub.id && p.b !== hub.id));
+    const maxDomain = Math.max(1, ...domain.map(p => p.weight));
+    const maxHub = Math.max(1, ...list.filter(p => !domain.includes(p)).map(p => p.weight));
+    const edgeTitle = (p) => p.parts.map(e => `${conceptLabel(e.source)} → ${conceptLabel(e.target)}: ${e.weight} file link${e.weight === 1 ? '' : 's'}`).join('\n');
+    const edges = list.map(p => {
+        const [x1, y1] = pos[p.a], [x2, y2] = pos[p.b];
+        const spoke = !domain.includes(p);
+        if (!spoke && p.weight < Math.max(2, maxDomain * 0.08)) return '';
+        const width = spoke ? 1 + 3 * (p.weight / maxHub) : 1.2 + 7 * (p.weight / maxDomain);
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        const path = spoke ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} Q${cx + (mx - cx) * 0.25},${cy + (my - cy) * 0.25} ${x2},${y2}`;
+        return `<path class="cm-edge${spoke ? ' spoke' : ''}" data-a="${escapeHtml(p.a)}" data-b="${escapeHtml(p.b)}" d="${path}" style="stroke-width: ${width.toFixed(1)}px"><title>${escapeHtml(edgeTitle(p))}</title></path>`;
+    }).join('');
+    const circles = nodes.map(n => {
+        const [x, y] = pos[n.id];
+        const r = 16 + 24 * Math.sqrt(n.files / maxFiles);
+        return `
+            <g class="cm-concept" data-action="map-concept" data-id="${escapeHtml(n.id)}" data-node="${escapeHtml(n.id)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})" style="--c: ${conceptColor(n.id)}" tabindex="0" role="button" aria-label="${escapeHtml(`${n.name}, ${n.files} files`)}">
+                <title>${escapeHtml(`${n.name}: ${n.files} files\n${n.tagline}`)}</title>
+                <circle r="${r.toFixed(1)}"></circle>
+                ${wrapLabel(n.name, 20).map((line, k) => `<text y="${(r + 17 + 14 * k).toFixed(1)}" class="cm-label">${escapeHtml(line)}</text>`).join('')}
+                <text y="${(r + 17 + 14 * wrapLabel(n.name, 20).length).toFixed(1)}" class="cm-sub">${fmtNum(n.files)} files</text>
+            </g>`;
+    }).join('');
+    $('codeMapCanvas').innerHTML = `<svg class="cm-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Concepts and the dependencies between them">${edges}${circles}</svg>`;
+    const strongest = domain.slice().sort((x, y) => y.weight - x.weight).slice(0, 6);
+    $('codeMapPanel').innerHTML = `
+        <h4>How the parts connect</h4>
+        <p>Each circle is a concept from the explanations, sized by its files. A line means code in one concept refers to code in the other; the thicker, the more references. The centre is the shared building blocks everything leans on.</p>
+        <h5>Strongest links</h5>
+        <ul class="cm-links">${strongest.map(p => `<li><span class="cm-link-names"><span><span class="dot" style="--c: ${conceptColor(p.a)}"></span> ${escapeHtml(conceptLabel(p.a))}</span><span><i class="ph ph-arrows-left-right"></i> <span class="dot" style="--c: ${conceptColor(p.b)}"></span> ${escapeHtml(conceptLabel(p.b))}</span></span><span class="cm-link-count" title="file-level references, both directions">${p.weight}</span></li>`).join('')}</ul>
+        <p class="muted small">Click a concept to see its main classes, or search a class above to see what a change to it would touch. ${fmtNum(d.files)} PHP files, ${fmtNum(d.edge_count)} references; ${fmtNum(d.unassigned)} files belong to no concept.</p>`;
+    $('codeMapLegend').innerHTML = '';
+}
+
+function columnLayout(nodes, x0, width, top, gap) {
+    return nodes.map((n, k) => ({ n, x: x0, y: top + k * gap, w: width }));
+}
+
+function renderConceptClasses(d) {
+    const groups = codeMap.data.groups || [];
+    const used = groups.filter(g => d.nodes.some(n => n.group === g.id));
+    const W = 980, colW = 168, gap = 46, top = 44;
+    const step = used.length > 1 ? (W - 40 - colW) / (used.length - 1) : 0;
+    const placed = {};
+    let rows = 0;
+    used.forEach((g, k) => {
+        const members = d.nodes.filter(n => n.group === g.id);
+        rows = Math.max(rows, members.length);
+        columnLayout(members, 20 + k * step, colW, top, gap).forEach(p => { placed[p.n.file] = p; });
+    });
+    const H = top + rows * gap + 10;
+    const heads = used.map((g, k) => `<text class="cm-col" x="${20 + k * step + colW / 2}" y="22" style="--c: ${GROUP_COLORS[g.id]}">${escapeHtml(g.label)}</text>`).join('');
+    const edges = (d.edges || []).filter(e => placed[e.source] && placed[e.target]).map(e => {
+        const a = placed[e.source], b = placed[e.target];
+        const forward = b.x > a.x;
+        const d1 = forward ? curvePath(a.x + a.w, a.y + 17, b.x, b.y + 17) : `M${a.x},${a.y + 17} C${a.x - 50},${a.y + 17} ${b.x - 50},${b.y + 17} ${b.x},${b.y + 17}`;
+        return `<path class="cm-edge" data-a="${escapeHtml(e.source)}" data-b="${escapeHtml(e.target)}" d="${d1}"></path>`;
+    }).join('');
+    const boxes = Object.values(placed).map(p => boxNode(p.n, p.x, p.y, p.w, GROUP_COLORS[p.n.group] || GROUP_COLORS.other)).join('');
+    $('codeMapCanvas').innerHTML = `<svg class="cm-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Main classes of ${escapeHtml(conceptLabel(d.concept))}">${heads}${edges}${boxes}</svg>`;
+    $('codeMapPanel').innerHTML = `
+        <h4><span class="dot" style="--c: ${conceptColor(d.concept)}"></span>${escapeHtml(conceptLabel(d.concept))}</h4>
+        <p>The ${d.nodes.length} most connected of its ${fmtNum(d.total)} files, left to right in the order a request meets them: where it enters, what checks it, the logic, and the data. Lines are references between them.</p>
+        <p class="muted small">Click a class to see everything that uses it and what changing it would touch.</p>
+        <div class="source-actions"><button type="button" data-action="map-read" data-id="${escapeHtml(d.concept)}"><i class="ph ph-book-open"></i> Read the explanation</button></div>`;
+    $('codeMapLegend').innerHTML = groupLegendHtml();
+}
+
+function groupLegendHtml() {
+    return (codeMap.data.groups || []).map(g => `<span style="--c: ${GROUP_COLORS[g.id]}" title="${escapeHtml(g.roles.map(r => (codeMap.data.roles || {})[r] || r).join(', '))}"><i></i>${escapeHtml(g.label)}</span>`).join('');
+}
+
+function renderFileGraph(d) {
+    const up = d.upstream || [], down = d.downstream || [];
+    const W = 980, boxW = 210, gap = 42, top = 44;
+    const rows = Math.max(up.length + (d.upstream_total > up.length ? 1 : 0), down.length + (d.downstream_total > down.length ? 1 : 0), 1);
+    const H = Math.max(220, top + rows * gap + 10);
+    const cx = (W - 240) / 2, cy = top + ((rows - 1) * gap) / 2;
+    const center = { ...d.node };
+    const more = (count, x, y) => count > 0 ? `<g class="cm-more" transform="translate(${x},${y})"><rect width="${boxW}" height="34" rx="10"></rect><text x="${boxW / 2}" y="21">+ ${count} more</text></g>` : '';
+    const left = up.map((n, k) => ({ n, x: 20, y: top + k * gap }));
+    const right = down.map((n, k) => ({ n, x: W - 20 - boxW, y: top + k * gap }));
+    const edges = left.map(p => `<path class="cm-edge" data-a="${escapeHtml(p.n.file)}" data-b="${escapeHtml(center.file)}" d="${curvePath(p.x + boxW, p.y + 17, cx, cy + 22)}"></path>`).join('')
+        + right.map(p => `<path class="cm-edge" data-a="${escapeHtml(center.file)}" data-b="${escapeHtml(p.n.file)}" d="${curvePath(cx + 240, cy + 22, p.x, p.y + 17)}"></path>`).join('');
+    const boxes = left.concat(right).map(p => boxNode(p.n, p.x, p.y, boxW, GROUP_COLORS[p.n.group] || GROUP_COLORS.other)).join('')
+        + more(d.upstream_total - up.length, 20, top + up.length * gap) + more(d.downstream_total - down.length, W - 20 - boxW, top + down.length * gap);
+    const centerNode = `
+        <g class="cm-node center" transform="translate(${cx},${cy})" style="--c: ${GROUP_COLORS[center.group] || GROUP_COLORS.other}">
+            <title>${escapeHtml(center.file)}</title>
+            <rect width="240" height="44" rx="12"></rect>
+            <text x="120" y="20" class="center-name">${escapeHtml(truncate(center.name, 30))}</text>
+            <text x="120" y="35" class="cm-sub">${escapeHtml(((codeMap.data.roles || {})[center.role] || center.role) + (center.area ? ` · ${center.area}` : ''))}</text>
+        </g>`;
+    const heads = `<text class="cm-col" x="${20 + boxW / 2}" y="22">Used by (${fmtNum(d.upstream_total)})</text><text class="cm-col" x="${W - 20 - boxW / 2}" y="22">Uses (${fmtNum(d.downstream_total)})</text>`;
+    $('codeMapCanvas').innerHTML = `<svg class="cm-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`What uses ${center.name} and what it uses`)}">${heads}${edges}${boxes}${centerNode}</svg>`;
+    $('codeMapPanel').innerHTML = blastPanelHtml(d);
+    $('codeMapLegend').innerHTML = groupLegendHtml();
+}
+
+function blastPanelHtml(d) {
+    const n = d.node, b = d.blast, repo = d.repo || defaultRepo();
+    const href = safeUrl(githubUrl(n.file, null, null, repo));
+    const maxRole = Math.max(1, ...(b.by_role || []).map(r => r.count));
+    const roles = (b.by_role || []).slice(0, 5).map(r => `
+        <div class="cm-bar"><span>${escapeHtml(r.label)}</span><span class="cm-bar-track"><span style="width: ${(100 * r.count / maxRole).toFixed(0)}%"></span></span><span class="muted">${r.count}</span></div>`).join('');
+    const endpoints = (b.endpoints || []).slice(0, 4).map(e => `<li><span class="http-method ${METHOD_CLASS[e.method] || ''}">${escapeHtml(e.method)}</span> <code>${escapeHtml(e.path)}</code></li>`).join('');
+    return `
+        <h4>${escapeHtml(n.name)}${n.area ? ` <span class="cm-area-pill">${escapeHtml(n.area)}</span>` : ''}</h4>
+        <p class="cm-file"><span class="pill" style="--c: ${GROUP_COLORS[n.group] || GROUP_COLORS.other}">${escapeHtml((codeMap.data.roles || {})[n.role] || n.role)}</span>${n.concept ? ` <span class="pill"><span class="dot" style="--c: ${conceptColor(n.concept)}"></span>${escapeHtml(conceptLabel(n.concept))}</span>` : ''}<br><span class="muted">${escapeHtml(n.file)}</span></p>
+        <div class="blast-box ${RISK_STYLES[b.risk] || ''}">
+            <div class="blast-head"><i class="ph ph-target"></i> If you change this file <span class="meta-chip grounding ${RISK_STYLES[b.risk] || ''}" title="A rule of thumb from the counts below, not a guarantee">${escapeHtml(b.risk)} risk</span></div>
+            <ul class="impact-reasons">${(b.reasons || []).map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
+            <p class="small"><strong>${fmtNum(b.direct)}</strong> files use it directly, <strong>${fmtNum(b.two_steps)}</strong> within two steps:</p>
+            ${roles || '<p class="muted small">Nothing depends on it.</p>'}
+            ${endpoints ? `<h5>API endpoints that lead here (${fmtNum(b.endpoint_total)})</h5><ul class="cm-endpoints">${endpoints}</ul>${b.endpoint_total > 4 ? `<p class="muted small">and ${b.endpoint_total - 4} more</p>` : ''}` : ''}
+            ${b.side_effects && b.side_effects.length ? `<h5>Background work in reach</h5><p class="small cm-chips">${b.side_effects.slice(0, 5).map(s => `<code>${escapeHtml(s)}</code>`).join(' ')}${b.side_effects.length > 5 ? ` <span class="muted">+${b.side_effects.length - 5} more</span>` : ''}</p>` : ''}
+        </div>
+        <div class="source-actions">
+            ${href ? `<a class="source-link" href="${href}" target="_blank" rel="noopener"><i class="ph ph-github-logo"></i> Open the code</a>` : ''}
+            <button type="button" data-action="map-ask" data-name="${escapeHtml(n.name)}"><i class="ph ph-chat-circle-dots"></i> Ask about it</button>
+        </div>
+        <p class="muted small">For one method's callers, use the Impact button on a code card.</p>`;
+}
+
+async function searchCodeMap(query, pickFirst = false) {
+    const box = $('codeMapSuggest');
+    if (query.trim().length < 2) { box.classList.add('hidden'); return; }
+    try {
+        const data = await readJson(await apiFetch(`/api/codemap/search?${new URLSearchParams({ q: query.trim() })}`));
+        const results = data.results || [];
+        if (pickFirst && results.length) { box.classList.add('hidden'); openMapFile(results[0].file); return; }
+        box.innerHTML = results.length ? results.map(r => `
+            <button type="button" class="suggest-item" data-action="map-file" data-path="${escapeHtml(r.file)}">
+                <span class="dot" style="--c: ${GROUP_COLORS[r.group] || GROUP_COLORS.other}"></span>
+                <span class="suggest-name">${escapeHtml(r.name)}</span>${r.area ? `<span class="cm-area-pill">${escapeHtml(r.area)}</span>` : ''}
+                <span class="muted">${escapeHtml((codeMap.data && codeMap.data.roles || {})[r.role] || r.role)} · ${escapeHtml(r.file.split('/').slice(-3, -1).join('/'))}</span>
+            </button>`).join('') : '<div class="suggest-empty muted">No class or file matches.</div>';
+        box.classList.remove('hidden');
+    } catch (error) {
+        box.innerHTML = `<div class="suggest-empty muted">${escapeHtml(error.message || 'Search failed.')}</div>`;
+        box.classList.remove('hidden');
+    }
+}
+
+function highlightMapNode(id, on) {
+    const svg = document.querySelector('#codeMapCanvas svg');
+    if (!svg) return;
+    svg.classList.toggle('focus', on);
+    svg.querySelectorAll('.cm-edge').forEach(e => e.classList.toggle('hot', on && (e.dataset.a === id || e.dataset.b === id)));
+    svg.querySelectorAll('[data-node]').forEach(g => {
+        const linked = [...svg.querySelectorAll('.cm-edge.hot')].some(e => e.dataset.a === g.dataset.node || e.dataset.b === g.dataset.node);
+        g.classList.toggle('hot', on && (g.dataset.node === id || linked));
+    });
+}
+
+// ------------------------------------------------------------
 // API Catalog (GET /api/catalog): endpoint -> controller -> method, read from the route files
 // ------------------------------------------------------------
 let catalogData = null;
@@ -869,6 +1443,7 @@ function endpointRowHtml(e, compact = false) {
         code ? `<a class="source-link" href="${code}" target="_blank" rel="noopener" title="${escapeHtml(h.file)} lines ${h.start_line}-${h.end_line}"><i class="ph ph-github-logo"></i> Handler code</a>` : '',
         route ? `<a class="source-link" href="${route}" target="_blank" rel="noopener" title="Where the route is declared: ${escapeHtml(e.route_file)}:${e.route_line}"><i class="ph ph-signpost"></i> Route</a>` : '',
         h && !compact && !h.class_only ? `<button type="button" data-action="catalog-explain" title="Ask the LLM what this handler does"><i class="ph ph-sparkle"></i> Explain</button>` : '',
+        !compact ? `<button type="button" data-action="catalog-example" title="What to send and what comes back, from the validation rules and Ushahidi's own tests (no AI)"><i class="ph ph-paper-plane-tilt"></i> Example request</button>` : '',
         !compact ? `<button type="button" data-action="catalog-ask" title="Put a question about this endpoint into Ask"><i class="ph ph-chat-circle-dots"></i> Ask about it</button>` : '',
     ].join('');
     return `
@@ -1361,6 +1936,86 @@ function runAction(button) {
             }
             break;
         }
+        case 'scenario-open':
+            openScenario(button.dataset.id);
+            break;
+        case 'scenario-version':
+            stopScenarioPlay();
+            Object.assign(scn, { version: Number(button.dataset.index) || 0, step: 0, compare: false });
+            renderScenario();
+            break;
+        case 'scenario-compare':
+            stopScenarioPlay();
+            scn.compare = true;
+            renderScenario();
+            break;
+        case 'scenario-step':
+            stopScenarioPlay();
+            scn.step = Number(button.dataset.index) || 0;
+            renderScenario();
+            break;
+        case 'scenario-prev':
+        case 'scenario-next':
+            stopScenarioPlay();
+            moveScenario(button.dataset.action === 'scenario-next' ? 1 : -1);
+            break;
+        case 'scenario-play':
+            toggleScenarioPlay();
+            break;
+        case 'scenario-impact':
+        case 'scenario-map':
+        case 'scenario-ask': {
+            const step = button.closest('.scenario-step');
+            pauseScenarioInPlace();
+            if (!step) break;
+            if (button.dataset.action === 'scenario-impact') {
+                runImpact(step, { file: step.dataset.file, start_line: Number(step.dataset.start) || 1, repo: step.dataset.repo }, button);
+            } else if (button.dataset.action === 'scenario-map') {
+                switchTab('concepts');
+                setConceptView('graph');
+                openMapFile(step.dataset.file);
+            } else {
+                switchTab('home');
+                fillSearch(`What does ${step.dataset.symbol} do in this flow, and what does it hand over to the next step?`);
+            }
+            break;
+        }
+        case 'catalog-example': {
+            const row = button.closest('.catalog-row');
+            if (row) runExample(row, button);
+            break;
+        }
+        case 'example-tab': {
+            const result = button.closest('.example-result');
+            result.querySelectorAll('.example-tabs .seg-btn').forEach(b => b.classList.toggle('active', b === button));
+            result.querySelectorAll('.example-pane').forEach(pane => pane.classList.toggle('hidden', pane.dataset.pane !== button.dataset.pane));
+            break;
+        }
+        case 'copy-curl':
+            copyText(button.closest('.example-result').querySelector('.example-curl-text').value, button, '<i class="ph ph-copy"></i> Copy cURL');
+            break;
+        case 'map-view':
+            setConceptView(button.dataset.view);
+            break;
+        case 'map-home':
+            Object.assign(codeMap, { view: 'concepts', concept: null, file: null });
+            renderCodeMap();
+            break;
+        case 'map-concept':
+            openMapConcept(button.dataset.id);
+            break;
+        case 'map-file':
+            $('codeMapSuggest').classList.add('hidden');
+            openMapFile(button.dataset.path);
+            break;
+        case 'map-read':
+            setConceptView('read');
+            loadConcepts().then(() => openConcept(button.dataset.id));
+            break;
+        case 'map-ask':
+            switchTab('home');
+            fillSearch(`What does ${button.dataset.name} do, and what depends on it?`);
+            break;
         case 'toggle-history': {
             const hidden = button.nextElementSibling.classList.toggle('hidden');
             button.setAttribute('aria-expanded', String(!hidden));
@@ -1915,6 +2570,23 @@ document.addEventListener('DOMContentLoaded', () => {
     $('searchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') askQuestion(); });
     $('codeSearchInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') runCodeSearch(); });
     $('conceptFilter').addEventListener('input', filterConcepts);
+    $('codeMapSearch').addEventListener('input', (e) => {
+        clearTimeout(codeMap.searchTimer);
+        codeMap.searchTimer = setTimeout(() => searchCodeMap(e.target.value), 220);
+    });
+    $('codeMapSearch').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); clearTimeout(codeMap.searchTimer); searchCodeMap(e.target.value, true); }
+        if (e.key === 'Escape') $('codeMapSuggest').classList.add('hidden');
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.codemap-search')) $('codeMapSuggest').classList.add('hidden'); });
+    $('codeMapCanvas').addEventListener('mouseover', (e) => { const g = e.target.closest('[data-node]'); if (g) highlightMapNode(g.dataset.node, true); });
+    $('codeMapCanvas').addEventListener('mouseout', (e) => { const g = e.target.closest('[data-node]'); if (g && !g.contains(e.relatedTarget)) highlightMapNode(g.dataset.node, false); });
+    // Scenarios: the arrow keys move between steps
+    document.addEventListener('keydown', (e) => {
+        const active = document.querySelector('.tab-content.active');
+        if (!active || active.id !== 'scenarios' || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { pauseScenarioInPlace(); moveScenario(e.key === 'ArrowRight' ? 1 : -1); }
+    });
     $('investigateBtn').addEventListener('click', () => runInvestigation());
     $('incidentInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runInvestigation(); });
     document.querySelectorAll('#investigate [data-incident]').forEach(chip => chip.addEventListener('click', () => runInvestigation(chip.dataset.incident)));

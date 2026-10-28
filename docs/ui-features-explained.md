@@ -168,6 +168,28 @@ alone, with a templated report; this is also what you get automatically when
 the AI is unavailable. Built with CrewAI; the agents run through the hub's
 own key chain and limits.
 
+### 7c. Scenarios: follow a report through the code
+
+Four ready-made stories, no typing and no class names needed: *a citizen
+texts about a flash flood*, *a volunteer submits a report from the app*, *a
+partner agency imports a spreadsheet of reports*, *a coordinator publishes a
+checked report and partners are told*. Each is a row of numbered steps,
+coloured by what happens there (request arrives, checks, logic, saved, side
+effects, reply). A step says in plain words what the code does, opens the
+exact lines on GitHub, shows the route and its login rules for an entry step,
+and shows example data at that point. **Play the story** moves on every six
+seconds; the arrow keys work too. Each step has **Impact**, **Connections**
+and **Ask about it** buttons.
+
+The web report has a **Compare** view: the same job done by the older V3 API
+and today's V5 API, layer by layer, with how often each path still changes in
+the git history. (The "V2" folder in the code is not an older API: it only
+imports data from old Ushahidi v2 sites.)
+
+The stories were written by hand from the code at the pinned commit; a test
+checks that every step's method still exists, and every step is found in the
+index (33 of 33, `reports/feature-coverage-2026-10-28.md`). No AI call.
+
 ### 8. API Catalog
 
 A phone book of the Ushahidi server: all 215 web addresses (endpoints) it
@@ -189,6 +211,29 @@ chips for its rules; a lock means a login is needed. Buttons:
 A filter box and two drop-downs (*All versions* / v5 / v3, *All methods* /
 GET / POST …) narrow the list. Chips at the top count what is shown, how many
 need a login, the route files read and how many are linked to code.
+
+### 8b. Example request (in the API Catalog)
+
+Every endpoint row has an **Example request** button. It answers "what do I
+send, and what comes back?" without installing Ushahidi, and makes no AI
+call. Four tabs:
+
+- **Request:** a real request body copied from Ushahidi's own tests (the
+  Behat `.feature` files), with a link to the test, who sent it and the
+  status it expects. When no test sends a body, one is made from the
+  validation rules (required fields only, example values) and labelled so.
+- **cURL:** a ready command with the full URL, a token header when the route
+  needs a login, and the body.
+- **Rules:** the fields the endpoint's validation class (a Laravel form
+  request such as `PostRequest`) checks, in plain words: required or not,
+  "at most 255", "one of: draft, published, archived".
+- **What comes back:** the class that builds the JSON reply and the status
+  codes Ushahidi's tests expect (for `POST /v5/posts`: 201, 403, 422).
+
+The reply JSON itself is not predicted: the code builds it at run time from
+the saved record. Coverage at the pinned commit is in
+`reports/feature-coverage-2026-10-28.md` (for example, 133 of the 215
+endpoints have a passing test to copy from).
 
 ### 9. Concept Map
 
@@ -216,6 +261,29 @@ The briefings were written once by the AI from the one-line code summaries
 and saved on the server, so browsing the map makes no AI call. The concepts
 themselves come from the code's folder and class names, joined with the
 index, so the file counts are real. A filter box narrows the list.
+
+### 9b. Concept Map: Connections
+
+The Concept Map has two views. **Explanations** is the list above.
+**Connections** draws how the code depends on itself, in three levels, so the
+picture never becomes an unreadable ball of 1,400 files:
+
+1. **All concepts:** one circle per concept, sized by its files; a line means
+   code in one refers to code in the other (thicker = more references).
+2. **One concept:** click a circle to see its 24 most connected classes, left
+   to right in the order a request meets them (entry, checks, logic, data).
+3. **One file:** click a class, or type a name in the search box, to see what
+   uses it (left) and what it uses (right). The side panel answers "what
+   breaks if I change this file?": a rule-of-thumb risk with its reasons, how
+   many files depend on it directly and within two steps, by role, the API
+   endpoints that lead to it, and the background work (listeners, jobs,
+   console commands) in reach.
+
+Small tags such as V3, V5, Core or Contract tell same-named classes apart.
+The links come from the PHP source: imports, fully qualified names, classes
+of the same namespace and the V3 container's wiring
+(`service('repository.post')`). The Impact button on a code card stays the
+place for one method's callers.
 
 ## Behind the scenes
 

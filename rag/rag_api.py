@@ -728,6 +728,163 @@ def matching_endpoints(question, repo=None, limit=8):
 
 
 # ============================================================
+# Scenario walkthroughs: stories followed through the code (no LLM)
+# ============================================================
+
+def scenario_outline(repo=None):
+    """What the Scenarios tab lists: one card per story (scenarios.py, data/scenarios_<repo>.json)."""
+
+    import scenarios
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    data = scenarios.load(repo)
+
+    return {"repo": repo, "commit": data.get("commit"), "scenarios": scenarios.outline(data)}
+
+
+def scenario_detail(scenario_id, repo=None):
+    """One scenario with every step joined to the index, the API catalog and the git history. Raises ChunkNotFoundError."""
+
+    import impact
+    import scenarios
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    scenario = scenarios.find_scenario(scenarios.load(repo), scenario_id)
+
+    if scenario is None:
+
+        raise ChunkNotFoundError(f"No scenario {scenario_id!r}.")
+
+    try:
+
+        catalog = api_catalog(repo)
+
+    except Exception as error:   # the catalog only adds route lines: the walkthrough works without it
+
+        print(f"API catalog unavailable: {error}")
+
+        catalog = {"endpoints": []}
+
+    root = config.REPOS[repo]["path"]
+
+    return {"repo": repo, **scenarios.detail(scenario, code_metadata(repo), root, catalog, lambda f: impact.file_history(repo, f))}
+
+
+# ============================================================
+# Code map (depgraph.py) and example requests (api_examples.py), no LLM
+# ============================================================
+
+def checkout_root(repo):
+    """The repository's checkout on this server. Raises ChunkNotFoundError when it is not there."""
+
+    root = Path(config.REPOS[repo]["path"])
+
+    if not root.is_dir():
+
+        raise ChunkNotFoundError(f"The {repo} source code is not on this server.")
+
+    return root
+
+
+def code_graph(repo=None):
+    """(repo, dependency graph of its checkout), each file tagged with its top-level concept; built once per process."""
+
+    import concepts as concept_map
+    import depgraph
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    tops = [(c["id"], concept_map.all_patterns(c)) for c in concept_map.CONCEPTS]
+
+    def concept_of(path):
+
+        return next((cid for cid, patterns in tops if concept_map.matches(patterns, path)), None)
+
+    return repo, depgraph.get_graph(checkout_root(repo), concept_of)
+
+
+def code_map(repo=None):
+    """The Code Map's first view: concepts as nodes, edges weighted by the dependencies between them."""
+
+    import concepts as concept_map
+    import depgraph
+
+    repo, graph = code_graph(repo)
+
+    return {"repo": repo, **depgraph.concept_view(graph, concept_map.CONCEPTS), "roles": depgraph.ROLE_LABELS,
+            "groups": [{"id": g, "label": label, "roles": list(roles)} for g, label, roles in depgraph.GROUPS]}
+
+
+def code_map_concept(concept_id, repo=None):
+    """One concept's most connected files and the links among them. Raises ChunkNotFoundError."""
+
+    import concepts as concept_map
+    import depgraph
+
+    if not any(c["id"] == concept_id for c in concept_map.CONCEPTS):
+
+        raise ChunkNotFoundError(f"No concept {concept_id!r}.")
+
+    repo, graph = code_graph(repo)
+
+    return {"repo": repo, **depgraph.concept_classes(graph, concept_id)}
+
+
+def code_map_file(path, repo=None):
+    """One file's users, dependencies and blast radius (with the API endpoints it reaches). Raises ChunkNotFoundError."""
+
+    import depgraph
+
+    repo, graph = code_graph(repo)
+
+    try:
+
+        catalog = api_catalog(repo)
+
+    except Exception as error:   # the catalog only adds the endpoint count
+
+        print(f"API catalog unavailable: {error}")
+
+        catalog = {"endpoints": []}
+
+    view = depgraph.file_view(graph, path, catalog)
+
+    if view is None:
+
+        raise ChunkNotFoundError(f"No PHP file {path!r} in the code map.")
+
+    return {"repo": repo, **view}
+
+
+def code_map_search(query, repo=None):
+    """Classes and files whose name or path contains the query, for the Code Map's search box."""
+
+    import depgraph
+
+    repo, graph = code_graph(repo)
+
+    return {"repo": repo, "query": query, "results": depgraph.search(graph, query)}
+
+
+def catalog_example(method, path, repo=None):
+    """What to send to one catalog endpoint and what comes back (api_examples.py). Raises ChunkNotFoundError."""
+
+    import api_examples
+
+    repo = effective_repo(repo) or config.DEFAULT_REPO
+
+    endpoint = next((e for e in api_catalog(repo).get("endpoints", []) if e.get("method") == method and e.get("path") == path), None)
+
+    if endpoint is None:
+
+        raise ChunkNotFoundError(f"No endpoint {method} {path} in the catalog.")
+
+    return {"repo": repo, **api_examples.example_for(endpoint, checkout_root(repo))}
+
+
+# ============================================================
 # Learning path: an ordered reading list for a topic (no LLM)
 # ============================================================
 

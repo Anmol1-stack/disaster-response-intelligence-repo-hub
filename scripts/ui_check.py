@@ -579,6 +579,119 @@ def check_concepts(ui):
     box.clear()
 
 
+def click_svg(ui, element):
+    """SVG nodes have no .click(): dispatch the event the page listens for."""
+
+    ui.js("arguments[0].dispatchEvent(new MouseEvent('click', {bubbles: true}))", element)
+
+
+def check_scenarios(ui):
+    """Scenarios tab: stories load, steps open the code, Next moves, V3 vs V5 compare, Impact from a step (no LLM)."""
+
+    ui.tab("scenarios")
+    cards = wait_for(lambda: ui.find("#scenarioPicker .scenario-card"), 30) or []
+    ui.check("Scenarios lists the stories", len(cards) >= 4, f"{len(cards)} stories")
+    step = wait_for(lambda: ui.find("#scenarioPlayer .scenario-step"), 30)
+    number = ui.js("return (document.querySelector('#scenarioPlayer .scenario-num') || {}).textContent || ''")
+    links = [a.get_attribute("href") for a in ui.find("#scenarioPlayer .scenario-step a.source-link")]
+    ui.check("the first story opens on step 1 with a link to its exact lines", bool(step) and number.startswith("Step 1 of")
+             and any("#L" in str(h) for h in links), f"{number} | {links[0] if links else '-'}")
+    ui.shot("scenarios")
+    ui.js("arguments[0].click()", ui.one('#scenarioPlayer [data-action="scenario-next"]'))
+    time.sleep(0.4)
+    number = ui.js("return document.querySelector('#scenarioPlayer .scenario-num').textContent")
+    ui.check("Next moves to step 2", number.startswith("Step 2 of"), number)
+    web = [c for c in ui.find("#scenarioPicker .scenario-card") if c.get_attribute("data-id") == "web-report"]
+    if not ui.check("the web-report story is listed", bool(web)):
+        return
+    ui.js("arguments[0].click()", web[0])
+    route = wait_for(lambda: ui.find("#scenarioPlayer .scenario-route .http-method"), 30)
+    ui.check("an entry step shows its route and middleware", bool(route))
+    ui.js("arguments[0].click()", ui.one('#scenarioPlayer [data-action="scenario-compare"]'))
+    rows = wait_for(lambda: ui.find("#scenarioPlayer .compare-table tbody tr"), 10) or []
+    activity = ui.find("#scenarioPlayer .activity-card")
+    ui.check("the web report compares the V3 and V5 code side by side", len(rows) >= 5 and len(activity) >= 2,
+             f"{len(rows)} rows, {len(activity)} activity cards")
+    ui.shot("scenarios-compare")
+    ui.js("arguments[0].click()", ui.one('#scenarioPlayer [data-action="scenario-version"][data-index="0"]'))
+    impact = wait_for(lambda: ui.find('#scenarioPlayer [data-action="scenario-impact"]'), 10)
+    if impact:
+        ui.js("arguments[0].click()", impact[0])
+        ui.check("Impact opens from a scenario step", bool(wait_for(lambda: ui.find("#scenarioPlayer .impact-result"), 30)))
+
+
+def check_catalog_example(ui):
+    """API Catalog: the Example request panel for POST /v5/posts (a body from Ushahidi's tests, rules, cURL, outcomes)."""
+
+    ui.tab("catalog")
+    wait_for(lambda: len(ui.find("#catalogList .catalog-row")) >= 150, 30)
+    box = ui.drv.find_element(By.ID, "catalogFilter")
+    box.clear()
+    box.send_keys("postcontroller store")
+    time.sleep(0.4)
+    row = next((r for r in ui.find("#catalogList .catalog-row") if r.get_attribute("data-key").startswith("POST /v5/posts ")), None)
+    if not ui.check("POST /v5/posts is in the catalog", row is not None):
+        return
+    ui.js("arguments[0].click()", ui.one('[data-action="catalog-example"]', row))
+    result = wait_for(lambda: ui.find(".example-result", row), 30)
+    text = ui.js("return arguments[0].textContent", result[0]) if result else ""
+    ui.check("Example request shows a real body from Ushahidi's own tests", "Ushahidi's own tests" in text and '"title"' in text, text[:90].strip())
+    ui.scroll_to(row)
+    ui.shot("catalog-example", row)
+    ui.js("arguments[0].click()", ui.one('[data-action="example-tab"][data-pane="rules"]', row))
+    rules = ui.find(".rules-table tbody tr", row)
+    ui.check("the Rules tab lists PostRequest's fields with their allowed values", len(rules) >= 8
+             and "archived" in ui.js("return arguments[0].textContent", row), f"{len(rules)} fields")
+    ui.shot("catalog-example-rules", row)
+    ui.js("arguments[0].click()", ui.one('[data-action="example-tab"][data-pane="curl"]', row))
+    curl = ui.js("return arguments[0].querySelector('[data-pane=curl] code').textContent", row)
+    ui.check("the cURL tab has a ready command for /api/v5/posts", curl.startswith("curl -X POST") and "/api/v5/posts" in curl, curl[:70])
+    ui.js("arguments[0].click()", ui.one('[data-action="example-tab"][data-pane="response"]', row))
+    outcomes = ui.find(".outcome-list li", row)
+    ui.check("What comes back lists the status codes the tests expect", len(outcomes) >= 2, f"{len(outcomes)} outcomes")
+    box.clear()
+    box.send_keys(" ")
+
+
+def check_code_map(ui):
+    """Concept Map > Connections: concept graph, one concept's classes, a searched class with its blast radius (no LLM)."""
+
+    ui.tab("concepts")
+    ui.js("arguments[0].click()", ui.one('#concepts [data-action="map-view"][data-view="graph"]'))
+    concepts = wait_for(lambda: ui.find("#codeMapCanvas .cm-concept"), 30) or []
+    time.sleep(0.6)   # the map fades in
+    ui.check("Connections draws the concepts and their links", len(concepts) >= 8 and len(ui.find("#codeMapCanvas .cm-edge")) >= 5,
+             f"{len(concepts)} concepts, {len(ui.find('#codeMapCanvas .cm-edge'))} links")
+    ui.shot("codemap-concepts", ui.one("#codeMapView"))
+    reports = next((c for c in concepts if c.get_attribute("data-id") == "reports"), concepts[0] if concepts else None)
+    if reports is None:
+        return
+    click_svg(ui, reports)
+    nodes = wait_for(lambda: ui.find("#codeMapCanvas .cm-node"), 30) or []
+    time.sleep(0.6)
+    ui.check("a concept opens into its main classes, by role", len(nodes) >= 8, f"{len(nodes)} classes")
+    ui.shot("codemap-concept", ui.one("#codeMapView"))
+    box = ui.drv.find_element(By.ID, "codeMapSearch")
+    box.send_keys("PostRepository")
+    suggestions = wait_for(lambda: ui.find("#codeMapSuggest .suggest-item"), 15) or []
+    ui.check("the code map search suggests classes", len(suggestions) >= 2, f"{len(suggestions)} suggestions")
+    box.send_keys(Keys.ENTER)
+    center = wait_for(lambda: ui.find("#codeMapCanvas .cm-node.center"), 30)
+    panel = ui.js("return document.getElementById('codeMapPanel').textContent")
+    ui.check("a class shows who uses it, what it uses, and the blast radius", bool(center) and "If you change this file" in panel
+             and len(ui.find("#codeMapCanvas .cm-node")) >= 5, " ".join(panel.split())[:110])
+    time.sleep(0.6)
+    ui.set_viewport(DESKTOP[0], 1500)   # the file view with its blast radius is taller than one screen
+    ui.scroll_to(ui.one("#codeMapView"))
+    ui.shot("codemap-file", ui.one("#codeMapView"))
+    ui.js("document.documentElement.dataset.theme = 'light'")
+    time.sleep(0.4)
+    ui.shot("codemap-file-light", ui.one("#codeMapView"))
+    ui.js("document.documentElement.dataset.theme = 'dark'")
+    ui.set_viewport(*DESKTOP)
+    ui.js("arguments[0].click()", ui.one('#concepts [data-action="map-view"][data-view="read"]'))
+
+
 def check_investigate(ui):
     """Investigate tab in rule-based mode (no AI call): report with the fixed headings, evidence cards, endpoints."""
 
@@ -800,6 +913,16 @@ def check_phone(ui):
         ui.scroll_to(panel[0], "center")
         shot("mobile-why")
 
+    ui.tab("scenarios")
+    wait_for(lambda: ui.find("#scenarioPlayer .scenario-step"), 30)
+    no_hscroll("Scenarios")
+    shot("mobile-scenarios")
+    ui.tab("concepts")
+    ui.js("arguments[0].click()", ui.one('#concepts [data-action="map-view"][data-view="graph"]'))
+    wait_for(lambda: ui.find("#codeMapCanvas .cm-concept"), 30)
+    no_hscroll("Concept Map connections")
+    shot("mobile-codemap")
+
     for tab, label in (("chat", "History"), ("questions", "Test Dataset"), ("github", "Repository"), ("about", "About")):
         ui.tab(tab)
         no_hscroll(label)
@@ -839,6 +962,9 @@ def main():
         check_catalog(ui)
         check_evidence_cards(ui, stats, ask=not args.no_ask)
         check_concepts(ui)
+        check_code_map(ui)
+        check_scenarios(ui)
+        check_catalog_example(ui)
         check_investigate(ui)
         check_insights(ui)
         if args.no_ask:
