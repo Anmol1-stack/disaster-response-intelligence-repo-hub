@@ -29,7 +29,7 @@ def test_list_prompts_reports_default_and_versions():
     listing = prompts.list_prompts()
 
     assert listing["answer"] == {
-        "default": "v4", "versions": ["v1", "v2", "v3", "v4"], "purpose": prompts.PROMPTS["answer"]["v4"]["purpose"],
+        "default": "v5", "versions": ["v1", "v2", "v3", "v4", "v5"], "purpose": prompts.PROMPTS["answer"]["v5"]["purpose"],
     }
     assert listing["local_answer"]["default"] == "v2" and listing["local_answer"]["versions"] == ["v1", "v2"]
     # rerank v1 stays the default: MRR@10 0.853 was measured with its exact text
@@ -216,7 +216,7 @@ def test_wrappers_render_from_the_registry_with_unchanged_markers():
     rerank = llm.build_rerank_prompt("q", [RESULT])
     local = generator.build_local_prompt("q", [RESULT])
 
-    assert answer.startswith("\nYou are a codebase assistant") and "SOURCE 1" in answer
+    assert answer.startswith("\nYou are the assistant of a developer hub") and "SOURCE 1" in answer
     assert "src/A.php (lines 3-9)" in answer and "[CONTENT TRUNCATED FOR SIZE]" in answer
     assert answer.rstrip().endswith("No conversational text before or after.")
     assert "RESULT 1" in rerank and "x" * (llm.RERANK_PREVIEW_CHARS + 1) not in rerank
@@ -230,13 +230,13 @@ HISTORY_BLOCK = "PREVIOUS CONVERSATION (oldest first; for reference resolution o
 def test_answer_prompt_is_v3_and_shows_the_history_block_only_with_usable_history():
     for history in (None, [], [{"role": "user", "content": "   "}]):
         text, tag = generator.answer_prompt("q", [RESULT], history=history)
-        assert tag == "answer@v4" and HISTORY_BLOCK not in text
+        assert tag == "answer@v5" and HISTORY_BLOCK not in text
 
     text, tag = generator.answer_prompt("q", [RESULT], history=[{"role": "user", "content": "Where is X?"}])
-    assert tag == "answer@v4"
+    assert tag == "answer@v5"
     assert HISTORY_BLOCK in text and "User: Where is X?" in text
     assert text.index("USER QUESTION:") < text.index(HISTORY_BLOCK) < text.index("REPOSITORY CONTEXT:")
-    assert text.startswith("\nYou are a codebase assistant for the Ushahidi crisis-mapping platform (PHP).\n")
+    assert text.startswith("\nYou are the assistant of a developer hub for the Ushahidi crisis-mapping platform (PHP).")
 
 
 def test_answer_prompt_can_still_render_v1_and_v2_for_comparisons():
@@ -260,3 +260,26 @@ def test_local_and_rerank_prompts_name_the_repository_of_their_chunks():
     assert llm.build_rerank_prompt("q", [own]).startswith("\nYou are a code-retrieval reranker for a PHP repository.\n")
     assert llm.build_rerank_prompt("q", [own], version="v2").startswith(
         "\nYou are a code-retrieval reranker for this project's own code (Python).\n")
+
+
+
+# ---- answer@v5: flexible answering (2026-10-28) ------------------------------------
+
+def test_answer_v5_allows_labelled_general_knowledge_and_keeps_code_grounded():
+    text, tag = generator.answer_prompt("What is OAuth?", [RESULT], project_facts="- Indexed repository: ushahidi")
+    assert tag == "answer@v5"
+    assert "PROJECT FACTS (true, from the hub's configuration):\n- Indexed repository: ushahidi" in text
+    assert "ONLY the provided repository context" not in text                          # the v1-v4 blanket rule is gone
+    assert "use ONLY evidence from the REPOSITORY CONTEXT and cite it" in text          # ... but code claims stay grounded
+    assert "The question does not have to name any code" in text
+    assert '"**General background (not from the code):**"' in text and "Never invent file, class or method names" in text
+    assert text.index("PROJECT FACTS") < text.index("USER QUESTION:") < text.index("REPOSITORY CONTEXT:")
+    # without facts the slot says so instead of leaving a dangling heading
+    text, _ = generator.answer_prompt("q", [RESULT])
+    assert "PROJECT FACTS (true, from the hub's configuration):\n- (not available)" in text
+
+
+def test_answer_v4_is_unchanged_and_still_renders():
+    text, tag = generator.answer_prompt("q", [RESULT], version="v4", project_facts="- ignored")
+    assert tag == "answer@v4" and "Answer the user's question using ONLY the provided repository context." in text
+    assert "PROJECT FACTS" not in text and "- ignored" not in text

@@ -144,7 +144,7 @@ def build_answer_prompt(question, results, history=None, version=None):
     return answer_prompt(question, results, history, version)[0]
 
 
-def answer_prompt(question, results, history=None, version=None, intent=None):
+def answer_prompt(question, results, history=None, version=None, intent=None, project_facts=None):
     """
     (prompt text, "answer@vN"). `version` None = prompts.DEFAULTS
     ("v3" since 2026-10-21). "v1" / "v2" re-render the earlier templates
@@ -159,6 +159,8 @@ def answer_prompt(question, results, history=None, version=None, intent=None):
         **prompts.repository_fields(results),
         # answer@v4: question type + answer-shape instruction (unused by v1-v3)
         **intent_routing.answer_fields(intent),
+        # answer@v5: true facts about the hub and the repository (unused by v1-v4)
+        "project_facts": project_facts or "- (not available)",
     }
 
     return prompts.render("answer", version, **fields)
@@ -424,7 +426,7 @@ def local_answer(text, explicit=False, reason=None):
 # 4. Answer generation
 # ============================================================
 
-def generate_answer(question, results, history=None, model=None, intent=None):
+def generate_answer(question, results, history=None, model=None, intent=None, project_facts=None):
     """
     Returns the parsed answer dict, or None when no LLM is configured.
     Raises GenerationError when the LLM call fails or `model` is not in
@@ -449,7 +451,7 @@ def generate_answer(question, results, history=None, model=None, intent=None):
 
         return None
 
-    prompt, version = answer_prompt(question, results, history, intent=intent)
+    prompt, version = answer_prompt(question, results, history, intent=intent, project_facts=project_facts)
 
     _LAST_PROMPT.version = version
 

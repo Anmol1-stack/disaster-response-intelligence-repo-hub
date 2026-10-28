@@ -476,7 +476,7 @@ def test_get_stats_lists_models_and_prompt_versions(retriever, monkeypatch):
     assert stats["chunks"] == 4 and stats["llm_keys"] == 2 and stats["llm_configured"] is True
     assert stats["models"] == config.LLM_MODELS and stats["default_model"] == config.GROQ_MODEL
     assert stats["prompt_versions"]["answer"] == {
-        "default": "v4", "versions": ["v1", "v2", "v3", "v4"], "purpose": prompts.PROMPTS["answer"]["v4"]["purpose"],
+        "default": "v5", "versions": ["v1", "v2", "v3", "v4", "v5"], "purpose": prompts.PROMPTS["answer"]["v5"]["purpose"],
     }
     assert stats["prompt_versions"]["rerank"]["default"] == "v1"
     assert stats["prompt_versions"]["refactor"]["default"] == "v1"

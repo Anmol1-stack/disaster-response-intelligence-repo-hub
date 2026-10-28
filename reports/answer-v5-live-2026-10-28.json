@@ -1,0 +1,76 @@
+[
+ {
+  "question": "What repository are we working on?",
+  "prompt_version": "answer@v5",
+  "evidence": "weak",
+  "general": false,
+  "llm_model": "qwen/qwen3.8-27b",
+  "warning": null,
+  "citations": {
+   "cited": [
+    1,
+    2,
+    3
+   ],
+   "invalid": [],
+   "cited_files": [
+    "docs/development-and-code/how-to-get-the-source-code.md",
+    "docs/development-and-code/setup_alternatives/installing-for-production-environments.md"
+   ],
+   "uncited_sources": [],
+   "grounded": true
+  },
+  "simple": "We are working on the **Ushahidi Platform** repository. \n\n- **What it is:** It is an open-source crisis-mapping platform built with PHP and Laravel.\n- **What it does:** It allows people to send reports about crises via SMS, email, Twitter, WhatsApp, or the web. These reports are collected, moderated, categorized, and displayed on a map.\n- **Where to find it:** The source code is hosted on GitHub at `https://github.com/ushahidi/platform` (SOURCE 1).",
+  "seconds": 11.3
+ },
+ {
+  "question": "What is OAuth?",
+  "prompt_version": "answer@v5",
+  "evidence": "moderate",
+  "general": false,
+  "llm_model": "qwen/qwen3.8-27b",
+  "warning": null,
+  "citations": {
+   "cited": [
+    1,
+    2,
+    3
+   ],
+   "invalid": [],
+   "cited_files": [
+    "docs/tech-stack/api-documentation.md",
+    "app/PlatformVerifier/OAuth.php",
+    "app/Providers/AuthServiceProvider.php"
+   ],
+   "uncited_sources": [],
+   "grounded": true
+  },
+  "simple": "OAuth is a way for apps to log in to Ushahidi without sharing passwords. Think of it like a hotel key card: instead of giving the app your master key (password), you give them a temporary card (token) that only works for specific rooms (scopes).\n\n- **Purpose**: It allows third-party apps or the Ushahidi UI to access data safely.\n- **How it works**: An app asks for a token by providing its ID and secret. Ushahidi checks these and gives back a token.\n- **In Ushahidi**: The system uses Laravel Passport to handle this. You can get a token for a specific user or for the system itself (client credentials).",
+  "seconds": 5.8
+ },
+ {
+  "question": "Where is an incoming SMS report parsed?",
+  "prompt_version": "answer@v5",
+  "evidence": "moderate",
+  "general": false,
+  "llm_model": "qwen/qwen3.8-27b",
+  "warning": null,
+  "citations": {
+   "cited": [
+    1,
+    2,
+    3
+   ],
+   "invalid": [],
+   "cited_files": [
+    "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php",
+    "src/Ushahidi/DataSource/Sislog/SislogController.php",
+    "src/Ushahidi/Addons/Infobip/InfobipSMSController.php"
+   ],
+   "uncited_sources": [],
+   "grounded": true
+  },
+  "simple": "Incoming SMS reports are parsed in three different places depending on which SMS provider is being used. Each location extracts the sender, message, and timestamp, then saves the report to the system.\n\n*   **SMSSync**: `SMSSyncController::incoming` (SOURCE 1)\n*   **Sislog**: `SislogController::incoming` (SOURCE 2)\n*   **Infobip**: `InfobipSMSController::handleRequest` (SOURCE 3)",
+  "seconds": 43.1
+ }
+]

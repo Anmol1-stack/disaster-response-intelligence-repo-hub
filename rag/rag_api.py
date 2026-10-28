@@ -452,8 +452,19 @@ OUT_OF_SCOPE_WARNING = (
 )
 
 
+_PROJECT_FACTS = {}
+
+
 def project_facts(repo):
-    """The true facts the general-answer prompt may use (questions about the hub or the repository itself)."""
+    """
+    The true facts the answer@v5 and general@v1 prompts may use (questions
+    about the hub or the repository itself). Built once per repository per
+    process: the index size does not change while the server runs.
+    """
+
+    if repo in _PROJECT_FACTS:
+
+        return _PROJECT_FACTS[repo]
 
     info = config.REPOS.get(repo) or {}
 
@@ -483,9 +494,15 @@ def project_facts(repo):
         lines.append(f"- The index holds {chunks:,} code and documentation chunks of that repository.")
 
     lines.append("- The hub itself is Python (FastAPI) with ChromaDB vectors, a fine-tuned BGE embedding model and Groq-hosted LLMs; "
-                 "its tabs are Ask, Code Search (Sourcegraph), API Catalog and Concept Map.")
+                 "its tabs are Ask, Investigate (a crew of AI agents for incidents), Code Search (Sourcegraph), API Catalog and Concept Map.")
 
-    return "\n".join(lines)
+    facts = "\n".join(lines)
+
+    if chunks:   # keep only complete facts (a failed stats call is retried next time)
+
+        _PROJECT_FACTS[repo] = facts
+
+    return facts
 
 
 ABSTAIN_WARNING = (
@@ -1061,7 +1078,8 @@ def get_rag_answer_uncached(question, history=None, repo=None, model=None):
         try:
 
             answer = generate_answer(question, shown, history=history, model=model,
-                                     **accepted_kwargs(generate_answer, intent=detected["intent"]))
+                                     **accepted_kwargs(generate_answer, intent=detected["intent"],
+                                                       project_facts=project_facts(repo or config.DEFAULT_REPO)))
 
         except GenerationError as error:
 

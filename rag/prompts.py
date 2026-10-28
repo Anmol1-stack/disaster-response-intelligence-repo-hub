@@ -117,6 +117,51 @@ REPOSITORY CONTEXT:
 )
 
 
+# v5 (the default since 2026-10-28): flexible answering. v1-v4 said "using
+# ONLY the provided repository context", so a question about the project
+# or a concept that names no class or method ("What is OAuth?", "What
+# repository are we working on?") could only get "I could not determine
+# this". v5 keeps the code-grounding contract for statements about the
+# code (rule 1: retrieved code only, cited, no invented names) and allows
+# general knowledge for background and concepts, always in a paragraph
+# labelled "General background (not from the code)" (rule 3), plus true
+# PROJECT FACTS from the hub's configuration (rag_api.project_facts).
+_ANSWER_HEAD_V5 = """
+You are the assistant of a developer hub for {repository} ({language}). Developers ask about its code, the project, its concepts and how to work with it.
+
+PROJECT FACTS (true, from the hub's configuration):
+{project_facts}
+
+USER QUESTION:
+{question}
+"""
+
+_ANSWER_TAIL_V5 = """
+INSTRUCTIONS:
+1. For anything about this repository's code (which file, class or method does what, how a flow runs, who may do what), use ONLY evidence from the REPOSITORY CONTEXT and cite it as SOURCE numbers, e.g. "(SOURCE 2)". Never invent file, class or method names.
+2. The question does not have to name any code. If it is about the project, the platform, its concepts or general software practice (e.g. "What is Ushahidi?", "What is OAuth?", "How do I set it up?", "What repository are we working on?"), answer it fully: use the PROJECT FACTS and the REPOSITORY CONTEXT where they help, and your general knowledge for the rest.
+3. Put every part that comes from general knowledge rather than the retrieved code in a paragraph that starts with "**General background (not from the code):**", and cite no SOURCE numbers in it.
+4. Only when a fact specific to this repository is asked and the context does not show it, say: "I could not determine this from the retrieved repository context."
+5. You MUST format your entire response as a single, valid JSON object. Do NOT wrap it in markdown code blocks.
+6. The JSON object must have exactly these keys:
+   - "simple": A beginner-friendly explanation summarizing the answer using simple language and bullet points (Markdown supported).
+   - "technical": A technical explanation retaining exact class names, methods, and markdown code snippets where the context has them.
+   - "diagram_type": Always "mermaid".
+   - "diagram_code": ALWAYS provide raw Mermaid.js flowchart code (start with "graph TD", no markdown wrappers) showing the classes, methods and data flow involved (for a conceptual question: the main parts and how they connect). Put every node label in double quotes, e.g. A["UpdateUsecase::interact"], and do not use double quotes inside labels.
+7. If a PREVIOUS CONVERSATION is shown, it only tells you what words like "it" or "that method" refer to. Evidence about the code must still come from the REPOSITORY CONTEXT above; never cite the conversation as a SOURCE.
+8. Follow the QUESTION TYPE guidance for what the "simple" and "technical" texts focus on; the JSON keys and every rule above stay the same.
+
+CRITICAL: Output ONLY valid JSON. No conversational text before or after.
+"""
+
+ANSWER_V5 = _ANSWER_HEAD_V5 + """
+QUESTION TYPE: {intent_label}
+{intent_instruction}
+{history}
+REPOSITORY CONTEXT:
+{context}""" + _ANSWER_TAIL_V5
+
+
 # ---- rerank ----------------------------------------------------------------
 # v1 stays the default although it says "a PHP repository" for every
 # repository: the benchmark numbers (MRR@10 0.853 with qwen/qwen3.8-27b
@@ -392,6 +437,17 @@ PROMPTS = {
                          "grounding contract and the citation rule stay unchanged",
             "since": "2026-10-25",
         },
+        "v5": {
+            "template": ANSWER_V5,
+            "purpose": "Default answer prompt: v4 made flexible. Questions about the project, the platform or a concept are "
+                       "answered even when they name no code: general knowledge is allowed for background, always in a "
+                       "paragraph labelled 'General background (not from the code)'; statements about the code stay "
+                       "grounded in the retrieved context and cited.",
+            "technique": "everything in v4; split grounding contract (code claims: context only, cited, no invented "
+                         "names; background: general knowledge, labelled, uncited); PROJECT FACTS block from the hub's "
+                         "configuration; 'could not determine' kept only for repository-specific facts the context lacks",
+            "since": "2026-10-28",
+        },
     },
     "rerank": {
         "v1": {
@@ -491,7 +547,7 @@ PROMPTS = {
 }
 
 DEFAULTS = {
-    "answer": "v4",
+    "answer": "v5",
     "rerank": "v1",
     "local_answer": "v2",
     "explain": "v1",

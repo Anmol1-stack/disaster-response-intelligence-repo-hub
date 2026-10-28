@@ -68,7 +68,7 @@ def _chunk(source, score=0.9):
 def test_answer_prompt_v4_carries_the_question_type():
     chunk = _chunk("src/A.php")
     text, tag = generator.answer_prompt("Where is x?", [chunk], intent="locate")
-    assert tag == "answer@v4"
+    assert tag == "answer@v5"
     assert "QUESTION TYPE: Find code" in text and intent.INTENTS["locate"]["instruction"] in text
     text, _ = generator.answer_prompt("Where is x?", [chunk])
     assert "QUESTION TYPE: Explain" in text
@@ -249,3 +249,39 @@ def test_project_facts_name_the_repository_and_the_hub(monkeypatch):
     monkeypatch.setattr(rag_api, "get_retriever", lambda: Stats())
     facts = rag_api.project_facts("ushahidi")
     assert "github.com/ushahidi/platform" in facts and "5,697" in facts and "crisis-mapping" in facts
+
+
+
+def test_answers_carry_the_project_facts(thresholds, monkeypatch):
+    fake = _ScoredRetriever(0.80)
+    monkeypatch.setattr(rag_api, "get_retriever", lambda: fake)
+    monkeypatch.setattr(rag_api, "project_facts", lambda repo: f"- facts for {repo}")
+    seen = {}
+
+    def generate_answer(question, results, history=None, model=None, intent=None, project_facts=None):
+        seen["facts"] = project_facts
+        return {"simple": "s", "technical": "t", "diagram_type": "mermaid", "diagram_code": "graph TD"}
+
+    monkeypatch.setattr(rag_api, "generate_answer", generate_answer)
+    rag_api.get_rag_answer("What repository are we working on?")
+    assert seen["facts"] == "- facts for ushahidi"
+
+
+def test_project_facts_are_cached_only_when_complete(monkeypatch):
+    calls = []
+
+    class Stats:
+        def __init__(self, chunks):
+            self.chunks = chunks
+
+        def stats(self):
+            calls.append(1)
+            return {"repos": {"ushahidi": {"chunks": self.chunks}}}
+
+    monkeypatch.setattr(rag_api, "_PROJECT_FACTS", {})
+    monkeypatch.setattr(rag_api, "get_retriever", lambda: Stats(None))
+    assert "chunks" not in rag_api.project_facts("ushahidi") and rag_api._PROJECT_FACTS == {}   # incomplete: not cached
+    monkeypatch.setattr(rag_api, "get_retriever", lambda: Stats(5697))
+    first = rag_api.project_facts("ushahidi")
+    assert "5,697" in first and "Investigate" in first
+    assert rag_api.project_facts("ushahidi") is first and len(calls) == 2                        # second call served from cache

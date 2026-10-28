@@ -185,12 +185,12 @@ def test_generate_answer_uses_v3_with_the_history_block_only_when_given(fake_llm
     assert answer["simple"] == "S"
     prompt = fake_llm["client"].calls[0][0]
     assert HISTORY_BLOCK in prompt and "User: Where is SMS parsed?" in prompt
-    assert prompt.startswith("\nYou are a codebase assistant for the Ushahidi crisis-mapping platform (PHP).")
-    assert generator.last_prompt_version() == "answer@v4"
+    assert prompt.startswith("\nYou are the assistant of a developer hub for the Ushahidi crisis-mapping platform (PHP).")
+    assert generator.last_prompt_version() == "answer@v5"
 
     generator.generate_answer("q", [CHUNK])
     assert HISTORY_BLOCK not in fake_llm["client"].calls[1][0]
-    assert generator.last_prompt_version() == "answer@v4"
+    assert generator.last_prompt_version() == "answer@v5"
 
 
 def test_generate_answer_names_this_projects_python_code_for_repo_self(fake_llm, pinned_repos):
@@ -201,7 +201,7 @@ def test_generate_answer_names_this_projects_python_code_for_repo_self(fake_llm,
     generator.generate_answer("Where is the reranker called?", [own])
 
     prompt = fake_llm["client"].calls[0][0]
-    assert "codebase assistant for this project's own code (Python)." in prompt
+    assert "developer hub for this project's own code (Python)." in prompt
     assert "Ushahidi" not in prompt.split("USER QUESTION:")[0]
 
 
@@ -229,7 +229,7 @@ def test_generate_answer_forwards_the_model(fake_llm, monkeypatch):
     generator.generate_answer("q", [CHUNK], model="openai/gpt-oss-20b")
 
     assert fake_llm["model"] == "openai/gpt-oss-20b"
-    assert generator.last_prompt_version() == "answer@v4"
+    assert generator.last_prompt_version() == "answer@v5"
 
 
 def test_local_answer_errors_say_what_actually_happened():

@@ -227,8 +227,15 @@ index, so the file counts are real. A filter box narrows the list.
 - **A fix for "search results only".** Some questions failed because each AI
   request reserved more reply space than Groq's free tier allows per minute.
   Every request now asks for a reply size that fits.
-- The prompt chip on answers now reads *answer@v4*: the prompt version that
-  carries the question type.
+- **Flexible answers (2026-10-28).** The prompt chip on answers now reads
+  *answer@v5*. A question no longer has to name a class or method: questions
+  about the project, the platform or a concept ("What is OAuth?", "What
+  repository are we working on?") are answered, using the code where it helps
+  and general knowledge for the rest. Statements about the code still come
+  only from the retrieved code, with citations. The AI is told to label
+  general knowledge as *General background (not from the code)*; in the live
+  check it did so in the technical part but not always in the simple
+  summary.
 
 ## Removed to keep the screen simple
 
