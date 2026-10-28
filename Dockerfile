@@ -29,6 +29,12 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 ENV HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1
 
+# The Investigate tab's AI agents (CrewAI). WITH_AGENTS=0 builds without them:
+# the tab then offers the rule-based trace only.
+ARG WITH_AGENTS=1
+COPY rag/requirements-agents.txt ./
+RUN if [ "$WITH_AGENTS" = 1 ]; then pip install -r requirements-agents.txt; fi
+
 COPY rag/ ./
 
 RUN useradd --create-home --uid 1000 app \

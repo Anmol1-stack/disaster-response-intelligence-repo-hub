@@ -78,13 +78,14 @@ def render(result, when, base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", default="http://localhost:8080")
+    parser.add_argument("--out", help="report path without extension (default: reports/feature-coverage-<date>)")
     args = parser.parse_args()
     result = measure(args.base)
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
     report = render(result, when, args.base)
     print(report)
     REPORTS_DIR.mkdir(exist_ok=True)
-    stem = REPORTS_DIR / f"feature-coverage-{when[:10]}"
+    stem = Path(args.out) if args.out else REPORTS_DIR / f"feature-coverage-{when[:10]}"
     stem.with_suffix(".md").write_text(report, encoding="utf-8")
     stem.with_suffix(".json").write_text(json.dumps({"when": when, "base": args.base, **result}, indent=1), encoding="utf-8")
 

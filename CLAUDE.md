@@ -33,7 +33,7 @@ rag/                      backend; run every Python command from here
   concepts.py             concept map: concepts + patterns joined with the index; briefings from
                           data/concepts_<repo>.json (written once by tools/build_concepts.py)
   investigate.py          Investigate tab: rule-based incident trace + a CrewAI crew (finder, tracer,
-                          checker, writer) over the hub's tools; crewai is optional (dev container only)
+                          checker, writer) over the hub's tools; crewai ships in the Docker image (WITH_AGENTS=0 skips it)
   scenarios.py            Scenarios tab: hand-written crisis stories (data/scenarios_<repo>.json, every step a
                           real Class::method) joined with the index, API catalog and git history; V3 vs V5 compare
   api_examples.py         API Catalog "Example request": form-request rules, bodies from Ushahidi's own Behat

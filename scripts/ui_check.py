@@ -49,6 +49,7 @@ from selenium.webdriver.support.ui import Select
 
 
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:8080").rstrip("/")
+ACCESS_TOKEN = os.environ.get("HUB_ACCESS_TOKEN", "")   # the server's token for the LLM endpoints; never printed
 FIREFOX_BIN = os.environ.get("FIREFOX_BIN", "/snap/firefox/current/usr/lib/firefox/firefox")
 GECKODRIVER = os.environ.get("GECKODRIVER", shutil.which("geckodriver") or "/snap/bin/geckodriver")
 
@@ -956,6 +957,10 @@ def main():
         viewport = ui.set_viewport(*DESKTOP)
         print(f"INFO desktop viewport {viewport[0]}x{viewport[1]}, console capture: {'BiDi' if ui.bidi else 'injected'}", flush=True)
         ui.open(BASE_URL + "/")
+        if ACCESS_TOKEN:
+            # a public server: the LLM endpoints want the access token, which the page keeps in localStorage
+            ui.js("localStorage.setItem('drih-access-token', arguments[0])", ACCESS_TOKEN)
+            ui.open(BASE_URL + "/")
 
         check_home(ui, stats)
         check_code_search(ui, stats, ask=not args.no_ask)
