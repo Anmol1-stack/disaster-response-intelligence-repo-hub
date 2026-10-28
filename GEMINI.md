@@ -44,7 +44,7 @@ rag/                      backend; run every Python command from here
   data/git_history_ushahidi.json                                per-file git history (tools/build_git_history.py)
   search.py, check_db.py                                        CLI search, database inspection
   tools/                  ai_review, generate_tests, ai_fix, compare_models, coverage_report,
-                          rag_ablation, sourcegraph_eval, tag_repo
+                          rag_ablation, sourcegraph_eval, tag_repo, groq_key_status (per-key Groq allowance)
   tests/                  unit tests (fakes.py, fixtures/), test_integration.py (marker "integration"),
                           generated/ (AI-generated regression tests, kept only when they pass)
   frontend/               templates/index.html, static/js/script.js, static/css/style.css

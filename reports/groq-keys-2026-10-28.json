@@ -1,0 +1,67 @@
+{
+ "model": "qwen/qwen3.8-27b",
+ "when": "2026-10-28 17:33",
+ "keys": [
+  {
+   "key": 1,
+   "http": 200,
+   "requests_limit": 1000,
+   "requests_left": 999,
+   "requests_reset": "1m26.4s",
+   "tokens_minute_limit": 8000,
+   "tokens_minute_left": 7979,
+   "tokens_minute_reset": "157ms",
+   "retry_after": null,
+   "limit_hit": null,
+   "note": "",
+   "status": "ok",
+   "probe_tokens": 18
+  },
+  {
+   "key": 2,
+   "http": 200,
+   "requests_limit": 1000,
+   "requests_left": 999,
+   "requests_reset": "1m26.4s",
+   "tokens_minute_limit": 8000,
+   "tokens_minute_left": 7979,
+   "tokens_minute_reset": "157ms",
+   "retry_after": null,
+   "limit_hit": null,
+   "note": "",
+   "status": "ok",
+   "probe_tokens": 18
+  },
+  {
+   "key": 3,
+   "http": 200,
+   "requests_limit": 1000,
+   "requests_left": 999,
+   "requests_reset": "1m26.4s",
+   "tokens_minute_limit": 8000,
+   "tokens_minute_left": 7979,
+   "tokens_minute_reset": "157ms",
+   "retry_after": null,
+   "limit_hit": null,
+   "note": "",
+   "status": "ok",
+   "probe_tokens": 18
+  },
+  {
+   "key": 4,
+   "http": 200,
+   "requests_limit": 1000,
+   "requests_left": 999,
+   "requests_reset": "1m26.4s",
+   "tokens_minute_limit": 8000,
+   "tokens_minute_left": 7979,
+   "tokens_minute_reset": "157ms",
+   "retry_after": null,
+   "limit_hit": null,
+   "note": "",
+   "status": "ok",
+   "probe_tokens": 18
+  }
+ ],
+ "organization": "separate"
+}
