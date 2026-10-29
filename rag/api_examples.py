@@ -448,8 +448,13 @@ def resource_class(root, handler, action):
     return {"name": match.group(1).rsplit("\\", 1)[-1], "file": path} if path and read(root, path) is not None else None
 
 
-def example_for(endpoint, root):
-    """Everything the catalog's "Example request" panel shows for one endpoint."""
+def example_for(endpoint, root, framework="laravel"):
+    """
+    Everything the catalog's "Example request" panel shows for one endpoint.
+    `framework` is the repository's ("laravel": Ushahidi, read below;
+    "fastapi": the Tasking Manager, whose example from the handler's
+    documentation block is still to be written, 2026-10-29).
+    """
 
     method = endpoint.get("method", "GET")
     handler, action = endpoint.get("handler") or {}, endpoint.get("action")

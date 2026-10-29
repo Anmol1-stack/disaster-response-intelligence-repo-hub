@@ -593,6 +593,11 @@ def repo_stats(metadatas):
 
         entry["languages"] = list(configured.get("languages", []))
 
+        # what the web UI's repository picker shows (label) and leaves out (hidden: this project's own code)
+        entry["label"] = str(configured.get("label") or name)
+
+        entry["hidden"] = bool(configured.get("hidden", False))
+
         if not entry["commit"]:
 
             entry["commit"] = str(configured.get("commit", ""))

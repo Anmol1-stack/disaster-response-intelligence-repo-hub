@@ -10,6 +10,7 @@ __pycache__/
 rag/chroma_db/
 chroma_db/
 ushahidi/
+tasking-manager/
 
 # IDE and OS files
 .vscode/

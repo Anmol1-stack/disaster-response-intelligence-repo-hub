@@ -212,17 +212,23 @@ def test_texts(root, pattern="*.php"):
         return _TESTS[key]
 
 
-def tests_mentioning(root, class_name, method):
-    """Test files naming the class; "both" when they also name the method."""
+def tests_mentioning(root, class_name, method, pattern="*.php"):
+    """
+    Test files naming the class; "both" when they also name the method. A
+    class-less target (a Python module-level function) is looked up by its
+    name alone ("method"). `pattern` picks the test files' language.
+    """
 
-    if not class_name:
+    if not class_name and not method:
         return []
-    class_word = re.compile(r"\b" + re.escape(class_name) + r"\b")
+    class_word = re.compile(r"\b" + re.escape(class_name) + r"\b") if class_name else None
     method_word = re.compile(r"\b" + re.escape(method) + r"\b") if method else None
     found = []
-    for path, text in test_texts(root).items():
-        if class_word.search(text):
+    for path, text in test_texts(root, pattern).items():
+        if class_word and class_word.search(text):
             found.append({"file": path, "mentions": "both" if method_word and method_word.search(text) else "class"})
+        elif not class_word and method_word.search(text):
+            found.append({"file": path, "mentions": "method"})
     return sorted(found, key=lambda t: (t["mentions"] != "both", t["file"]))
 
 
@@ -279,15 +285,16 @@ def assess_risk(callers, endpoints, tests, history):
     return level, reasons
 
 
-def analyze(target, chunks, catalog, root, repo):
-    """The impact report for one chunk (its metadata as stored in the index)."""
+def analyze(target, chunks, catalog, root, repo, languages=("php",)):
+    """The impact report for one chunk (its metadata as stored in the index). `languages`: the repository's, for its test files."""
 
     relations = class_relations(root, (c.get("source") for c in chunks)) if root and Path(root).is_dir() else {}
     callers = find_callers(target, chunks, relations)
     endpoints = endpoints_reaching(catalog, target, callers)
     tests = []
     if root and Path(root).is_dir():
-        tests = tests_mentioning(root, target.get("class"), target.get("method")) + features_requesting(root, endpoints)
+        pattern = "*.py" if "python" in (languages or ()) and "php" not in (languages or ()) else "*.php"
+        tests = tests_mentioning(root, target.get("class"), target.get("method"), pattern) + features_requesting(root, endpoints)
     history = file_history(repo, target.get("source"))
     level, reasons = assess_risk(callers, endpoints, tests, history)
     possible = [c for c in callers if c["certainty"] == "possible"]

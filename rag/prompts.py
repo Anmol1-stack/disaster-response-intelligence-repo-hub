@@ -569,6 +569,7 @@ DEFAULTS = {
 
 REPOSITORY_NAMES = {
     "ushahidi": "the Ushahidi crisis-mapping platform",
+    "tasking_manager": "the HOT Tasking Manager (humanitarian OpenStreetMap mapping coordination)",
     "self": "this project's own code",
 }
 

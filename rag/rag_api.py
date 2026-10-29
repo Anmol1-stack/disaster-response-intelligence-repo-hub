@@ -1,4 +1,5 @@
 import copy
+import json
 import re
 import inspect
 import threading
@@ -478,13 +479,22 @@ def project_facts(repo):
 
         chunks = None
 
+    others = [str(r.get("label") or n) for n, r in config.REPOS.items() if n != repo and not r.get("hidden")]
+
     lines = [
         "- This hub is the Disaster Response Intelligence Repo Hub: a code-intelligence assistant that answers developer "
-        "questions about one indexed repository, with the exact files and lines as evidence.",
-        f"- Indexed repository: {repo} ({info.get('url') or 'no URL'}), languages: {languages}, pinned at commit {str(info.get('commit') or '')[:12]}.",
+        "questions about an indexed repository, with the exact files and lines as evidence.",
+        f"- Indexed repository for this question: {repo} ({info.get('url') or 'no URL'}), languages: {languages}, "
+        f"pinned at commit {str(info.get('commit') or '')[:12]}."
+        + (f" The hub also indexes {', '.join(others)}; the user picks the repository before asking." if others else ""),
     ]
 
-    if repo == "ushahidi":
+    # the repository's own description (data/about_<repo>.json), e.g. what Ushahidi or the Tasking Manager is for
+    for fact in (about(repo).get("facts") or [])[:4]:
+
+        lines.append(f"- {fact}")
+
+    if repo == "ushahidi" and not about(repo).get("facts"):
 
         lines.append("- Ushahidi is an open-source crisis-mapping platform (PHP, Laravel): people send reports by SMS, email, Twitter, "
                      "WhatsApp or the web; reports are collected through surveys, moderated, categorised and shown on a map.")
@@ -606,7 +616,7 @@ def concept_tree(repo=None):
 
         metadata = get_retriever().chunk_metadata(repo, types=concept_map.CODE_TYPES + ("doc",))
 
-        _CONCEPT_TREES[repo] = concept_map.build_tree(metadata)
+        _CONCEPT_TREES[repo] = concept_map.build_tree(metadata, concept_map.definitions(repo), concept_map.doc_terms(repo))
 
     return _CONCEPT_TREES[repo]
 
@@ -700,7 +710,8 @@ def impact_of(file, start_line, repo=None):
 
         catalog = {"endpoints": []}
 
-    return {"repo": repo, **impact.analyze(target, metadata, catalog, config.REPOS[repo]["path"], repo)}
+    return {"repo": repo, **impact.analyze(target, metadata, catalog, config.REPOS[repo]["path"], repo,
+                                           tuple(config.REPOS[repo].get("languages") or ("php",)))}
 
 
 def file_history(file, repo=None):
@@ -796,13 +807,15 @@ def code_graph(repo=None):
 
     repo = effective_repo(repo) or config.DEFAULT_REPO
 
-    tops = [(c["id"], concept_map.all_patterns(c)) for c in concept_map.CONCEPTS]
+    tops = [(c["id"], concept_map.all_patterns(c)) for c in concept_map.definitions(repo)]
 
     def concept_of(path):
 
         return next((cid for cid, patterns in tops if concept_map.matches(patterns, path)), None)
 
-    return repo, depgraph.get_graph(checkout_root(repo), concept_of)
+    info = config.REPOS[repo]
+
+    return repo, depgraph.get_graph(checkout_root(repo), concept_of, info.get("include_dirs"), tuple(info.get("languages") or ("php",)))
 
 
 def code_map(repo=None):
@@ -813,7 +826,7 @@ def code_map(repo=None):
 
     repo, graph = code_graph(repo)
 
-    return {"repo": repo, **depgraph.concept_view(graph, concept_map.CONCEPTS), "roles": depgraph.ROLE_LABELS,
+    return {"repo": repo, **depgraph.concept_view(graph, concept_map.definitions(repo)), "roles": depgraph.ROLE_LABELS,
             "groups": [{"id": g, "label": label, "roles": list(roles)} for g, label, roles in depgraph.GROUPS]}
 
 
@@ -823,7 +836,7 @@ def code_map_concept(concept_id, repo=None):
     import concepts as concept_map
     import depgraph
 
-    if not any(c["id"] == concept_id for c in concept_map.CONCEPTS):
+    if not any(c["id"] == concept_id for c in concept_map.definitions(effective_repo(repo) or config.DEFAULT_REPO)):
 
         raise ChunkNotFoundError(f"No concept {concept_id!r}.")
 
@@ -881,7 +894,70 @@ def catalog_example(method, path, repo=None):
 
         raise ChunkNotFoundError(f"No endpoint {method} {path} in the catalog.")
 
-    return {"repo": repo, **api_examples.example_for(endpoint, checkout_root(repo))}
+    return {"repo": repo, **api_examples.example_for(endpoint, checkout_root(repo), config.REPOS[repo].get("framework") or "laravel")}
+
+
+# ============================================================
+# 3d. Repositories: what the web UI's picker and Repository tab show
+# ============================================================
+
+_ABOUT = {}
+
+
+def about(repo):
+    """
+    The hand-written description of one repository (data/about_<repo>.json:
+    label, tagline, summary, facts, highlights, flow, sample questions,
+    incident examples), {} when there is none. Read once per process.
+    """
+
+    if repo not in _ABOUT:
+
+        path = Path(__file__).resolve().parent / "data" / f"about_{repo}.json"
+
+        try:
+
+            _ABOUT[repo] = json.loads(path.read_text(encoding="utf-8"))
+
+        except (OSError, ValueError):
+
+            _ABOUT[repo] = {}
+
+    return _ABOUT[repo]
+
+
+def repositories():
+    """
+    Every configured repository for the UI: name, label, url, commit,
+    languages, hidden flag, how many chunks the index holds (0 until it
+    is indexed) and its "about" data. The default repository comes first.
+    """
+
+    try:
+
+        indexed = get_retriever().stats().get("repos", {})
+
+    except Exception:   # no database yet: the page can still list what is configured
+
+        indexed = {}
+
+    out = []
+
+    for name, info in config.REPOS.items():
+
+        out.append({
+            "name": name,
+            "label": str(info.get("label") or name),
+            "url": info.get("url", ""),
+            "commit": str((indexed.get(name) or {}).get("commit") or info.get("commit") or ""),
+            "languages": [x for x in info.get("languages", []) if x != "markdown"],
+            "hidden": bool(info.get("hidden", False)),
+            "chunks": int((indexed.get(name) or {}).get("chunks") or 0),
+            "default": name == config.DEFAULT_REPO,
+            "about": about(name),
+        })
+
+    return {"default": config.DEFAULT_REPO, "repos": out}
 
 
 # ============================================================

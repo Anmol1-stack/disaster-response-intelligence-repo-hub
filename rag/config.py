@@ -288,6 +288,9 @@ DEFAULT_LLM_MODEL = GROQ_MODEL
 # include_dirs: top-level folders with code; doc_dirs: top-level folders
 # with markdown ("." = markdown files in the repository root);
 # exclude_dirs: skipped when they appear anywhere in a file's path.
+# label: the name the web UI shows in its repository picker; hidden: not
+# offered there (the API and CLI still take the name); framework: how the
+# API catalog reads the routes ("laravel" or "fastapi").
 
 SELF_REPO_PATH = Path(
     os.environ.get("SELF_REPO_PATH", PROJECT_DIR)
@@ -297,8 +300,40 @@ SELF_REPO_PATH = Path(
 # manyaagarwal23 is read-only for this work since 2026-10-21)
 SELF_REPO_URL = os.environ.get("SELF_REPO_URL", "https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub")
 
+
+def checkout_path(env_name, folder):
+    """
+    Where a repository checkout lives: $env_name when set; else the folder
+    next to the vector database (/data/<folder> in Docker, where
+    docker-entrypoint.sh clones it) when that exists; else <project>/<folder>
+    (the dev VM: cloned by hand next to ushahidi/).
+    """
+
+    override = os.environ.get(env_name)
+
+    if override:
+
+        return Path(override)
+
+    beside_data = Path(CHROMA_PATH).parent / folder
+
+    return beside_data if beside_data.is_dir() else PROJECT_DIR / folder
+
+
+# Second disaster-response code base (added 2026-10-29): the HOT Tasking
+# Manager, the tool volunteers use to split a disaster area into mapping
+# tasks for OpenStreetMap. FastAPI backend in backend/ (the React frontend
+# in frontend/ is not indexed: no JavaScript extractor); pinned to the
+# develop commit of 2026-10-15.
+TASKING_MANAGER_REPO_URL = "https://github.com/hotosm/tasking-manager"
+
+TASKING_MANAGER_COMMIT = "96c0c17f488c80e19196dbf6625130d793db411c"
+
+TASKING_MANAGER_PATH = checkout_path("TASKING_MANAGER_PATH", "tasking-manager")
+
 REPOS = {
     "ushahidi": {
+        "label": "Ushahidi Platform",
         "path": REPO_PATH,
         "url": "https://github.com/ushahidi/platform",
         "commit": USHAHIDI_COMMIT,
@@ -306,8 +341,23 @@ REPOS = {
         "include_dirs": INCLUDE_DIRS,
         "doc_dirs": DOC_DIRS,
         "exclude_dirs": set(),
+        "framework": "laravel",
+    },
+    "tasking_manager": {
+        "label": "HOT Tasking Manager",
+        "path": TASKING_MANAGER_PATH,
+        "url": TASKING_MANAGER_REPO_URL,
+        "commit": TASKING_MANAGER_COMMIT,
+        "languages": ["python", "markdown"],
+        "include_dirs": {"backend"},
+        "doc_dirs": {"docs", "."},
+        "exclude_dirs": {"__pycache__", "migrations", "docs-old", "images", "node_modules", ".git"},
+        "framework": "fastapi",
+        "route_files": ("backend/routes.py",),
     },
     "self": {
+        "label": "This hub's own code",
+        "hidden": True,
         "path": SELF_REPO_PATH,
         "url": SELF_REPO_URL,
         "commit": "HEAD",
@@ -317,10 +367,21 @@ REPOS = {
         "exclude_dirs": {
             "__pycache__", ".venv", "chroma_db", "tests/generated", "tests/fixtures",
             "frontend/static/assets", "node_modules", ".git", "slides", "screenshots",
-            "session-2026-10-07", "ushahidi",
+            "session-2026-10-07", "ushahidi", "tasking-manager",
         },
     },
 }
+
+
+def clone_targets():
+    """
+    (name, path, url, commit) of every repository that docker-entrypoint.sh
+    fetches on first start: a pinned commit and a URL, so not this project
+    itself ("HEAD", already in the image).
+    """
+
+    return [(name, str(repo["path"]), repo["url"], str(repo["commit"]))
+            for name, repo in REPOS.items() if repo.get("url") and str(repo.get("commit") or "HEAD") != "HEAD"]
 
 # Evidence strength of the best retrieved chunk (its hybrid score: cosine
 # similarity plus the name / word / question-type bonuses). The scale

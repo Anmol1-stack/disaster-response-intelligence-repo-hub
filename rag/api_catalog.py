@@ -266,6 +266,218 @@ def _parse_block(root, relative, text, start, end, context, variables, seen):
     return routes
 
 
+# ---- FastAPI (Python) route modules -------------------------------------------------------
+# The Tasking Manager declares every endpoint as a decorator on a module-level
+# function: `router = APIRouter(prefix="/projects")` in backend/api/<area>/<file>.py,
+# `@router.post("/{project_id}/tasks/...")` above `async def lock_for_mapping(...)`.
+# One registry file (backend/routes.py) builds `v2 = APIRouter(prefix="/api/v2")`
+# and calls `v2.include_router(<module alias>.router)` for each module, the module
+# aliases coming from `from backend.api.tasks import actions as task_actions`.
+# Read statically, like the Laravel files: no Python is imported or run.
+
+PY_HTTP_METHODS = ("get", "post", "put", "patch", "delete", "options", "head")
+
+_PY_ROUTER = re.compile(r"^(\w+)\s*=\s*APIRouter\(", re.MULTILINE)
+_PY_PREFIX = re.compile(r"\bprefix\s*=\s*(['\"])([^'\"]*)\1")
+_PY_DECORATOR = re.compile(r"^\s*@(\w+)\.(" + "|".join(PY_HTTP_METHODS) + r"|api_route)\(", re.MULTILINE)
+_PY_METHODS_KW = re.compile(r"\bmethods\s*=\s*\[([^\]]*)\]")
+_PY_DEF = re.compile(r"(?:async\s+)?def\s+(\w+)\s*\(")
+_PY_INCLUDE = re.compile(r"(\w+)\.include_router\(\s*(\w+)\.(\w+)\s*(?:,([^)]*))?\)")
+_PY_IMPORT = re.compile(r"^from\s+([\w.]+)\s+import\s+(\w+)(?:\s+as\s+(\w+))?\s*$", re.MULTILINE)
+_PY_DEPENDS = re.compile(r"Depends\(\s*(\w+)\s*\)")
+_PY_STRING = re.compile(r"\"\"\"|'''")
+
+# the auth dependencies the Tasking Manager puts in a handler's signature; shown as the route's middleware
+PY_AUTH_DEPENDENCIES = ("login_required", "login_required_optional", "admin_only", "pm_only")
+
+
+def blank_python_comments(text):
+    """# comments replaced by spaces (newlines kept), strings and docstrings left intact."""
+
+    out = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        triple = text[i:i + 3] if c in "'\"" else ""
+        if triple in ('"""', "'''"):
+            j = text.find(triple, i + 3)
+            i = n if j < 0 else j + 3
+        elif c in "'\"":
+            j = i + 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+        elif c == "#":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            for k in range(i, j):
+                out[k] = " "
+            i = j
+        else:
+            i += 1
+    return "".join(out)
+
+
+def module_name(relative):
+    """"backend/api/tasks/resources.py" -> "backend.api.tasks.resources" (the chunks' Python namespace)."""
+
+    path = str(relative)
+    path = path[:-3] if path.endswith(".py") else path
+    return path.replace("/", ".")
+
+
+def python_routers(text):
+    """{variable: prefix} of every `name = APIRouter(...)` in a module."""
+
+    routers = {}
+    for match in _PY_ROUTER.finditer(text):
+        close = matching(text, match.end() - 1)
+        inside = text[match.end():close] if close > 0 else ""
+        prefix = _PY_PREFIX.search(inside)
+        routers[match.group(1)] = prefix.group(2) if prefix else ""
+    return routers
+
+
+def python_routes_in(root, relative, prefix_of_router):
+    """
+    Routes declared in one Python module: method, path (parent prefix +
+    router prefix + decorator path), the handling function and the auth
+    dependencies in its signature. prefix_of_router(variable) gives the
+    prefix the registry put in front of that router (None = not registered).
+    """
+
+    path = Path(root) / relative
+    if not path.is_file():
+        return []
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    text = blank_python_comments(raw)
+    routers = python_routers(text)
+    routes = []
+    for match in _PY_DECORATOR.finditer(text):
+        variable, verb = match.group(1), match.group(2)
+        if variable not in routers:
+            continue
+        close = matching(text, match.end() - 1)
+        if close < 0:
+            continue
+        args = split_top_level(text[match.end():close])
+        first = _STRING.fullmatch(args[0].strip()) if args else None
+        if not first:
+            continue
+        uri = first.group(1) if first.group(1) is not None else first.group(2)
+        if verb == "api_route":
+            kw = _PY_METHODS_KW.search(text[match.end():close])
+            verbs = [v.strip(" '\"").lower() for v in kw.group(1).split(",") if v.strip()] if kw else []
+        else:
+            verbs = [verb]
+        definition = _PY_DEF.search(text, close + 1)
+        if not definition:
+            continue
+        signature_end = matching(text, definition.end() - 1)
+        signature = text[definition.end():signature_end] if signature_end > 0 else ""
+        auth = [d for d in _PY_DEPENDS.findall(signature) if d in PY_AUTH_DEPENDENCIES]
+        outer = prefix_of_router(variable)
+        full = join_path(join_path(outer or "", routers[variable]), uri)
+        if uri.endswith("/") and full != "/":
+            full += "/"   # FastAPI treats the trailing slash as part of the address: keep it as declared
+        for v in verbs:
+            routes.append({
+                "method": v.upper(),
+                "path": full,
+                "controller": module_name(relative).removeprefix("backend.api."),
+                "namespace": module_name(relative),
+                "action": definition.group(1),
+                "middleware": auth,
+                "route_file": str(relative),
+                "route_line": line_of(text, match.start() + match.group(0).index("@")),
+                "registered": outer is not None,
+            })
+    return routes
+
+
+def python_registry(root, relative):
+    """
+    {module file: prefix} from a FastAPI registry file: the prefix of the
+    router each `parent.include_router(alias.router)` call adds (the parent's
+    own APIRouter prefix plus an include_router prefix= argument), with
+    `from pkg import module as alias` imports resolving the aliases.
+    """
+
+    path = Path(root) / relative
+    if not path.is_file():
+        return {}
+    text = blank_python_comments(path.read_text(encoding="utf-8", errors="replace"))
+    routers = python_routers(text)
+    modules = {}
+    for package, name, alias in _PY_IMPORT.findall(text):
+        modules[alias or name] = package.replace(".", "/") + "/" + name + ".py"
+    registry = {}
+    for parent, alias, _attribute, extra in _PY_INCLUDE.findall(text):
+        module_file = modules.get(alias)
+        if not module_file:
+            continue
+        extra_prefix = _PY_PREFIX.search(extra or "")
+        registry[module_file] = join_path(routers.get(parent, ""), extra_prefix.group(2) if extra_prefix else "")
+    return registry
+
+
+def python_files(root, include_dirs):
+    """Repo-relative paths of every .py file under the indexed folders (the indexable ones: no migrations, no caches)."""
+
+    found = []
+    for folder in sorted(include_dirs or ()):
+        base = Path(root) / folder
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*.py")):
+            relative = path.relative_to(root).as_posix()
+            if "/migrations/" in "/" + relative or "__pycache__" in relative:
+                continue
+            found.append(relative)
+    return found
+
+
+def parse_fastapi_routes(root, route_files, include_dirs):
+    """
+    Every FastAPI route of a checkout: the registry files say which module
+    routers are mounted where; modules with a decorated router that no
+    registry mounts are still listed (registered: false) under their own
+    prefix, so nothing declared is hidden.
+    """
+
+    registry = {}
+    for relative in route_files:
+        registry.update(python_registry(root, relative))
+    routes = []
+    for relative in python_files(root, include_dirs):
+        mounted = registry.get(relative)
+        found = python_routes_in(root, relative, lambda _variable, mounted=mounted: mounted)
+        routes += found
+    return routes
+
+
+def resolve_python_handlers(routes, chunks):
+    """
+    Attach the handling function's {"file", "start_line", "end_line"} from
+    the index: a module-level function chunk whose namespace is the route
+    module and whose name is the route's action (the route file + name is
+    the fallback, for a module the index stores under another namespace).
+    """
+
+    by_namespace, by_file = {}, {}
+    for chunk in chunks:
+        if chunk.get("type") not in ("function", "method") or not chunk.get("method"):
+            continue
+        by_namespace.setdefault((str(chunk.get("namespace") or ""), chunk["method"]), chunk)
+        by_file.setdefault((str(chunk.get("source") or ""), chunk["method"]), chunk)
+    for route in routes:
+        chunk = by_namespace.get((route["namespace"], route["action"])) or by_file.get((route["route_file"], route["action"]))
+        route["handler"] = ({"file": chunk["source"], "start_line": chunk.get("start_line"), "end_line": chunk.get("end_line")}
+                            if chunk else None)
+        route["version"] = (re.match(r"/api/(v\d+)\b", route["path"]) or re.match(r"/(v\d+)\b", route["path"]) or [None, ""])[1]
+    return routes
+
+
 # ---- handler resolution --------------------------------------------------------------
 
 def module_of(path):
@@ -345,10 +557,7 @@ def resolve_handlers(routes, chunks, root=None):
     return routes
 
 
-def build_catalog(root, chunks):
-    routes = []
-    for relative in ROUTE_FILES:
-        routes += parse_routes(root, relative)
+def unique_routes(routes):
     unique, seen = [], set()
     for route in routes:
         key = (route["method"], route["path"], route["controller"], route["action"])
@@ -356,7 +565,27 @@ def build_catalog(root, chunks):
             seen.add(key)
             unique.append(route)
     unique.sort(key=lambda r: (r["path"], r["method"]))
-    return resolve_handlers(unique, chunks, root)
+    return unique
+
+
+def build_catalog(root, chunks, info=None):
+    """
+    The endpoints of one checkout. `info` is the repository's config.REPOS
+    entry: its "framework" picks the reader ("laravel", the default, reads
+    ROUTE_FILES or the entry's own "route_files"; "fastapi" reads the
+    registry in "route_files" and every module under "include_dirs").
+    """
+
+    info = info or {}
+    framework = str(info.get("framework") or "laravel")
+    route_files = tuple(info.get("route_files") or ())
+    if framework == "fastapi":
+        routes = parse_fastapi_routes(root, route_files, info.get("include_dirs") or ())
+        return resolve_python_handlers(unique_routes(routes), chunks)
+    routes = []
+    for relative in route_files or ROUTE_FILES:
+        routes += parse_routes(root, relative)
+    return resolve_handlers(unique_routes(routes), chunks, root)
 
 
 _CACHE = {}
@@ -369,10 +598,12 @@ def get_catalog(chunks_loader, repo=None):
     repo = repo or config.DEFAULT_REPO
     with _LOCK:
         if repo not in _CACHE:
-            root = config.REPOS[repo]["path"]
-            endpoints = build_catalog(root, chunks_loader(repo)) if Path(root).is_dir() else []
+            info = config.REPOS[repo]
+            root = info["path"]
+            endpoints = build_catalog(root, chunks_loader(repo), info) if Path(root).is_dir() else []
             _CACHE[repo] = {
                 "repo": repo,
+                "framework": str(info.get("framework") or "laravel"),
                 "count": len(endpoints),
                 "resolved": sum(1 for e in endpoints if e.get("handler")),
                 "route_files": sorted({e["route_file"] for e in endpoints}),

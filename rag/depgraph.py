@@ -34,51 +34,63 @@ import threading
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from api_catalog import blank_comments
+from api_catalog import blank_comments, blank_python_comments, module_name
 
 SOURCE_DIRS = ("src", "app")
+
+# Python repositories (the Tasking Manager, this project): a file depends on
+# the modules it imports (`from backend.services.x import Y`, `import a.b`);
+# the chunks' namespace is the dotted module path, so the two agree.
+_PY_FROM = re.compile(r"^\s*from\s+([\w.]+)\s+import\s+([^\n(]+|\([^)]*\))", re.MULTILINE)
+_PY_IMPORT = re.compile(r"^\s*import\s+([\w.]+(?:\s*,\s*[\w.]+)*)", re.MULTILINE)
+_PY_CLASS = re.compile(r"^class\s+(\w+)", re.MULTILINE)
 TEST_DIR = "tests"
 
-# (role, pattern over the repository path): the first match wins, so the order matters
+# (role, pattern over the repository path): the first match wins, so the order matters.
+# The PHP patterns are Ushahidi's Laravel layout; the Python ones the Tasking
+# Manager's FastAPI layout (backend/api = handlers, services, models, dtos).
 ROLES = (
     ("test", r"^tests/"),
-    ("route", r"/routes/"),
+    ("route", r"/routes/|^backend/routes\.py$"),
     ("console", r"/Console/"),
-    ("controller", r"Controller\.php$"),
+    ("job", r"/Jobs?/|Job\.php$|cron_jobs\.py$"),
+    ("policy", r"Policy\.php$|Authorizer\.php$|/Policies/|/Authorizer/|authentication_service\.py$"),
+    ("controller", r"Controller\.php$|^backend/api/.*\.py$"),
     ("request", r"/Requests?/|Request\.php$"),
-    ("policy", r"Policy\.php$|Authorizer\.php$|/Policies/|/Authorizer/"),
     ("validator", r"/Validator/|Validator\.php$"),
     ("handler", r"Handler\.php$"),
     ("command", r"/Commands/|Command\.php$"),
     ("query", r"/Queries/|Query\.php$"),
     ("usecase", r"/Usecase/"),
+    ("messaging", r"^backend/services/messaging/"),
+    ("service", r"^backend/services/.*\.py$"),
     ("listener", r"/Listeners?/|Listener\.php$|Subscriber\.php$"),
     ("event", r"/Events?/|Event\.php$"),
-    ("job", r"/Jobs?/|Job\.php$"),
     ("repository", r"Repository\.php$|/Repository/"),
+    ("resource", r"/Resources?/|Resource\.php$|Collection\.php$|/Formatter/|Transformer|^backend/models/dtos/"),
     ("model", r"/Models?/|/Entity/|/Entities/"),
-    ("resource", r"/Resources?/|Resource\.php$|Collection\.php$|/Formatter/|Transformer"),
     ("datasource", r"/DataSource/"),
-    ("wiring", r"ServiceProvider\.php$|/ContainerConfig/|/Providers?/"),
+    ("wiring", r"ServiceProvider\.php$|/ContainerConfig/|/Providers?/|^backend/(main|db|config|pagination|exceptions)\.py$"),
 )
 
 ROLE_LABELS = {
     "test": "Test", "route": "Routes", "console": "Console command", "controller": "Controller", "request": "Request check",
     "policy": "Permission", "validator": "Validator", "handler": "Handler", "command": "Command", "query": "Query",
-    "usecase": "Use case", "listener": "Listener", "event": "Event", "job": "Background job", "repository": "Repository",
-    "model": "Model / entity", "resource": "Response shape", "datasource": "Data source", "wiring": "Wiring", "other": "Other",
+    "usecase": "Use case", "service": "Service", "messaging": "Messaging", "listener": "Listener", "event": "Event",
+    "job": "Background job", "repository": "Repository", "model": "Model / entity", "resource": "Response shape",
+    "datasource": "Data source", "wiring": "Wiring", "other": "Other",
 }
 
 # columns of the concept view, left to right: where a request enters, is checked, handled, stored
 GROUPS = (
     ("entry", "Entry", ("route", "controller", "datasource", "console")),
     ("checks", "Checks", ("request", "policy", "validator")),
-    ("logic", "Logic", ("usecase", "command", "query", "handler", "event", "listener", "job")),
+    ("logic", "Logic", ("usecase", "service", "command", "query", "handler", "event", "listener", "job", "messaging")),
     ("data", "Data", ("repository", "model", "resource")),
     ("other", "Other", ("wiring", "other")),
 )
 
-SIDE_EFFECT_ROLES = ("listener", "job", "console", "event", "datasource")
+SIDE_EFFECT_ROLES = ("listener", "job", "console", "event", "datasource", "messaging")
 
 _ROLE_PATTERNS = [(role, re.compile(pattern)) for role, pattern in ROLES]
 _DECLARATION = re.compile(r"^\s*(?:abstract\s+|final\s+|readonly\s+)*(?:class|interface|trait|enum)\s+(\w+)", re.MULTILINE)
@@ -102,7 +114,9 @@ _LOCK = threading.Lock()
 # where a file sits, shown next to its name: PostRepository exists in V3, V5 and as a contract
 AREAS = (("/Modules/V5/", "V5"), ("/Modules/V3/", "V3"), ("/Modules/V2/", "V2"), ("src/Ushahidi/Core/", "Core"),
          ("src/Ushahidi/Contracts/", "Contract"), ("src/Ushahidi/DataSource/", "DataSource"), ("src/Ushahidi/Authzn/", "Authzn"),
-         ("src/Ushahidi/Multisite/", "Multisite"), ("src/Ushahidi/Addons/", "Addons"), ("app/", "App"), ("tests/", "Tests"))
+         ("src/Ushahidi/Multisite/", "Multisite"), ("src/Ushahidi/Addons/", "Addons"), ("app/", "App"),
+         ("backend/api/", "API"), ("backend/services/", "Services"), ("backend/models/postgis/", "Models"),
+         ("backend/models/dtos/", "DTOs"), ("tests/", "Tests"))
 
 
 def area_of(path):
@@ -177,14 +191,56 @@ def service_classes(parsed):
     return resolved
 
 
-def build(files):
+def parse_python(text, path):
     """
-    The graph from {repository path: PHP text}: nodes {path: {name,
-    qualified, role}}, uses {path: set(paths)} and used_by (the reverse).
+    What one Python module says about dependencies: its dotted module name,
+    the classes it declares and the modules it imports (`from a.b import c`
+    names a.b and, when c is a module too, a.b.c; `import a.b` names a.b;
+    a relative import is resolved against the module's own package).
     """
 
-    nodes, by_name, by_namespace, parsed = {}, {}, defaultdict(dict), {}
+    clean = blank_python_comments(text)
+    module = module_name(path)
+    package = module.rsplit(".", 1)[0] if "." in module else ""
+    if module.endswith(".__init__"):
+        package = module[:-len(".__init__")]
+    imported = set()
+    for source, names in _PY_FROM.findall(clean):
+        if source.startswith("."):
+            dots = len(source) - len(source.lstrip("."))
+            base = package.split(".")
+            base = base[:len(base) - (dots - 1)] if dots > 1 else base
+            source = ".".join(p for p in base + [source.lstrip(".")] if p)
+        imported.add(source)
+        for name in re.findall(r"\w+", names.replace("import", " ")):
+            if name != "as":
+                imported.add(f"{source}.{name}")
+    for group in _PY_IMPORT.findall(clean):
+        for name in group.split(","):
+            imported.add(name.strip())
+    return {"module": module, "declared": _PY_CLASS.findall(clean), "imported": imported}
+
+
+def build(files):
+    """
+    The graph from {repository path: source text}: nodes {path: {name,
+    qualified, role}}, uses {path: set(paths)} and used_by (the reverse).
+    PHP files link by class name (see the module docstring), Python files by
+    the modules they import.
+    """
+
+    nodes, by_name, by_namespace, parsed, by_module = {}, {}, defaultdict(dict), {}, {}
+    python = {}
     for path, text in files.items():
+        if path.endswith(".py"):
+            facts = parse_python(text, path)
+            python[path] = facts
+            name = facts["declared"][0] if facts["declared"] else Path(path).stem
+            nodes[path] = {"name": name, "qualified": facts["module"], "role": role_of(path)}
+            by_module[facts["module"]] = path
+            if facts["module"].endswith(".__init__"):
+                by_module[facts["module"][:-len(".__init__")]] = path
+            continue
         facts = parse_php(text)
         parsed[path] = facts
         ns, declared = facts["namespace"], facts["declared"]
@@ -214,32 +270,47 @@ def build(files):
                 link(by_name.get(owner), target)
         for abstract, concrete in facts["binds"]:      # whoever asks for the interface gets the concrete class
             link(by_name.get(abstract), by_name.get(concrete))
+    for path, facts in python.items():
+        for module in facts["imported"]:
+            link(path, by_module.get(module))
     return {"nodes": nodes, "uses": dict(uses), "used_by": dict(used_by)}
 
 
-def read_checkout(root):
-    """{repository path: text} of the PHP files under src/, app/ and tests/ of the checkout."""
+LANGUAGE_GLOBS = {"php": "*.php", "python": "*.py"}
+
+
+def read_checkout(root, include_dirs=None, languages=("php",)):
+    """
+    {repository path: text} of the code files under the indexed folders
+    (src/ and app/ for Ushahidi unless the repository names its own) plus
+    tests/, for every language the repository is indexed in. Vendored
+    code, migrations and caches are left out.
+    """
 
     files = {}
-    for folder in SOURCE_DIRS + (TEST_DIR,):
+    folders = tuple(sorted(include_dirs)) if include_dirs else SOURCE_DIRS
+    patterns = [LANGUAGE_GLOBS[lang] for lang in languages if lang in LANGUAGE_GLOBS]
+    for folder in folders + (TEST_DIR,):
         base = Path(root) / folder
-        for path in sorted(base.rglob("*.php")) if base.is_dir() else []:
-            if "/vendor/" in path.as_posix():
-                continue
-            try:
-                files[path.relative_to(root).as_posix()] = path.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
+        for pattern in patterns:
+            for path in sorted(base.rglob(pattern)) if base.is_dir() else []:
+                relative = path.relative_to(root).as_posix()
+                if "/vendor/" in path.as_posix() or "/migrations/" in "/" + relative or "__pycache__" in relative:
+                    continue
+                try:
+                    files[relative] = path.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
     return files
 
 
-def get_graph(root, concept_of=None):
+def get_graph(root, concept_of=None, include_dirs=None, languages=("php",)):
     """The checkout's graph, built once per process; concept_of(path) -> concept id or None tags each node."""
 
     key = str(root)
     with _LOCK:
         if key not in _GRAPHS:
-            graph = build(read_checkout(root))
+            graph = build(read_checkout(root, include_dirs, languages))
             for path, node in graph["nodes"].items():
                 node["concept"] = concept_of(path) if concept_of and node["role"] != "test" else None
             _GRAPHS[key] = graph

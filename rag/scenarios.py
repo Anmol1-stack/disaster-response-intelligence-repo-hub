@@ -54,10 +54,17 @@ def load(repo):
 
 
 def split_symbol(symbol):
-    """("Class", "method") from "Class::method"; ("Class", "") for a bare class name."""
+    """
+    ("Class", "method") from "Class::method"; ("Class", "") for a bare class
+    name; ("", "function") for a bare snake_case name (a Python module-level
+    function, such as a FastAPI route handler, has no class).
+    """
 
-    cls, _, method = str(symbol or "").partition("::")
-    return cls.strip(), method.strip()
+    cls, sep, method = str(symbol or "").partition("::")
+    cls, method = cls.strip(), method.strip()
+    if not sep and cls and not cls[0].isupper():
+        return "", cls
+    return cls, method
 
 
 def outline(data):
@@ -93,14 +100,23 @@ def line_in_file(root, file, cls, method):
         lines = (Path(root) / file).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return None
-    pattern = re.compile(rf"\bfunction\s+{re.escape(method)}\s*\(" if method else rf"\b(?:class|trait|interface)\s+{re.escape(cls)}\b")
+    if str(file).endswith(".py"):
+        pattern = re.compile(rf"^\s*(?:async\s+)?def\s+{re.escape(method)}\s*\(" if method else rf"^\s*class\s+{re.escape(cls)}\b")
+    else:
+        pattern = re.compile(rf"\bfunction\s+{re.escape(method)}\s*\(" if method else rf"\b(?:class|trait|interface)\s+{re.escape(cls)}\b")
     return next((number for number, line in enumerate(lines, 1) if pattern.search(line)), None)
+
+
+def route_key(method, path):
+    """"POST /v5/posts" with the trailing slash dropped, so "/api/v2/projects/" and "/api/v2/projects" meet."""
+
+    return f"{method} {str(path or '/').rstrip('/') or '/'}"
 
 
 def route_index(catalog):
     """{"POST /v5/posts": endpoint} from the API catalog."""
 
-    return {f"{e.get('method')} {e.get('path')}": e for e in (catalog or {}).get("endpoints", [])}
+    return {route_key(e.get("method"), e.get("path")): e for e in (catalog or {}).get("endpoints", [])}
 
 
 def resolve_step(step, index, root=None, routes=None):
@@ -120,7 +136,8 @@ def resolve_step(step, index, root=None, routes=None):
         if line:
             out.update(start_line=line, end_line=line, found="file")
     if step.get("route"):
-        e = (routes or {}).get(step["route"])
+        verb, _, route_path = str(step["route"]).partition(" ")
+        e = (routes or {}).get(route_key(verb, route_path))
         out["route_info"] = {"method": e.get("method"), "path": e.get("path"), "file": e.get("route_file"),
                              "line": e.get("route_line"), "middleware": e.get("middleware") or []} if e else None
     return out

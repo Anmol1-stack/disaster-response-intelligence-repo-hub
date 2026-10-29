@@ -225,21 +225,23 @@ def pick_candidates(chunks):
     Up to MAX_CANDIDATES (file, class::method, lines, summary) rows for a
     concept: the classes with the most indexed methods first, controllers /
     use cases / policies / repositories before helpers, at most 3 methods
-    per class, summaries preferred.
+    per class, summaries preferred. Module-level functions (a Python
+    repository's route handlers) are grouped by their file and shown by
+    their bare name.
     """
 
     by_class = {}
     for chunk in chunks:
-        if chunk.get("type") not in ("method", "function") or not chunk.get("class"):
+        if chunk.get("type") not in ("method", "function") or not chunk.get("method"):
             continue
-        by_class.setdefault(chunk["class"], []).append(chunk)
+        by_class.setdefault(chunk.get("class") or f"@{chunk['source']}", []).append(chunk)
     ranked = sorted(by_class.items(), key=lambda item: (0 if _PRIORITY.search(item[0]) else 1, -len(item[1]), item[0]))
     rows = []
     for class_name, methods in ranked:
         methods = sorted(methods, key=lambda c: (0 if c.get("summary") else 1, c.get("start_line") or 0))
         for chunk in methods[:3]:
             rows.append({
-                "file": chunk["source"], "symbol": f"{class_name}::{chunk['method']}",
+                "file": chunk["source"], "symbol": chunk["method"] if class_name.startswith("@") else f"{class_name}::{chunk['method']}",
                 "start_line": chunk.get("start_line"), "end_line": chunk.get("end_line"),
                 "summary": chunk.get("summary") or "",
             })
@@ -248,14 +250,14 @@ def pick_candidates(chunks):
     return rows
 
 
-def build_node(node, metadata):
+def build_node(node, metadata, doc_terms=None):
     """One concept joined with the index: files, candidates, docs, children (recursively)."""
 
     own = all_patterns(node)
     chunks = [m for m in metadata if matches(own, m.get("source", ""))]
     code = [m for m in chunks if m.get("type") != "doc"]
     docs = {}
-    terms = DOC_TERMS.get(node["id"], ())
+    terms = (DOC_TERMS if doc_terms is None else doc_terms).get(node["id"], ())
     for m in metadata:
         if m.get("type") != "doc" or m["source"] in docs:
             continue
@@ -268,12 +270,51 @@ def build_node(node, metadata):
         "chunks": len(code),
         "candidates": pick_candidates(code),
         "docs": list(docs.values())[:MAX_DOCS],
-        "children": [build_node(child, metadata) for child in node.get("children", [])],
+        "children": [build_node(child, metadata, doc_terms) for child in node.get("children", [])],
     }
 
 
-def build_tree(metadata):
-    return [build_node(node, metadata) for node in CONCEPTS]
+def build_tree(metadata, concepts=None, doc_terms=None):
+    """The concept map (CONCEPTS, or another repository's definitions) joined with that repository's chunk metadata."""
+
+    return [build_node(node, metadata, doc_terms) for node in (CONCEPTS if concepts is None else concepts)]
+
+
+# ---- per-repository definitions -----------------------------------------------------------
+# Ushahidi's concepts are the CONCEPTS constant above (the first map, 2026-10-27).
+# Every other repository keeps its definitions in the same data file as its
+# briefings: data/concepts_<repo>.json {"concepts": [...], "doc_terms": {...},
+# "briefings": {...}}, hand-written (2026-10-29: the Tasking Manager).
+
+_DATA = {}
+
+
+def load_data(repo):
+    """The whole data/concepts_<repo>.json ({} when there is none), read once per process."""
+
+    with _LOCK:
+        if repo not in _DATA:
+            try:
+                _DATA[repo] = json.loads(briefings_path(repo).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                _DATA[repo] = {}
+        return _DATA[repo]
+
+
+def definitions(repo):
+    """The concept definitions of `repo`: CONCEPTS for Ushahidi, else the "concepts" of its data file ([] when it has none)."""
+
+    if repo == "ushahidi":
+        return CONCEPTS
+    return list(load_data(repo).get("concepts") or [])
+
+
+def doc_terms(repo):
+    """{concept id: title words} that pull documentation pages into a concept: DOC_TERMS for Ushahidi, else the data file's."""
+
+    if repo == "ushahidi":
+        return DOC_TERMS
+    return {k: tuple(v) for k, v in (load_data(repo).get("doc_terms") or {}).items()}
 
 
 def find_node(tree, concept_id):
@@ -316,6 +357,17 @@ def load_briefings(repo):
             except (OSError, ValueError):
                 _BRIEFINGS[repo] = {}
         return _BRIEFINGS[repo]
+
+
+def forget(repo=None):
+    """Drop the cached data files (tests swap DATA_DIR; the server never needs this)."""
+
+    with _LOCK:
+        for cache in (_BRIEFINGS, _DATA):
+            if repo is None:
+                cache.clear()
+            else:
+                cache.pop(repo, None)
 
 
 def validate_briefing(parsed, node, known_ids):

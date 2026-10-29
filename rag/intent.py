@@ -35,7 +35,7 @@ INTENTS = {
                        "each with its SOURCE. Then explain the request handling briefly.",
         "question": re.compile(r"\b(api|apis|endpoints?|routes?|routing|urls?|uris?|http|rest|restful)\b"
                                r"|/api/|\b(get|put|patch|delete|post)\s+/", re.IGNORECASE),
-        "chunk": re.compile(r"(^|/)routes/|Controller\b|Controller\.php$"),
+        "chunk": re.compile(r"(^|/)routes/|Controller\b|Controller\.php$|(^|/)backend/api/|routes\.py$"),
     },
     "permission": {
         "label": "Permissions",
@@ -45,7 +45,7 @@ INTENTS = {
         "question": re.compile(r"\b(permissions?|authori[sz]\w*|unauthori[sz]\w*|roles?|allowed|allows?|access|"
                                r"polic(y|ies)|privileges?|forbidden|admins?|administrators?|acl|who can|"
                                r"can a user|logged[- ]in)\b", re.IGNORECASE),
-        "chunk": re.compile(r"Polic(y|ies)|Authori[sz]|Permission|Role|Acl|Guard|Gate\b"),
+        "chunk": re.compile(r"Polic(y|ies)|Authori[sz]|Permission|Role|Acl|Guard|Gate\b|authentication|permission"),
     },
     "flow": {
         "label": "Trace a flow",

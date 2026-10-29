@@ -90,6 +90,22 @@ def summarize(ranks):
     return summary
 
 
+def questions_file(repo=None):
+    """
+    The benchmark of one repository: eval/questions.json is Ushahidi's (the
+    original 33 questions, the file name predates the second repository);
+    every other repository has eval/questions_<repo>.json (the Tasking
+    Manager's 24 questions, hand-written 2026-10-29). "all" and None mean
+    the default repository's questions.
+    """
+
+    if repo in (None, "", ALL_REPOS, config.DEFAULT_REPO) or repo == "ushahidi":
+
+        return QUESTIONS_FILE
+
+    return QUESTIONS_FILE.with_name(f"questions_{repo}.json")
+
+
 def load_questions(path=QUESTIONS_FILE):
 
     with open(path, encoding="utf-8") as file:
@@ -205,6 +221,9 @@ def main(argv=None):
                         help=f"only chunks of this repository (default: config.DEFAULT_REPO = {config.DEFAULT_REPO}, "
                              f"like the API; '{ALL_REPOS}' = every repository)")
 
+    parser.add_argument("--questions-file", default=None,
+                        help="benchmark JSON to use (default: eval/questions.json for Ushahidi, eval/questions_<repo>.json for another --repo)")
+
     parser.add_argument("--intent", action="store_true", help="route each question by type (intent.detect_intent): type bonus in the hybrid score")
 
     parser.add_argument("--label", default=None, help="free text stored with the results (e.g. 'phase6 baseline')")
@@ -252,7 +271,15 @@ def main(argv=None):
 
     systems = ["semantic", "hybrid"] + (["llm"] if use_llm else [])
 
-    questions = load_questions()
+    source = Path(args.questions_file) if args.questions_file else questions_file(repo)
+
+    if not source.is_file():
+
+        parser.error(f"no benchmark for repository {repo or ALL_REPOS!r}: {source} does not exist")
+
+    settings["questions"] = source.name
+
+    questions = load_questions(source)
 
     numbers = [int(n) for n in args.questions.split(",")] if args.questions else list(range(1, len(questions) + 1))
 
