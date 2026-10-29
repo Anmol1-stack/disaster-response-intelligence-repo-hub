@@ -305,11 +305,21 @@ function toggleTheme() {
 // ------------------------------------------------------------
 // Tabs
 // ------------------------------------------------------------
+// Features the server hides on the page (<body data-hidden="...">, config.UI_HIDDEN_FEATURES):
+// the CSS hides their tabs; the scripts avoid opening them
+function hiddenFeatures() {
+    return new Set(String(document.body.dataset.hidden || '').split(/\s+/).filter(Boolean));
+}
+
 function switchTab(tabId) {
     document.querySelectorAll('.tab-content').forEach(tab => tab.classList.toggle('active', tab.id === tabId));
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
     if (tabId === 'catalog') loadCatalog();
-    if (tabId === 'concepts') loadConcepts();
+    if (tabId === 'concepts') {
+        // with the explanation pages hidden the tab is the Connections view only
+        if (hiddenFeatures().has('concept-explanations')) setConceptView('graph');
+        else loadConcepts();
+    }
     if (tabId === 'scenarios') loadScenarios();
     else pauseScenarioInPlace();
     const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', concepts: 'conceptFilter', investigate: 'incidentInput' }[tabId];
@@ -2169,6 +2179,7 @@ function runAction(button) {
             openMapFile(button.dataset.path);
             break;
         case 'map-read':
+            if (hiddenFeatures().has('concept-explanations')) break;   // no explanation pages to open
             setConceptView('read');
             loadConcepts().then(() => openConcept(button.dataset.id));
             break;

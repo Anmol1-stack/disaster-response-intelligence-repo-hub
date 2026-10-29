@@ -23,7 +23,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/fill/style.css" integrity="sha384-pPVoXE8ft+zxKtxIDDI7SfTK6y95NHm4qa+hKEg/hs8VkjW5IP+9/dGOPCbDpUPl" crossorigin="anonymous">
     <link rel="stylesheet" href="/static/css/style.css?v={{ asset_version }}">
 </head>
-<body>
+<body data-hidden="{{ hidden_features }}">
     <div class="bg" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span></div>
     <div class="bg-grid" aria-hidden="true"></div>
 
@@ -208,7 +208,7 @@
                         <h2>Concept Map</h2>
                         <span class="pill pill-teal"><i class="ph ph-compass"></i> learn the code base · no AI call while you browse</span>
                     </div>
-                    <p class="subtitle">New to Ushahidi? Start here, no names needed. <strong>Explanations</strong>: each concept opens into a plain-English briefing (what it is, how it works, where to start reading, what to learn next). <strong>Connections</strong>: see how the concepts and their classes depend on each other, and what a change to one file would touch.</p>
+                    <p class="subtitle">New to Ushahidi? Start here, no names needed. <span class="concept-read-only"><strong>Explanations</strong>: each concept opens into a plain-English briefing (what it is, how it works, where to start reading, what to learn next). <strong>Connections</strong>: see</span><span class="concept-graph-only">See</span> how the concepts and their classes depend on each other, and what a change to one file would touch.</p>
                     <div class="segmented view-switch" role="tablist" aria-label="Concept Map view">
                         <button type="button" role="tab" class="seg-btn active" data-action="map-view" data-view="read"><i class="ph ph-book-open"></i> Explanations</button>
                         <button type="button" role="tab" class="seg-btn" data-action="map-view" data-view="graph"><i class="ph ph-graph"></i> Connections</button>

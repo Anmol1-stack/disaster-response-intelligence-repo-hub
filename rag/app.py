@@ -668,6 +668,8 @@ async def read_root(request: Request):
             "asset_version": asset_version(),
             # set by security_headers, which sends the matching CSP header
             "csp_nonce": getattr(request.state, "csp_nonce", ""),
+            # <body data-hidden="..."> hides those features with CSS before any script runs (config.UI_HIDDEN_FEATURES)
+            "hidden_features": " ".join(config.UI_HIDDEN_FEATURES),
         },
     )
 
@@ -956,6 +958,9 @@ def with_ui_settings(stats):
 
     # the page shows the repository picker only when the switch is on and there is a choice
     stats.setdefault("repo_picker", bool(config.UI_REPO_PICKER) and len(config.visible_repos()) > 1)
+
+    # features the page hides (the browser check reads this to skip them)
+    stats.setdefault("hidden_features", list(config.UI_HIDDEN_FEATURES))
 
     stats.setdefault("sourcegraph", {
         "url": config.SOURCEGRAPH_URL,

@@ -305,6 +305,16 @@ place for one method's callers.
   check it did so in the technical part but not always in the simple
   summary.
 
+## Hidden since 2026-10-29: Investigate, Scenarios, Concept Map explanations
+
+On Anmol's request the page no longer shows the *Investigate* tab, the
+*Scenarios* tab or the *Explanations* view of the Concept Map; the Concept
+Map opens straight on *Connections*. Nothing was removed: the code, the API
+endpoints (`/api/investigate`, `/api/scenarios`, `/api/concepts`), the tests
+and the measurements above are unchanged, and the server setting
+`UI_HIDDEN_FEATURES` (default `investigate,scenarios,concept-explanations`;
+empty = show everything) brings them back without a rebuild.
+
 ## Built but switched off: a second code base (2026-10-29)
 
 The hub now indexes a second disaster-response code base next to Ushahidi:

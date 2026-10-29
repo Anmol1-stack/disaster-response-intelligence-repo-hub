@@ -1,0 +1,2374 @@
+{
+ "repo": "tasking_manager",
+ "commit": "96c0c17f488c80e19196dbf6625130d793db411c",
+ "written": "2026-10-29",
+ "concepts": [
+  {
+   "id": "projects",
+   "name": "Projects",
+   "tagline": "A project is one mapping effort, usually a disaster response: an area of interest on the map, split into tasks, with instructions, a priority, a status and rules on who may work on it.",
+   "patterns": [
+    "/services/project_service\\.py",
+    "/services/project_admin_service\\.py",
+    "/services/project_search_service\\.py",
+    "/models/postgis/project\\.py",
+    "/models/postgis/project_info\\.py",
+    "/models/postgis/priority_area\\.py",
+    "/models/postgis/custom_editors\\.py",
+    "/models/dtos/project_dto\\.py",
+    "/api/projects/(resources|actions|favorites|__init__)\\.py",
+    "/services/grid/",
+    "/models/dtos/grid_dto\\.py",
+    "docs/dataflow\\.md",
+    "docs/about\\.md",
+    "README\\.md"
+   ],
+   "children": [
+    {
+     "id": "project-lifecycle",
+     "name": "Creating, editing, publishing and transferring a project",
+     "tagline": "From a draft drawn around an area of interest to a published project with instructions in several languages, priority areas and custom editors; also transferring, cloning and deleting it.",
+     "patterns": [
+      "/services/project_admin_service\\.py",
+      "/models/postgis/project\\.py",
+      "/models/postgis/project_info\\.py",
+      "/models/postgis/priority_area\\.py",
+      "/models/postgis/custom_editors\\.py",
+      "/models/dtos/project_dto\\.py",
+      "/api/projects/resources\\.py",
+      "/api/projects/actions\\.py"
+     ]
+    },
+    {
+     "id": "task-grid",
+     "name": "The task grid and splitting",
+     "tagline": "How an area of interest becomes a grid of task squares (or arbitrary task shapes), and how one task is split into four smaller ones.",
+     "patterns": [
+      "/services/grid/",
+      "/models/dtos/grid_dto\\.py",
+      "/api/projects/actions\\.py"
+     ]
+    },
+    {
+     "id": "project-search",
+     "name": "Finding projects: search, map view, favourites",
+     "tagline": "The project list and its filters (text, difficulty, country, campaign, organisation, team, status), the bounding-box map search, featured, active and favourite projects, and the CSV download.",
+     "patterns": [
+      "/services/project_search_service\\.py",
+      "/api/projects/favorites\\.py",
+      "/api/projects/resources\\.py"
+     ]
+    },
+    {
+     "id": "project-access",
+     "name": "Who may map or validate a project",
+     "tagline": "Private projects, allowed-user lists, team roles, required mapping levels, licence acceptance, and the manager check that guards every project-admin action.",
+     "patterns": [
+      "/services/project_service\\.py",
+      "/api/projects/teams\\.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tasks",
+   "name": "Tasks and mapping",
+   "tagline": "A task is one square of a project that a mapper locks, maps in an editor (iD, JOSM, RapiD) and hands back as mapped, bad imagery or ready; the task keeps a full history of everything done to it.",
+   "patterns": [
+    "/services/mapping_service\\.py",
+    "/models/postgis/task\\.py",
+    "/models/postgis/task_annotation\\.py",
+    "/services/task_annotations_service\\.py",
+    "/models/dtos/mapping_dto\\.py",
+    "/models/dtos/task_annotation_dto\\.py",
+    "/api/tasks/(resources|actions|__init__)\\.py",
+    "/api/annotations/",
+    "/api/comments/",
+    "/api/projects/activities\\.py",
+    "/api/projects/osm_features\\.py",
+    "/services/overpass_service\\.py",
+    "/api/users/tasks\\.py",
+    "backend/cron_jobs\\.py"
+   ],
+   "children": [
+    {
+     "id": "task-locking",
+     "name": "Locking, mapping and unlocking a task",
+     "tagline": "Lock a task for mapping, extend the lock, stop or finish mapping with a new status, undo the last change, and the automatic unlock of tasks left locked too long.",
+     "patterns": [
+      "/services/mapping_service\\.py",
+      "/models/dtos/mapping_dto\\.py",
+      "/api/tasks/actions\\.py",
+      "backend/cron_jobs\\.py"
+     ]
+    },
+    {
+     "id": "task-history",
+     "name": "Task history, comments and undo",
+     "tagline": "Every lock, state change, comment and auto-unlock is a TaskHistory row; this powers undo, activity feeds, contributor statistics and the lock-duration figures.",
+     "patterns": [
+      "/models/postgis/task\\.py",
+      "/api/comments/",
+      "/api/projects/activities\\.py",
+      "/api/users/tasks\\.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "validation",
+   "name": "Validation",
+   "tagline": "A second, experienced mapper reviews mapped tasks: locks them for validation and marks each one validated or invalidated (with the kinds of mapping issues found), which sends the original mapper a message.",
+   "patterns": [
+    "/services/validator_service\\.py",
+    "/models/dtos/validator_dto\\.py",
+    "/services/mapping_issues_service\\.py",
+    "/models/postgis/mapping_issues\\.py",
+    "/models/dtos/mapping_issues_dto\\.py",
+    "/api/issues/",
+    "/api/tasks/actions\\.py",
+    "docs/validation\\.md"
+   ],
+   "children": [
+    {
+     "id": "mapping-issues",
+     "name": "Mapping issue categories",
+     "tagline": "The admin-defined categories of problems a validator can record when invalidating a task, and how counts of them are stored per task history row.",
+     "patterns": [
+      "/services/mapping_issues_service\\.py",
+      "/models/postgis/mapping_issues\\.py",
+      "/models/dtos/mapping_issues_dto\\.py",
+      "/api/issues/"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "users",
+   "name": "Users, login and mapping levels",
+   "tagline": "Everyone is an OpenStreetMap account holder: how people log in through OSM OAuth, what a session token is, the three roles (read-only, mapper, admin), and how mapping levels and badges grow with experience.",
+   "patterns": [
+    "/services/users/",
+    "/models/postgis/user\\.py",
+    "/models/dtos/user_dto\\.py",
+    "/api/users/",
+    "/api/system/(authentication|applications)\\.py",
+    "/models/postgis/application\\.py",
+    "/services/application_service\\.py",
+    "/models/dtos/application_dto\\.py",
+    "/services/mapping_levels\\.py",
+    "/services/mapping_badges\\.py",
+    "/models/postgis/mapping_(level|badge)\\.py",
+    "/models/dtos/mapping_(level|badge)_dto\\.py",
+    "/api/mapping_(levels|badges)/"
+   ],
+   "children": [
+    {
+     "id": "authentication",
+     "name": "OSM login, session tokens and roles",
+     "tagline": "The OAuth2 round trip with openstreetmap.org, the signed session token sent as 'Authorization: Token ...', the login_required / admin_only dependencies, application keys, and the READ_ONLY / MAPPER / ADMIN roles.",
+     "patterns": [
+      "/services/users/authentication_service\\.py",
+      "/services/users/osm_service\\.py",
+      "/api/system/(authentication|applications)\\.py",
+      "/models/postgis/application\\.py",
+      "/services/application_service\\.py",
+      "/models/dtos/application_dto\\.py",
+      "/api/users/openstreetmap\\.py",
+      "/api/utils\\.py"
+     ]
+    },
+    {
+     "id": "mapping-levels",
+     "name": "Mapping levels and badges",
+     "tagline": "Levels (beginner upwards) are earned through badges whose requirements are compared with the user's ohsomeNow statistics; some levels also need votes from other users.",
+     "patterns": [
+      "/services/mapping_levels\\.py",
+      "/services/mapping_badges\\.py",
+      "/models/postgis/mapping_(level|badge)\\.py",
+      "/models/dtos/mapping_(level|badge)_dto\\.py",
+      "/api/mapping_(levels|badges)/"
+     ]
+    },
+    {
+     "id": "user-profiles",
+     "name": "User profiles, settings and statistics",
+     "tagline": "The user record and its notification settings, email verification, expert mode, the profile statistics page, the list of tasks a user touched, and account deletion (anonymisation).",
+     "patterns": [
+      "/services/users/user_service\\.py",
+      "/models/postgis/user\\.py",
+      "/models/dtos/user_dto\\.py",
+      "/api/users/(resources|actions|statistics|tasks|__init__)\\.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "teams-organisations",
+   "name": "Teams, organisations and partners",
+   "tagline": "An organisation (HOT or a local community) owns projects and has managers; teams belong to an organisation and get roles on projects; partners are outside groups whose MapSwipe contributions are shown on a statistics page.",
+   "patterns": [
+    "/services/team_service\\.py",
+    "/models/postgis/team\\.py",
+    "/models/dtos/team_dto\\.py",
+    "/api/teams/",
+    "/api/projects/teams\\.py",
+    "/services/organisation_service\\.py",
+    "/models/postgis/organisation\\.py",
+    "/models/dtos/organisation_dto\\.py",
+    "/api/organisations/",
+    "/services/partner_service\\.py",
+    "/services/project_partnership_service\\.py",
+    "/services/mapswipe_service\\.py",
+    "/models/postgis/(partner|project_partner)\\.py",
+    "/models/dtos/(partner|partner_stats|project_partner)_dto\\.py",
+    "/api/partners/",
+    "/api/projects/partnerships\\.py"
+   ],
+   "children": [
+    {
+     "id": "teams",
+     "name": "Teams: members, join requests, invitations",
+     "tagline": "A team has managers and members, a join method (anyone, by request, by invite) and a visibility; it is assigned to a project with a role of mapper, validator or project manager.",
+     "patterns": [
+      "/services/team_service\\.py",
+      "/models/postgis/team\\.py",
+      "/models/dtos/team_dto\\.py",
+      "/api/teams/",
+      "/api/projects/teams\\.py"
+     ]
+    },
+    {
+     "id": "organisations",
+     "name": "Organisations and their managers",
+     "tagline": "The owner of projects, teams and campaigns; organisation managers may create projects and teams, and only admins create organisations.",
+     "patterns": [
+      "/services/organisation_service\\.py",
+      "/models/postgis/organisation\\.py",
+      "/models/dtos/organisation_dto\\.py",
+      "/api/organisations/(resources|__init__)\\.py"
+     ]
+    },
+    {
+     "id": "partners",
+     "name": "Partners and MapSwipe statistics",
+     "tagline": "Partner pages for outside groups: a partner has hashtags, links and a MapSwipe group id; partnerships link a partner to a project for a period, and the statistics come from the MapSwipe GraphQL API.",
+     "patterns": [
+      "/services/partner_service\\.py",
+      "/services/project_partnership_service\\.py",
+      "/services/mapswipe_service\\.py",
+      "/models/postgis/(partner|project_partner)\\.py",
+      "/models/dtos/(partner|partner_stats|project_partner)_dto\\.py",
+      "/api/partners/",
+      "/api/projects/partnerships\\.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "messaging",
+   "name": "Messages, notifications and email",
+   "tagline": "How the Tasking Manager talks to its users: an in-app inbox of messages (validation results, mentions, team requests, broadcasts), the project chat, and the emails sent through SMTP.",
+   "patterns": [
+    "/services/messaging/",
+    "/services/notification_service\\.py",
+    "/models/postgis/(message|notification|project_chat)\\.py",
+    "/models/dtos/(message|notification)_dto\\.py",
+    "/api/notifications/",
+    "/api/comments/"
+   ],
+   "children": [
+    {
+     "id": "messages",
+     "name": "The in-app inbox",
+     "tagline": "Message rows addressed to a user, their types, how notification settings decide which ones are stored and emailed, and the inbox endpoints to list, read, mark and delete them.",
+     "patterns": [
+      "/services/messaging/message_service\\.py",
+      "/services/notification_service\\.py",
+      "/models/postgis/(message|notification)\\.py",
+      "/models/dtos/(message|notification)_dto\\.py",
+      "/api/notifications/"
+     ]
+    },
+    {
+     "id": "project-chat",
+     "name": "Project chat and @mentions",
+     "tagline": "The discussion thread under each project: who may post, how Markdown is cleaned, and how an @username in chat or in a task comment turns into a message for that user.",
+     "patterns": [
+      "/services/messaging/chat_service\\.py",
+      "/models/postgis/project_chat\\.py",
+      "/api/comments/"
+     ]
+    },
+    {
+     "id": "email",
+     "name": "Email: SMTP, templates and verification",
+     "tagline": "Sending email through fastapi-mail: the HTML templates, the alert sent for a new inbox message, the email-address verification link, the contact form and the project-progress encouragement mails.",
+     "patterns": [
+      "/services/messaging/(smtp|template)_service\\.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "metadata",
+   "name": "Project metadata: campaigns, interests, licences, countries",
+   "tagline": "The labels that organise projects and connect them to people: campaigns spanning projects and organisations, interests shared by users and projects, imagery licences users must accept, and country tags derived from the project location.",
+   "patterns": [
+    "/services/campaign_service\\.py",
+    "/models/postgis/campaign\\.py",
+    "/models/dtos/campaign_dto\\.py",
+    "/api/campaigns/",
+    "/api/projects/campaigns\\.py",
+    "/api/organisations/campaigns\\.py",
+    "/services/interests_service\\.py",
+    "/models/postgis/interests\\.py",
+    "/models/dtos/interests_dto\\.py",
+    "/api/interests/",
+    "/services/license_service\\.py",
+    "/models/postgis/licenses\\.py",
+    "/models/dtos/licenses_dto\\.py",
+    "/api/licenses/",
+    "/services/tags_service\\.py",
+    "/models/postgis/tags\\.py",
+    "/models/dtos/tags_dto\\.py",
+    "/api/countries/"
+   ],
+   "children": [
+    {
+     "id": "campaigns",
+     "name": "Campaigns",
+     "tagline": "A named effort such as a disaster activation that groups projects and organisations; campaign managers can message everyone who contributed.",
+     "patterns": [
+      "/services/campaign_service\\.py",
+      "/models/postgis/campaign\\.py",
+      "/models/dtos/campaign_dto\\.py",
+      "/api/campaigns/",
+      "/api/projects/campaigns\\.py",
+      "/api/organisations/campaigns\\.py"
+     ]
+    },
+    {
+     "id": "interests",
+     "name": "Interests",
+     "tagline": "Topics (for example health or refugees) attached to both users and projects, used to filter the project list and to show a user which topics they contribute to.",
+     "patterns": [
+      "/services/interests_service\\.py",
+      "/models/postgis/interests\\.py",
+      "/models/dtos/interests_dto\\.py",
+      "/api/interests/"
+     ]
+    },
+    {
+     "id": "licenses",
+     "name": "Imagery licences",
+     "tagline": "A project can require a licence for its imagery; a mapper has to accept it once before locking a task on that project.",
+     "patterns": [
+      "/services/license_service\\.py",
+      "/models/postgis/licenses\\.py",
+      "/models/dtos/licenses_dto\\.py",
+      "/api/licenses/"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "statistics",
+   "name": "Statistics and recommendations",
+   "tagline": "The counters behind progress bars, leaderboards and the home page, the per-project activity and contribution views, the OSM edit statistics fetched from ohsomeNow, and the similarity-based project recommendations.",
+   "patterns": [
+    "/services/stats_service\\.py",
+    "/models/dtos/stats_dto\\.py",
+    "/api/projects/(statistics|contributions|activities)\\.py",
+    "/api/tasks/statistics\\.py",
+    "/api/system/statistics\\.py",
+    "/api/users/statistics\\.py",
+    "/services/ohsome_service\\.py",
+    "/services/recommendation_service\\.py",
+    "backend/cron_jobs\\.py"
+   ],
+   "children": [
+    {
+     "id": "project-stats",
+     "name": "Project and task statistics",
+     "tagline": "How the tasks_mapped / tasks_validated counters are kept up to date after each state change and by scheduled jobs, and the activity, contribution, per-day and home-page statistics computed from task history.",
+     "patterns": [
+      "/services/stats_service\\.py",
+      "/models/dtos/stats_dto\\.py",
+      "/api/projects/(statistics|contributions|activities)\\.py",
+      "/api/tasks/statistics\\.py",
+      "/api/system/statistics\\.py",
+      "backend/cron_jobs\\.py"
+     ]
+    },
+    {
+     "id": "recommendations",
+     "name": "Similar and recommended projects",
+     "tagline": "Cosine similarity over encoded project attributes (locale, difficulty, country, mapping types, interests) for 'similar projects', and a user's campaigns and mapping level for 'recommended projects'.",
+     "patterns": [
+      "/services/recommendation_service\\.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "api-layer",
+   "name": "The API layer",
+   "tagline": "How a request becomes a response: the FastAPI app, routers registered under /api/v2, authentication dependencies, thin route handlers that call services, pagination, error responses with SubCodes, settings and the scheduled jobs.",
+   "patterns": [
+    "backend/main\\.py",
+    "backend/routes\\.py",
+    "backend/__init__\\.py",
+    "backend/config\\.py",
+    "backend/exceptions\\.py",
+    "backend/pagination\\.py",
+    "backend/cron_jobs\\.py",
+    "/api/__init__\\.py",
+    "/api/utils\\.py",
+    "/api/[a-z_]+/__init__\\.py",
+    "/api/system/(general|banner|image_upload|__init__)\\.py",
+    "/services/settings_service\\.py",
+    "/models/dtos/(settings|banner)_dto\\.py",
+    "/models/postgis/(banner|release_version)\\.py",
+    "backend/services/__init__\\.py",
+    "docs/developers/error_code\\.md",
+    "docs/sysadmins/architecture\\.md",
+    "docs/sysadmins/deployment\\.md",
+    "docs/developers/development-setup\\.md",
+    "AGENTS\\.md"
+   ],
+   "children": [
+    {
+     "id": "routing",
+     "name": "App start-up, routers and request handling",
+     "tagline": "main.get_application builds the app and middleware, routes.add_api_end_points mounts every router under /api/v2, and each handler validates input, resolves the user, calls a service and returns JSON.",
+     "patterns": [
+      "backend/main\\.py",
+      "backend/routes\\.py",
+      "backend/__init__\\.py",
+      "/api/__init__\\.py",
+      "/api/utils\\.py",
+      "/api/[a-z_]+/__init__\\.py",
+      "/api/system/(general|__init__)\\.py"
+     ]
+    },
+    {
+     "id": "errors",
+     "name": "Error responses and SubCodes",
+     "tagline": "Two error styles live side by side: HTTPException subclasses in exceptions.py with sub_code / message / details, and the older {Error, SubCode} JSON built from 'SubCode- message' exception strings.",
+     "patterns": [
+      "backend/exceptions\\.py",
+      "docs/developers/error_code\\.md"
+     ]
+    },
+    {
+     "id": "settings-jobs",
+     "name": "Settings, system endpoints and scheduled jobs",
+     "tagline": "config.Settings reads every environment variable, SettingsService exposes languages and levels to the front end, system endpoints serve the banner, heartbeat and image upload, and cron_jobs.py runs the periodic work with APScheduler.",
+     "patterns": [
+      "backend/config\\.py",
+      "backend/cron_jobs\\.py",
+      "/services/settings_service\\.py",
+      "/models/dtos/(settings|banner)_dto\\.py",
+      "/models/postgis/(banner|release_version)\\.py",
+      "/api/system/(banner|image_upload)\\.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "persistence",
+   "name": "Persistence: PostGIS models, DTOs and the database",
+   "tagline": "Data lives in PostgreSQL with PostGIS: SQLAlchemy models describe the tables, most queries are raw SQL run through the async 'databases' connection pool, and pydantic DTOs shape what the API sends and receives.",
+   "patterns": [
+    "/models/postgis/",
+    "/models/dtos/",
+    "/models/__init__\\.py",
+    "backend/db\\.py",
+    "docs/developers/tmschema\\.md",
+    "docs/sysadmins/migration\\.md"
+   ],
+   "children": [
+    {
+     "id": "models",
+     "name": "PostGIS models and status enums",
+     "tagline": "One class per table in backend/models/postgis, the enums in statuses.py that give meaning to integer columns, and the shared helpers (PostGIS functions, timestamp, Markdown sanitising, NotFound).",
+     "patterns": [
+      "/models/postgis/",
+      "docs/developers/tmschema\\.md"
+     ]
+    },
+    {
+     "id": "dtos",
+     "name": "DTOs: the API's data shapes",
+     "tagline": "pydantic models in backend/models/dtos with camelCase aliases and validators; services return them and route handlers serialise them with by_alias.",
+     "patterns": [
+      "/models/dtos/"
+     ]
+    }
+   ]
+  }
+ ],
+ "briefings": {
+  "projects": {
+   "what": "A project is the unit of work in the Tasking Manager. A project manager draws an area of interest (AOI) on the map, usually around a disaster-affected region, splits it into small tasks, writes instructions and publishes it; mappers then pick tasks from it and validators review them. The projects table also carries the counters (total_tasks, tasks_mapped, tasks_validated) that drive the progress bars.",
+   "how_it_works": [
+    "ProjectAdminService.create_draft_project checks that the author is an admin or an organisation manager, builds a Project in DRAFT status, stores the AOI with Project.set_project_aoi and attaches the task GeoJSON features with _attach_tasks_to_project.",
+    "Editing goes through ProjectAdminService.update_project and Project.update, which copy the ProjectDTO (status, priority, difficulty, permissions, editors, imagery, licence, localised ProjectInfo, priority areas) into the row; publishing is setting project_status to PUBLISHED, which also requires the default-locale texts to be complete (_validate_default_locale).",
+    "Mappers read a project through ProjectService.get_project_dto_for_mapper, which returns Project.as_dto_for_mapping (base fields plus tasks as GeoJSON and ProjectInfo in the requested locale) after checking private-project access.",
+    "Listing and searching is a separate path: ProjectSearchService.search_projects runs a raw SQL query with the filters from ProjectSearchDTO and returns paginated results plus a GeoJSON layer of project centroids.",
+    "Whether a user may map or validate is decided by ProjectService.is_user_permitted_to_map and is_user_permitted_to_validate, which look at status, privacy, teams, mapping level and licence acceptance.",
+    "The route handlers live in backend/api/projects/ (resources.py for CRUD and queries, actions.py for transfer, feature, message-contributors, set-interests) and stay thin, delegating to the services."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/project_admin_service.py",
+     "symbol": "ProjectAdminService::create_draft_project",
+     "start_line": 45,
+     "end_line": 110,
+     "summary": "Validates the author, creates the Project row, stores the AOI geometry and attaches the tasks from the GeoJSON, returning the new project id.",
+     "why": "It is the beginning of every project and shows how Project, GridService and Task fit together."
+    },
+    {
+     "file": "backend/models/postgis/project.py",
+     "symbol": "Project",
+     "start_line": 128,
+     "end_line": 2076,
+     "summary": "The SQLAlchemy model of the projects table with its columns, relationships and raw-SQL helpers for creating, updating, cloning and summarising a project.",
+     "why": "Almost every other concept refers to a column defined here; skim it to learn the vocabulary (status, priority, mapping_permission, private, task_creation_mode)."
+    },
+    {
+     "file": "backend/api/projects/resources.py",
+     "symbol": "get_project",
+     "start_line": 52,
+     "end_line": 149,
+     "summary": "GET handler for one project: resolves the optional user, returns the mapper DTO in the requested locale (optionally as a downloadable file), answers 403 PrivateProject when hidden, and finally runs ProjectService.auto_unlock_tasks for the project.",
+     "why": "A typical route handler: it shows the request-to-service-to-response pattern used across the API."
+    }
+   ],
+   "connects_to": [
+    "project-lifecycle",
+    "task-grid",
+    "project-search",
+    "project-access",
+    "tasks",
+    "validation",
+    "teams-organisations",
+    "metadata"
+   ],
+   "questions": [
+    "How is a new project created from an area of interest?",
+    "Where does the project list filter by country or campaign?",
+    "What does it take for a user to be allowed to map on a private project?",
+    "Which columns on the projects table hold the progress counters and who updates them?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "project-lifecycle": {
+   "what": "A project starts as a draft that only its managers can see, is edited until its instructions, imagery and permissions are complete, and is then published; later it can be archived, transferred to another owner, cloned or deleted. Localised text (name, description, instructions) is kept per language in ProjectInfo rows, and optional priority areas and custom editors hang off the project.",
+   "how_it_works": [
+    "POST /api/v2/projects/ (create_project in api/projects/resources.py) fills a DraftProjectDTO and calls ProjectAdminService.create_draft_project; with cloneFromProjectId it copies an existing project through Project.clone instead.",
+    "PATCH /api/v2/projects/{id}/ (patch_project) first requires ProjectAdminService.is_user_action_permitted_on_project, then ProjectAdminService.update_project validates the default locale and the licence id and calls Project.update.",
+    "Project.update rewrites the scalar columns, the allowed users and project teams, replaces the ProjectInfo rows per locale (ProjectInfo.create_from_dto sanitises Markdown with sanitize_markdown), re-creates priority areas with PriorityArea.from_dict, stores the CustomEditor settings and the interests.",
+    "Transfer of ownership (transfer_ownership -> ProjectAdminService.transfer_project_to) requires the new owner to be an organisation manager or admin and notifies them through MessageService.send_project_transfer_message.",
+    "ProjectAdminService.delete_project only deletes when Project.can_be_deleted reports no mapped work; ProjectAdminService.reset_all_tasks puts every task back to READY while keeping its history.",
+    "Featuring (ProjectService.set_project_as_featured) and the OSM changeset comment (Project.set_default_changeset_comment, prefixed with the configured DEFAULT_CHANGESET_COMMENT and the project id) are also handled here."
+   ],
+   "start_here": [
+    {
+     "file": "backend/api/projects/resources.py",
+     "symbol": "create_project",
+     "start_line": 153,
+     "end_line": 256,
+     "summary": "POST handler for a new draft project: sets the author from the session, calls the admin service inside a transaction and turns service and GeoJSON errors into 403/400 responses.",
+     "why": "Follow it into the service to see the full creation path from request to database."
+    },
+    {
+     "file": "backend/models/postgis/project.py",
+     "symbol": "Project::update",
+     "start_line": 623,
+     "end_line": 900,
+     "summary": "Copies a ProjectDTO onto the project row: status, locale, privacy, difficulty, imagery, editors, licence, allowed users, teams, priority areas, custom editor, interests and the per-locale ProjectInfo.",
+     "why": "This is where most project settings are persisted, so it answers 'where is field X saved'."
+    },
+    {
+     "file": "backend/services/project_admin_service.py",
+     "symbol": "ProjectAdminService::transfer_project_to",
+     "start_line": 330,
+     "end_line": 381,
+     "summary": "Moves a project to a new author after checking that the requester is admin, author or organisation manager and that the new owner is an organisation manager or admin, then queues a notification.",
+     "why": "A compact example of the permission rules and background messaging used by admin actions."
+    }
+   ],
+   "connects_to": [
+    "projects",
+    "task-grid",
+    "project-access",
+    "organisations",
+    "licenses",
+    "project-chat"
+   ],
+   "questions": [
+    "What checks happen when a project is published?",
+    "How are project descriptions stored in several languages?",
+    "Who is allowed to transfer or delete a project?",
+    "What is a priority area and where is it stored?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "task-grid": {
+   "what": "When a project is created the area of interest is cut into tasks. The front end proposes a grid of square tiles at a chosen zoom level; GridService.trim_grid_to_aoi keeps only the tiles that intersect the AOI (clipping them to the outline if requested), or GridService.tasks_from_aoi_features turns arbitrary polygons into tasks. Later, a mapper who finds a task too big can split it into four.",
+   "how_it_works": [
+    "POST /api/v2/projects/actions/intersecting-tiles/ (intersecting_tiles in api/projects/actions.py) receives a GridDTO with areaOfInterest, grid and clipToAoi and returns GridService.trim_grid_to_aoi(grid_dto) as a GeoJSON FeatureCollection.",
+    "GridService.merge_to_multi_polygon dissolves the AOI features into one MultiPolygon with shapely; the same helper is used by Project.set_project_aoi to store the project geometry.",
+    "For arbitrary tasks (has_arbitrary_tasks on the DraftProjectDTO) GridService.tasks_from_aoi_features wraps each feature as a MultiPolygon, strips Z coordinates and sets x, y and zoom to None and isSquare to False.",
+    "Task.from_geojson_feature validates each feature (a MultiPolygon with x, y, zoom and isSquare properties) when ProjectAdminService._attach_tasks_to_project builds the Task rows.",
+    "SplitService.split_task refuses tasks that are too small (zoom 18 or deeper, or under 25000 square metres), not locked for mapping, or locked by someone else; it then creates four children with _create_split_tasks, copies the history to them and marks the original SPLIT.",
+    "Square tiles are split by tile arithmetic (x*2+i, y*2+j, zoom+1) through SplitService._create_square; non-square tasks are split geometrically in _create_split_tasks_from_geometry."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/grid/grid_service.py",
+     "symbol": "GridService::trim_grid_to_aoi",
+     "start_line": 22,
+     "end_line": 59,
+     "summary": "Keeps the grid tiles that intersect the area of interest, either whole or clipped to the AOI outline, and returns them as a GeoJSON FeatureCollection.",
+     "why": "This is the core of how the task grid is derived from the drawn area."
+    },
+    {
+     "file": "backend/services/grid/split_service.py",
+     "symbol": "SplitService::split_task",
+     "start_line": 240,
+     "end_line": 394,
+     "summary": "Checks that a locked task is big enough and owned by the caller, builds four child tasks, inserts them with PostGIS geometry, copies history and marks the parent as SPLIT.",
+     "why": "Shows the full split workflow including the guards that produce the SmallToSplit and LockToSplit errors."
+    },
+    {
+     "file": "backend/models/postgis/task.py",
+     "symbol": "Task::from_geojson_feature",
+     "start_line": 736,
+     "end_line": 775,
+     "summary": "Builds a Task from a GeoJSON feature, insisting on a valid MultiPolygon and the x, y, zoom and isSquare properties, and keeping any extra properties.",
+     "why": "Every task in the database passed through this validation, so it defines what a task geometry must look like."
+    }
+   ],
+   "connects_to": [
+    "projects",
+    "project-lifecycle",
+    "tasks",
+    "task-locking",
+    "models"
+   ],
+   "questions": [
+    "How are grid squares clipped to the area of interest?",
+    "Why can a task not be split below zoom 18?",
+    "What is the difference between GRID and ARBITRARY task creation modes?",
+    "Which properties must a task GeoJSON feature have?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "project-search": {
+   "what": "The project list on the home page and the Explore map are built by ProjectSearchService from one large raw SQL query with optional filters: text, difficulty, mapping types, organisation, team, campaign, country, status, dates, partner, and created / mapped / favourited / managed by me. Results are paginated and come with a GeoJSON layer of project centroids for the map. Separate endpoints serve the bounding-box search, featured, active, popular and favourite projects, and a CSV download.",
+   "how_it_works": [
+    "GET /api/v2/projects/ (get_projects in api/projects/resources.py) builds a ProjectSearchDTO from the query string with setup_search_dto and calls ProjectSearchService.search_projects (or search_projects_as_csv when downloadAsCSV is set).",
+    "ProjectSearchService.create_search_query returns the base SELECT over projects joined with users and organisations, and _filter_projects appends a condition per filter; text search uses the text_searchable tsvector on project_info plus an ILIKE on the name.",
+    "When the action filter asks for projects to map or to validate, _filter_projects calls ProjectSearchService.filter_projects_to_map or filter_projects_to_validate, which apply the user's permissions through filter_by_user_permission.",
+    "_build_list_result_dtos turns a page of rows into ListSearchResultDTO objects with batched queries, and the result carries a Pagination DTO.",
+    "GET /api/v2/projects/queries/bbox/ goes through ProjectSearchService.get_projects_geojson, which rejects bounding boxes larger than the configured maximum (BBoxTooBigError) and returns the project polygons.",
+    "Favourites are a link table handled by Project.favorite and Project.unfavorite behind api/projects/favorites.py; featured projects come from ProjectService.get_featured_projects and similar projects from the recommendation service."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/project_search_service.py",
+     "symbol": "ProjectSearchService::search_projects",
+     "start_line": 570,
+     "end_line": 604,
+     "summary": "Runs the filtered search, raises NotFound when nothing matches, builds the paginated result DTOs and, unless omit_map_results is set, a GeoJSON FeatureCollection of project centroids.",
+     "why": "The entry point every project listing goes through."
+    },
+    {
+     "file": "backend/services/project_search_service.py",
+     "symbol": "ProjectSearchService::_filter_projects",
+     "start_line": 606,
+     "end_line": 959,
+     "summary": "Translates each ProjectSearchDTO filter into SQL (text search, difficulty, mapping types, organisation, team, campaign, country, dates, partner, user-specific flags), orders and paginates the query.",
+     "why": "Read it to find out where a particular filter is applied and how the SQL is composed."
+    },
+    {
+     "file": "backend/api/projects/resources.py",
+     "symbol": "setup_search_dto",
+     "start_line": 527,
+     "end_line": 596,
+     "summary": "Copies the request's query parameters and Accept-Language header into a ProjectSearchDTO, including the createdByMe / mappedByMe / favoritedByMe / managedByMe flags for the logged-in user.",
+     "why": "Maps the public camelCase query-string names to the DTO fields used by the service."
+    }
+   ],
+   "connects_to": [
+    "projects",
+    "project-access",
+    "recommendations",
+    "api-layer",
+    "interests",
+    "campaigns"
+   ],
+   "questions": [
+    "How does text search over project names and descriptions work?",
+    "Where is the maximum bounding-box size enforced?",
+    "How are search results paginated?",
+    "What makes a project featured or active?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "project-access": {
+   "what": "Not everyone may work on every project. A project can be private (only listed users and team members see it), can restrict mapping or validation to team members (MappingPermission / ValidationPermission TEAMS), can require a minimum mapping level, and can require accepting an imagery licence. Managers (admins, the author, organisation managers, project-manager teams) bypass these rules and are the only ones allowed to edit the project.",
+   "how_it_works": [
+    "ProjectService.is_user_permitted_to_map runs the checks in order: blocked user, licence accepted, draft project only for managers, team membership and mapping level through has_mapping_permission, no other task already locked, and the allowed list for private projects; it returns a MappingNotAllowed reason.",
+    "ProjectService.is_user_permitted_to_validate does the same for validation with has_validation_permission and ValidatingNotAllowed reasons.",
+    "ProjectAdminService.is_user_action_permitted_on_project is the manager check used by every edit action: admin, project author, organisation manager, or member of a team assigned with the PROJECT_MANAGER role (TeamService.check_team_membership).",
+    "Teams are attached to a project with a TeamRoles value (MAPPER, VALIDATOR, PROJECT_MANAGER) through api/projects/teams.py and TeamService.add_team_project; ProjectTeams is the link table.",
+    "For private projects ProjectService.is_user_in_the_allowed_list reads project_allowed_users, and ProjectService.get_project_dto_for_mapper hides the project from everyone else.",
+    "The route handlers translate the reasons into SubCodes such as UserNotAllowed, ProjectNotPublished and UserAlreadyHasTaskLocked, and UserLicenseError into HTTP 409."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/project_service.py",
+     "symbol": "ProjectService::is_user_permitted_to_map",
+     "start_line": 388,
+     "end_line": 450,
+     "summary": "Decides whether a user may lock a task on a project and, if not, which MappingNotAllowed reason applies (blocked, licence, unpublished, team or level, already locked, not on the allowed list).",
+     "why": "It is the single place that encodes the mapping access rules."
+    },
+    {
+     "file": "backend/services/project_admin_service.py",
+     "symbol": "ProjectAdminService::is_user_action_permitted_on_project",
+     "start_line": 384,
+     "end_line": 422,
+     "summary": "Returns True when the user is an admin, the project author, a manager of the owning organisation or in a project-manager team of the project.",
+     "why": "Every project-editing endpoint calls this first; knowing it explains most 403 responses."
+    },
+    {
+     "file": "backend/api/projects/teams.py",
+     "symbol": "assign_team",
+     "start_line": 63,
+     "end_line": 154,
+     "summary": "POST handler that lets a team manager who is also a project manager attach a team to a project with a role.",
+     "why": "Shows how team roles on projects are created, which feed the permission checks."
+    }
+   ],
+   "connects_to": [
+    "projects",
+    "teams",
+    "mapping-levels",
+    "licenses",
+    "task-locking",
+    "validation",
+    "authentication"
+   ],
+   "questions": [
+    "Why does a mapper get UserNotAllowed on a private project?",
+    "How does a project restrict mapping to team members?",
+    "Who counts as a manager of a project?",
+    "Where is the minimum mapping level for a project enforced?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "tasks": {
+   "what": "A task is one piece of a project's area: a MultiPolygon with a status (READY, LOCKED_FOR_MAPPING, MAPPED, LOCKED_FOR_VALIDATION, VALIDATED, INVALIDATED, BADIMAGERY, SPLIT), the user who locked it, who mapped it and who validated it. Mapping means locking a task, editing OpenStreetMap inside its boundary in an editor such as iD or JOSM, and unlocking it with the new status. Everything that happens to a task is appended to its history.",
+   "how_it_works": [
+    "The tasks table (Task in models/postgis/task.py) has a composite key (id, project_id), so task ids restart at 1 in every project; Task.get, Task.get_tasks and Task.get_tasks_as_geojson_feature_collection read them.",
+    "MappingService wraps the mapper's actions: lock_task_for_mapping, unlock_task_after_mapping, stop_mapping_task, extend_task_lock_time, undo_mapping and add_task_comment; the matching POST endpoints are in api/tasks/actions.py under /projects/{id}/tasks/actions/.",
+    "Task.set_task_history writes a TaskHistory row for each action (TaskAction enum), and Task.unlock_task records the lock duration, the comment and the state change together.",
+    "After a state change StatsService.update_stats_after_task_state_change updates the project and user counters, and UserService.check_and_update_mapper_level is run from the route's finally block.",
+    "api/tasks/resources.py serves task details with history and per-task instructions (Task.as_dto_with_instructions), all tasks as GeoJSON, and GPX / OSM XML files (MappingService.generate_gpx, generate_osm_xml) that editors load to show the task boundary.",
+    "Extras attached to a task: TaskAnnotation rows (machine-generated hints posted through api/annotations), and for sandbox projects GET .../osm-features/ fetches the existing OSM data inside the task from the Overpass API (OverpassService)."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/task.py",
+     "symbol": "Task",
+     "start_line": 699,
+     "end_line": 1941,
+     "summary": "The tasks table model with its status, lock and mapper columns and the static methods that lock, unlock, reset, auto-unlock and serialise tasks with raw SQL.",
+     "why": "The state machine of a task is implemented here; read the method list before anything else."
+    },
+    {
+     "file": "backend/services/mapping_service.py",
+     "symbol": "MappingService::lock_task_for_mapping",
+     "start_line": 89,
+     "end_line": 139,
+     "summary": "Fetches the task, checks that it is mappable and that the user may map on the project, then locks it and returns the task DTO with instructions.",
+     "why": "The first action of every mapping session, and a good example of the service layer calling the model."
+    },
+    {
+     "file": "backend/api/tasks/actions.py",
+     "symbol": "unlock_after_mapping",
+     "start_line": 227,
+     "end_line": 338,
+     "summary": "POST handler that builds a MappedTaskDTO from the body, calls MappingService.unlock_task_after_mapping in a transaction and always re-checks the user's mapping level afterwards.",
+     "why": "Shows the end of a mapping session and the side effects (stats, messages, level check) it triggers."
+    }
+   ],
+   "connects_to": [
+    "task-locking",
+    "task-history",
+    "task-grid",
+    "validation",
+    "project-access",
+    "project-stats",
+    "models"
+   ],
+   "questions": [
+    "What are the possible task statuses and which transitions are allowed?",
+    "How does a task end up locked by a user and how is it released?",
+    "Where are the GPX and OSM XML files for JOSM generated?",
+    "How are task annotations stored and read?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "task-locking": {
+   "what": "A mapper locks exactly one task at a time; the lock stops others from working on it and starts a timer. The mapper can extend the lock, stop mapping (which restores the previous status), or finish by setting MAPPED, BADIMAGERY or READY. Locks that are not released are removed by an automatic unlock, and the last state change can be undone.",
+   "how_it_works": [
+    "POST .../tasks/actions/lock-for-mapping/{task_id}/ -> MappingService.lock_task_for_mapping: Task.is_mappable requires READY or INVALIDATED, ProjectService.is_user_permitted_to_map checks the project rules, then Task.lock_task_for_mapping writes a LOCKED_FOR_MAPPING history row and sets locked_by.",
+    "POST .../unlock-after-mapping/{task_id}/ -> MappingService.unlock_task_after_mapping: only MAPPED, BADIMAGERY or READY are accepted, statistics are updated, an optional comment may mention other users, and Task.unlock_task stores the lock duration, the comment and the STATE_CHANGE row.",
+    "POST .../stop-mapping/{task_id}/ -> MappingService.stop_mapping_task puts the task back to its last status through Task.reset_lock without recording a mapped action.",
+    "POST .../extend/ -> MappingService.extend_task_lock_time checks each task is locked by the caller (lock_time_can_be_extended) and adds an EXTENDED_FOR_MAPPING or EXTENDED_FOR_VALIDATION history row that restarts the expiry clock.",
+    "Task.auto_unlock_tasks finds tasks whose latest lock or extension is older than TASK_AUTOUNLOCK_AFTER (parsed with parse_duration), marks the history AUTO_UNLOCKED_FOR_MAPPING or _VALIDATION and clears the lock; cron_jobs.auto_unlock_tasks runs it every two hours for recently active projects, and get_project runs it whenever a project is opened.",
+    "MappingService.undo_mapping lets the last actor, or a user allowed to validate on the project (_is_task_undoable), revert VALIDATED to MAPPED and MAPPED or BADIMAGERY to READY, with the statistics corrected by StatsService in undo mode."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/mapping_service.py",
+     "symbol": "MappingService::unlock_task_after_mapping",
+     "start_line": 142,
+     "end_line": 195,
+     "summary": "Validates the requested status, updates project and user statistics, sends mention messages for the comment, unlocks the task with its new state and schedules the project-progress email.",
+     "why": "The most consequential mapping action; it shows every side effect of finishing a task."
+    },
+    {
+     "file": "backend/models/postgis/task.py",
+     "symbol": "Task::auto_unlock_tasks",
+     "start_line": 876,
+     "end_line": 907,
+     "summary": "Selects tasks in a project whose last lock or extension is older than the configured auto-unlock delay and releases each one through auto_unlock_expired_tasks.",
+     "why": "Explains why abandoned locks disappear and where the delay is configured."
+    },
+    {
+     "file": "backend/cron_jobs.py",
+     "symbol": "auto_unlock_tasks",
+     "start_line": 14,
+     "end_line": 34,
+     "summary": "Scheduled job: finds projects with task history in the last two hours and runs Task.auto_unlock_tasks for each of them.",
+     "why": "The scheduler side of auto-unlock, including how often it runs."
+    }
+   ],
+   "connects_to": [
+    "tasks",
+    "task-history",
+    "project-access",
+    "validation",
+    "project-stats",
+    "settings-jobs"
+   ],
+   "questions": [
+    "What statuses may a task be set to when a mapper unlocks it?",
+    "After how long is a locked task automatically unlocked?",
+    "What is the difference between stop-mapping and unlock-after-mapping?",
+    "Can a user undo another user's mapping?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "task-history": {
+   "what": "task_history is the audit log of the Tasking Manager: one row per lock, extension, state change, comment or auto-unlock on a task, with the user and timestamp. The current status of a task can always be reconstructed from it, and it feeds undo, the activity feed, contributor statistics, lock-duration figures and the list of tasks a user has worked on. Comments on tasks are simply history rows with action COMMENT.",
+   "how_it_works": [
+    "Task.set_task_history decides the action name and action_text (for example STATE_CHANGE with the new status name, or COMMENT with the bleach-cleaned comment) and inserts the TaskHistory row.",
+    "When a task is unlocked, TaskHistory.update_task_locked_with_duration finds the open lock row of that user and writes the elapsed time into action_text, so time spent mapping and validating can be summed later.",
+    "TaskHistory.get_last_status reads the most recent STATE_CHANGE to restore a task after stop-mapping or undo; get_last_action, get_last_locked_action and get_last_mapped_action answer similar questions.",
+    "Task comments outside a mapping session go through POST /projects/{id}/comments/tasks/{task_id}/ -> MappingService.add_task_comment, which records the COMMENT row and sends messages to any mentioned users; the matching GET handler is still a stub at this commit, and comments are returned inside the task DTO's history (Task.as_dto_with_instructions).",
+    "GET /projects/{id}/activities/ (StatsService.get_latest_activity) pages through the history joined with users, and ProjectAdminService.get_all_comments / TaskHistory.get_all_comments list every comment on a project.",
+    "GET /users/{user_id}/tasks/ (UserService.get_tasks_dto) groups a user's history rows per task to list what they have mapped or validated, with filters on status, project and dates."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/task.py",
+     "symbol": "Task::set_task_history",
+     "start_line": 939,
+     "end_line": 1020,
+     "summary": "Builds and inserts one task_history row for the action just performed, including mapping issues for invalidations, and returns the new row.",
+     "why": "Every history entry is written here, so it defines what the log contains."
+    },
+    {
+     "file": "backend/models/postgis/task.py",
+     "symbol": "TaskHistory",
+     "start_line": 305,
+     "end_line": 696,
+     "summary": "The task_history table model: project_id, task_id, action, action_text, action_date, user_id plus helpers for lock durations, duplicate removal, expired locks and last-status lookups.",
+     "why": "Knowing its columns makes the raw SQL in the statistics and activity queries readable."
+    },
+    {
+     "file": "backend/services/mapping_service.py",
+     "symbol": "MappingService::add_task_comment",
+     "start_line": 253,
+     "end_line": 287,
+     "summary": "Checks the project and task exist, appends a COMMENT history row and notifies users mentioned in the comment, then returns the task DTO.",
+     "why": "The simplest history-writing action, and the link between comments and messaging."
+    }
+   ],
+   "connects_to": [
+    "tasks",
+    "task-locking",
+    "validation",
+    "project-stats",
+    "project-chat",
+    "user-profiles"
+   ],
+   "questions": [
+    "How is the time a user spent on a task calculated?",
+    "Where are task comments stored?",
+    "How does undo know which status to go back to?",
+    "Which query powers the project activity feed?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "validation": {
+   "what": "Validation is the quality step: an experienced mapper reviews tasks marked MAPPED (or BADIMAGERY / INVALIDATED), locking several at once, and marks each one VALIDATED or INVALIDATED. Users cannot validate their own work unless they are admins. Each result sends the original mapper a message, and invalidations can carry counts of mapping issues per category so that mappers learn from them.",
+   "how_it_works": [
+    "POST .../tasks/actions/lock-for-validation/ -> ValidatorService.lock_tasks_for_validation checks every requested task is MAPPED, INVALIDATED or BADIMAGERY, that the validator is not the mapper (_user_can_validate_task), and that ProjectService.is_user_permitted_to_validate allows it, then locks each with Task.lock_task_for_validating.",
+    "POST .../unlock-after-validation/ -> ValidatorService.unlock_tasks_after_validation processes the tasks concurrently (process_task, one database connection each): it sends MessageService.send_message_after_validation to the mapper, updates last_validation_date, records the state change and stores TaskMappingIssue rows.",
+    "TaskInvalidationHistory.record_invalidation opens a record (mapper, invalidator, dates) when a task is invalidated and record_validation closes it when the task is later validated; these back the invalidated-task views and counts.",
+    "POST .../stop-validation/ (ValidatorService.stop_validating_tasks) releases the locks without a verdict; validate-all and invalidate-all let a project manager change every task of a project in one raw SQL pass.",
+    "ValidatorService.revert_user_tasks lets a manager undo all VALIDATED or BADIMAGERY tasks set by one user by calling MappingService.undo_mapping per task.",
+    "The DTOs in models/dtos/validator_dto.py (LockForValidationDTO, UnlockAfterValidationDTO, ValidatedTask, ValidationMappingIssue) define the request bodies."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/validator_service.py",
+     "symbol": "ValidatorService::lock_tasks_for_validation",
+     "start_line": 49,
+     "end_line": 138,
+     "summary": "Validates that each task is in a state that can be validated and was not mapped by the caller, checks project validation permission, then locks all tasks and returns their DTOs.",
+     "why": "The gatekeeper of validation: it encodes the no-self-validation rule."
+    },
+    {
+     "file": "backend/services/validator_service.py",
+     "symbol": "ValidatorService::process_task",
+     "start_line": 160,
+     "end_line": 242,
+     "summary": "Handles one task after validation on its own connection: mention messages, the validation or invalidation message to the mapper, last_validation_date, mapping issues and the unlock with the new status.",
+     "why": "All the side effects of a validation verdict in one place."
+    },
+    {
+     "file": "backend/models/postgis/task.py",
+     "symbol": "TaskInvalidationHistory",
+     "start_line": 67,
+     "end_line": 268,
+     "summary": "Table of invalidation episodes per task: who mapped it, who invalidated it, who later validated it and whether the episode is closed.",
+     "why": "Explains the data behind invalidated-task lists and the per-task invalidation counts."
+    }
+   ],
+   "connects_to": [
+    "tasks",
+    "task-locking",
+    "task-history",
+    "mapping-issues",
+    "messages",
+    "project-access",
+    "mapping-levels"
+   ],
+   "questions": [
+    "Why can a user not validate a task they mapped themselves?",
+    "What happens to the mapper when a task is invalidated?",
+    "How are several tasks locked for validation in one request?",
+    "Where is the invalidation history of a task kept?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "mapping-issues": {
+   "what": "Mapping issue categories are an admin-maintained list (for example buildings missing or road alignment) that validators use when they invalidate a task. Each invalidation can record how many issues of each category were found; the counts are stored next to the task history row and shown in the task detail.",
+   "how_it_works": [
+    "MappingIssueCategory (table mapping_issue_categories) has a name, description and archived flag; MappingIssueCategoryService wraps get, create, update, delete and list.",
+    "The CRUD endpoints are under /api/v2/tasks/issues/categories/ in api/issues/resources.py; create, update and delete use the admin_only dependency.",
+    "A validator sends ValidationMappingIssue entries (category id, issue name, count) inside the unlock-after-validation body for an invalidated task.",
+    "ValidatorService.get_task_mapping_issues turns the entries with a count above zero into TaskMappingIssue objects, and Task.set_task_history stores them with the STATE_CHANGE row (TaskMappingIssue.task_history_id).",
+    "Task.as_dto_with_instructions joins task_mapping_issues and the categories so the task history shown to users lists the issues per invalidation."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/mapping_issues.py",
+     "symbol": "MappingIssueCategory",
+     "start_line": 11,
+     "end_line": 97,
+     "summary": "Model of the mapping_issue_categories table with raw-SQL helpers to get, create from a DTO, update, delete and list all categories.",
+     "why": "The definition of what a category is and how it is stored."
+    },
+    {
+     "file": "backend/models/postgis/task.py",
+     "symbol": "TaskMappingIssue",
+     "start_line": 271,
+     "end_line": 302,
+     "summary": "One recorded issue on a task history row: the issue text, its category and how many times it occurred.",
+     "why": "Shows how issue counts are linked to the invalidation history entry."
+    },
+    {
+     "file": "backend/api/issues/resources.py",
+     "symbol": "post_issues_categories",
+     "start_line": 201,
+     "end_line": 257,
+     "summary": "Admin-only POST handler that validates a MappingIssueCategoryDTO and creates the category through MappingIssueCategoryService.",
+     "why": "Entry point for managing the list of categories."
+    }
+   ],
+   "connects_to": [
+    "validation",
+    "task-history",
+    "authentication",
+    "dtos"
+   ],
+   "questions": [
+    "How does a validator record the problems found in a task?",
+    "Where are mapping issue counts stored in the database?",
+    "Who can add or archive a mapping issue category?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "users": {
+   "what": "A Tasking Manager user is an OpenStreetMap account: the user id is the OSM id and login happens through OSM OAuth2. The user row stores the role (READ_ONLY, MAPPER, ADMIN), the mapping level, counters of tasks mapped, validated and invalidated, contact details, notification preferences, and the licences and interests the user accepted. Mapping levels and badges reward experience measured with ohsomeNow statistics.",
+   "how_it_works": [
+    "GET /api/v2/system/authentication/login/ returns the OSM authorisation URL; the callback exchanges the code for an OSM token, fetches the OSM user details and calls AuthenticationService.login_user, which registers unknown users (UserService.register_user) and returns a signed session token.",
+    "Protected routes declare Depends(login_required) (or login_required_optional / admin_only) from authentication_service.py; these decode the 'Token <base64>' header with AuthenticationService.is_valid_token and yield an AuthUserDTO.",
+    "UserService holds the business logic: profile updates (update_user_details sends a verification email when the address changes), role changes (add_role_to_user), level changes, statistics, recommended projects and account deletion (delete_user_by_id anonymises the row).",
+    "After each task unlock UserService.check_and_update_mapper_level refreshes the user's ohsomeNow statistics (get_and_save_stats), awards badges whose requirements are met and promotes the user when the next MappingLevel's badges are all satisfied.",
+    "Roles are coarse: ADMIN may do everything, MAPPER is the default, READ_ONLY (blocked) users cannot map or comment; finer rights come from organisation management and team roles.",
+    "The route modules under api/users/ cover profile reads (resources.py), self-service and admin actions (actions.py), statistics (statistics.py), the task list (tasks.py) and OSM details (openstreetmap.py)."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/user.py",
+     "symbol": "User",
+     "start_line": 47,
+     "end_line": 524,
+     "summary": "The users table model: role, mapping_level, counters, email and verification flag, notification switches, relationships to licences and interests, and helpers to search, update and serialise users.",
+     "why": "The vocabulary for everything about users starts with these columns."
+    },
+    {
+     "file": "backend/services/users/authentication_service.py",
+     "symbol": "AuthenticationService::login_user",
+     "start_line": 107,
+     "end_line": 150,
+     "summary": "Takes the OSM user details, updates or registers the user, refreshes their statistics and returns username, picture and a new session token.",
+     "why": "The moment an OSM account becomes a Tasking Manager user."
+    },
+    {
+     "file": "backend/services/users/user_service.py",
+     "symbol": "UserService::check_and_update_mapper_level",
+     "start_line": 1038,
+     "end_line": 1075,
+     "summary": "Recomputes the user's statistics, assigns every badge whose requirements are met and promotes the user to the next level, or nominates them when approvals are required.",
+     "why": "Ties users, badges and levels together in one readable function."
+    }
+   ],
+   "connects_to": [
+    "authentication",
+    "mapping-levels",
+    "user-profiles",
+    "project-access",
+    "messages",
+    "teams"
+   ],
+   "questions": [
+    "How does a user log in with their OpenStreetMap account?",
+    "What are the user roles and what does READ_ONLY mean?",
+    "How does a mapper move up to the next mapping level?",
+    "What happens to a user's data when the account is deleted?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "authentication": {
+   "what": "There are no passwords: a user signs in at openstreetmap.org through OAuth2 and the backend issues its own session token, a URL-safe signed value containing the OSM id (itsdangerous URLSafeTimedSerializer with SECRET_KEY). The front end sends it as 'Authorization: Token <base64 token>' on every request. FastAPI dependencies check it, and admin_only additionally requires the ADMIN role. Application keys give scripts a long-lived token.",
+   "how_it_works": [
+    "login (api/system/authentication.py) builds the OSM authorize URL with a random state from AuthenticationService.generate_random_state; callback exchanges the code with osm.fetch_token, reads /user/details.json and calls AuthenticationService.login_user.",
+    "AuthenticationService.generate_session_token_for_user signs the OSM id; is_valid_token verifies the signature and age (604800 seconds, seven days, in the dependencies) and returns the user id.",
+    "login_required raises 401 with SubCode InvalidToken for a missing or bad token and returns AuthUserDTO(id=...); login_required_optional returns None instead; admin_only also loads the user and answers 403 unless role equals UserRole.ADMIN.",
+    "TokenAuthBackend is a Starlette AuthenticationMiddleware backend registered in main.get_application; it sets request.user for handlers that read request.user.display_name (used by the project search flags).",
+    "Email-only registration (register_user_with_email stores the address in UserEmail) and email verification (authenticate_email_token, SMTPService.send_verification_email) use the same signed-token mechanism for the verification link.",
+    "Application keys (Application model, ApplicationService, api/system/applications.py) are session tokens stored in application_keys and checked with a 30-day expiry by ApplicationService.check_token."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/users/authentication_service.py",
+     "symbol": "login_required",
+     "start_line": 236,
+     "end_line": 259,
+     "summary": "FastAPI dependency: reads the Authorization header, requires the Token scheme, base64-decodes and verifies the signed token, and returns an AuthUserDTO with the user id or raises 401.",
+     "why": "It guards most endpoints; understanding it explains how the user id reaches a handler."
+    },
+    {
+     "file": "backend/api/system/authentication.py",
+     "symbol": "callback",
+     "start_line": 59,
+     "end_line": 164,
+     "summary": "Handles the OSM OAuth2 callback: exchanges the code for an OSM token, fetches the user's OSM details and returns the Tasking Manager session token through AuthenticationService.login_user.",
+     "why": "The server side of the login flow, with every failure case."
+    },
+    {
+     "file": "backend/services/users/authentication_service.py",
+     "symbol": "AuthenticationService::is_valid_token",
+     "start_line": 214,
+     "end_line": 233,
+     "summary": "Loads a signed token with the configured secret and a maximum age, returning (True, user_id) or (False, reason) for expired or tampered tokens.",
+     "why": "Shows exactly what a session token is and when it stops working."
+    }
+   ],
+   "connects_to": [
+    "users",
+    "user-profiles",
+    "routing",
+    "email",
+    "errors"
+   ],
+   "questions": [
+    "How is the session token created and how long is it valid?",
+    "Which dependency do I add to make an endpoint admin-only?",
+    "How does the OAuth callback register a first-time user?",
+    "What is an application key and who can create one?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "mapping-levels": {
+   "what": "Mapping levels describe how experienced a user is. Each level (ordered by ordering, the first one flagged is_beginner) requires a set of badges; a badge has JSON requirements such as a number of buildings or kilometres of roads that are compared with the user's ohsomeNow statistics. Levels with approvals_required above zero are not granted automatically but need votes from other users. Projects can demand a minimum level to map or validate.",
+   "how_it_works": [
+    "MappingLevel and MappingBadge (plus the MappingLevelBadges link) are the models; MappingLevelService and MappingBadgeService wrap them and api/mapping_levels and api/mapping_badges expose admin CRUD endpoints under /levels/ and /badges/.",
+    "UserService.get_and_save_stats fetches the user's statistics from ohsomeNow (OhsomeService) and stores them in UserStats; MappingBadge.all_requirements_satisfied compares each requirement key with those statistics.",
+    "UserService.check_and_update_mapper_level, called after every task unlock, assigns newly earned badges (User.assign_badges), then checks MappingLevel.all_badges_satisfied for the next level.",
+    "If the next level needs no approvals the user is promoted at once and UserService.notify_level_upgrade sends a message; otherwise UserNextLevel.nominate records the candidacy.",
+    "PATCH /users/{username}/actions/approve-level -> UserService.approve_level records a UserLevelVote and promotes the user once the votes reach approvals_required; UserService.next_level reports progress towards the next level.",
+    "New users start at MappingLevel.get_beginner_level (UserService.register_user); project managers can set a level directly with UserService.set_user_mapping_level."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/mapping_level.py",
+     "symbol": "MappingLevel",
+     "start_line": 22,
+     "end_line": 220,
+     "summary": "The mapping_levels table: name, ordering, approvals_required, is_beginner, with helpers to create a level with its badges, find the next level and test whether a user holds all of a level's badges.",
+     "why": "Defines the ladder users climb."
+    },
+    {
+     "file": "backend/models/postgis/mapping_badge.py",
+     "symbol": "MappingBadge",
+     "start_line": 18,
+     "end_line": 213,
+     "summary": "The mapping_badges table with JSON requirements and the all_requirements_satisfied check against a user's statistics, plus queries for badges related to a level or a user.",
+     "why": "Badges are the building blocks of levels; this shows how requirements are evaluated."
+    },
+    {
+     "file": "backend/services/users/user_service.py",
+     "symbol": "UserService::approve_level",
+     "start_line": 1078,
+     "end_line": 1100,
+     "summary": "Records one user's vote for another user's pending level and promotes them when the vote count reaches the level's approvals_required.",
+     "why": "The manual, vote-based promotion path."
+    }
+   ],
+   "connects_to": [
+    "users",
+    "user-profiles",
+    "project-access",
+    "statistics",
+    "messages"
+   ],
+   "questions": [
+    "What decides when a mapper is promoted to the next level?",
+    "How are badge requirements compared with a user's statistics?",
+    "Which levels need approval votes and how are votes counted?",
+    "Where does a project set the minimum level required to map?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "user-profiles": {
+   "what": "The profile side of a user: name, picture, city and country, contact handles, email address with verification, default editor, expert mode, and the per-type notification switches. It also covers the statistics page (tasks mapped and validated, time spent, countries, interests), the list of tasks a user has touched, project-manager actions on users, and deleting an account, which anonymises the row rather than removing it.",
+   "how_it_works": [
+    "GET /users/{user_id}/ and /users/queries/{username}/ return UserService.get_user_dto_by_id / get_user_dto_by_username, built by User.as_dto; private fields are only included for the user themselves.",
+    "PATCH /users/me/actions/set-user/ -> UserService.update_user_details: when the email address changes it sends SMTPService.send_verification_email and resets is_email_verified until the link is clicked.",
+    "Admin and manager actions live in api/users/actions.py: set-role (UserService.add_role_to_user), set-level (set_user_mapping_level), set-expert-mode, update-stats and approve-level.",
+    "GET /users/{username}/statistics/ -> UserService.get_detailed_stats aggregates task_history (mapped, validated and invalidated counts, time spent mapping and validating, countries, interests) into a UserStatsDTO.",
+    "GET /users/{user_id}/tasks/ -> UserService.get_tasks_dto lists the tasks a user has worked on with filters and pagination; GET /users/ -> User.get_all_users searches users by name, role and level.",
+    "DELETE /users/{user_id}/ -> UserService.delete_user_by_id (self or admin) replaces identifying columns with placeholders inside a transaction and returns the original DTO."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/users/user_service.py",
+     "symbol": "UserService::update_user_details",
+     "start_line": 698,
+     "end_line": 722,
+     "summary": "Updates a user's own details and, if the email address changed, sends a verification email and marks the address unverified.",
+     "why": "Shows the profile update path and how email verification is triggered."
+    },
+    {
+     "file": "backend/services/users/user_service.py",
+     "symbol": "UserService::get_detailed_stats",
+     "start_line": 572,
+     "end_line": 695,
+     "summary": "Builds the user statistics DTO with raw SQL over task_history: actions by the user, actions by others on their tasks, time spent mapping and validating, countries and interests.",
+     "why": "The source of the numbers on the public profile page."
+    },
+    {
+     "file": "backend/services/users/user_service.py",
+     "symbol": "UserService::delete_user_by_id",
+     "start_line": 299,
+     "end_line": 411,
+     "summary": "Anonymises a user account (allowed for the user themselves or an admin) in one transaction and returns the DTO as it was before.",
+     "why": "Explains what deleting a user really does."
+    }
+   ],
+   "connects_to": [
+    "users",
+    "authentication",
+    "mapping-levels",
+    "email",
+    "task-history",
+    "interests"
+   ],
+   "questions": [
+    "What happens when a user changes their email address?",
+    "Where are the profile statistics computed?",
+    "How can a project manager change another user's role or level?",
+    "Is a deleted user really removed from the database?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "teams-organisations": {
+   "what": "Organisations are the groups that run projects (HOT itself, national OSM communities, NGOs); they have managers, a type and subscription tier, and own teams and campaigns. A team is a named group of users inside an organisation that can be assigned to projects with a role (mapper, validator, project manager). Partners are external groups whose MapSwipe contributions are shown on dedicated statistics pages and who can be linked to projects for a period.",
+   "how_it_works": [
+    "Organisation, Team, TeamMembers and ProjectTeams are the models; OrganisationService and TeamService hold the rules; the routers are api/organisations, api/teams and api/projects/teams.py.",
+    "Only admins create organisations (create_organisation in api/organisations/resources.py); organisation managers (organisation_managers table, OrganisationService.is_user_an_org_manager) may create projects, teams and campaigns for it.",
+    "TeamService.request_to_join_team, add_user_to_team, accept_reject_join_request and leave_team manage membership according to the team's join method; messages are sent through MessageService for each step.",
+    "TeamService.check_team_membership answers whether a user is an active member of a team that has one of the allowed roles on a project; it is used by the mapping, validation and manager permission checks.",
+    "Partners (Partner, PartnerService, api/partners) and project partnerships (ProjectPartnership, ProjectPartnershipService, api/projects/partnerships.py) are admin-managed, and MapswipeService fetches their statistics from the MapSwipe GraphQL API."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/team_service.py",
+     "symbol": "TeamService::check_team_membership",
+     "start_line": 772,
+     "end_line": 789,
+     "summary": "Given a project and a list of allowed team roles, returns whether the user is an active member of any team assigned to the project with one of those roles.",
+     "why": "The bridge between teams and project permissions."
+    },
+    {
+     "file": "backend/services/organisation_service.py",
+     "symbol": "OrganisationService::is_user_an_org_manager",
+     "start_line": 485,
+     "end_line": 501,
+     "summary": "Reads the organisation_managers table and reports whether the user manages the organisation.",
+     "why": "Organisation management is the most common source of elevated rights after the admin role."
+    },
+    {
+     "file": "backend/models/postgis/team.py",
+     "symbol": "Team",
+     "start_line": 101,
+     "end_line": 553,
+     "summary": "The teams table (organisation, name, join_method, visibility) with raw-SQL helpers to create, update, delete and list members and managers.",
+     "why": "Defines what a team is and how its members are stored."
+    }
+   ],
+   "connects_to": [
+    "teams",
+    "organisations",
+    "partners",
+    "project-access",
+    "projects",
+    "campaigns"
+   ],
+   "questions": [
+    "Who can create an organisation, a team or a campaign?",
+    "How does a team get a role on a project?",
+    "What is the difference between an organisation manager and a team manager?",
+    "What are partners and where do their statistics come from?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "teams": {
+   "what": "A team belongs to an organisation and has managers and members (TeamMemberFunctions). Its join method is ANY (join immediately), BY_REQUEST (a manager must accept) or BY_INVITE (only managers add people), and its visibility is PUBLIC or PRIVATE. Teams are assigned to projects with a TeamRoles value, and team managers can message all members.",
+   "how_it_works": [
+    "POST /teams/ (create_team) requires an admin or a manager of the team's organisation and calls TeamService.create_team -> Team.create_from_dto, which adds the creator as the first manager.",
+    "POST /teams/{id}/actions/join/ -> TeamService.request_to_join_team: managers join directly, BY_INVITE teams reject requests, ANY teams activate the member at once, BY_REQUEST teams store an inactive TeamMembers row and notify managers with MessageService.send_request_to_join_team.",
+    "PATCH /teams/{id}/actions/join/ (action_team_invite) accepts or rejects requests and invitations through TeamService.accept_reject_join_request / accept_reject_invitation_request, which activate or delete the member row and send a message.",
+    "TeamService.is_user_team_manager is true for admins, members with the MANAGER function and managers of the owning organisation; it gates adding members, messaging and assigning the team to projects.",
+    "api/projects/teams.py assigns a team to a project with a role (TeamService.add_team_project), changes the role (TeamService.change_team_role) and removes it; api/teams/actions.py also has bulk unlink endpoints guarded by TeamService.ensure_unlink_allowed.",
+    "GET /teams/ (TeamService.get_all_teams) filters by organisation, manager, member, role and name; GET /teams/join_requests/ exports pending requests as CSV."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/team_service.py",
+     "symbol": "TeamService::request_to_join_team",
+     "start_line": 63,
+     "end_line": 99,
+     "summary": "Applies the team's join method: direct membership for managers, an error for invite-only teams, immediate activation for open teams, or a pending request with notifications to managers.",
+     "why": "The join rules in one function."
+    },
+    {
+     "file": "backend/services/team_service.py",
+     "symbol": "TeamService::is_user_team_manager",
+     "start_line": 733,
+     "end_line": 753,
+     "summary": "Returns True for admins, users holding the MANAGER function in the team, and managers of the team's organisation.",
+     "why": "Decides who may administer a team."
+    },
+    {
+     "file": "backend/api/teams/resources.py",
+     "symbol": "create_team",
+     "start_line": 360,
+     "end_line": 443,
+     "summary": "POST handler that sets the creator, checks organisation management or admin rights and creates the team, returning its id.",
+     "why": "Shows the permission check that applies to team creation."
+    }
+   ],
+   "connects_to": [
+    "teams-organisations",
+    "organisations",
+    "project-access",
+    "messages",
+    "users"
+   ],
+   "questions": [
+    "What are the team join methods and how do they differ?",
+    "How does a user request to join a team and who approves it?",
+    "How is a team given the validator role on a project?",
+    "Who counts as a team manager?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "organisations": {
+   "what": "An organisation is the owner of projects, teams and campaigns. It has a unique name and slug, a logo, a description, a type (FREE, DISCOUNTED, FULL_FEE) and subscription tier, and a list of managers. Only Tasking Manager admins create organisations; organisation managers then run projects for them and get a statistics view of their projects and tasks.",
+   "how_it_works": [
+    "POST /organisations/ (create_organisation in api/organisations/resources.py) is refused unless the user's role is ADMIN; the creator is added to the managers and OrganisationService.create_organisation -> Organisation.create_from_dto inserts the row and its managers.",
+    "PATCH /organisations/{id}/ -> OrganisationService.update_organisation validates the new name and manager usernames and calls Organisation.update; deletion is allowed only when Organisation.can_be_deleted finds no projects.",
+    "GET /organisations/{id}/ and /organisations/{slug}/ return OrganisationDTOs with teams and, for managers, more detail (OrganisationService.get_organisation_by_id_as_dto, get_organisation_by_slug_as_dto).",
+    "OrganisationService.can_user_manage_organisation and is_user_an_org_manager are called by project creation, team creation, campaign creation and project transfer to grant manager rights.",
+    "GET /organisations/{id}/statistics/ -> OrganisationService.get_organisation_stats counts draft, published, archived, recent and stale projects and task states for the organisation, optionally for one year."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/organisation.py",
+     "symbol": "Organisation",
+     "start_line": 41,
+     "end_line": 305,
+     "summary": "The organisations table with managers and campaign relationships, and raw-SQL helpers to create from a DTO, update, check deletability and list organisations managed by a user.",
+     "why": "Defines the organisation record and its managers link."
+    },
+    {
+     "file": "backend/api/organisations/resources.py",
+     "symbol": "create_organisation",
+     "start_line": 149,
+     "end_line": 235,
+     "summary": "Admin-only POST handler that appends the creator to the managers list and creates the organisation in a transaction.",
+     "why": "Shows who may create organisations and how duplicate names are reported."
+    },
+    {
+     "file": "backend/services/organisation_service.py",
+     "symbol": "OrganisationService::get_organisation_stats",
+     "start_line": 364,
+     "end_line": 440,
+     "summary": "Aggregates project counts by status and task counts for one organisation, optionally restricted to a year, into an OrganizationStatsDTO.",
+     "why": "The organisation dashboard numbers come from here."
+    }
+   ],
+   "connects_to": [
+    "teams-organisations",
+    "teams",
+    "campaigns",
+    "project-lifecycle",
+    "project-access"
+   ],
+   "questions": [
+    "Who can create or delete an organisation?",
+    "How are organisation managers stored and checked?",
+    "What statistics are shown for an organisation?",
+    "What are the organisation types?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "partners": {
+   "what": "Partners are outside groups (companies, universities, communities) that the Tasking Manager showcases. A partner record holds a name, primary and secondary hashtags, logo and social links, a permalink and a MapSwipe group id. Partnerships link a partner to a project for a time range and are logged in a history table. The partner statistics pages are proxies for the MapSwipe GraphQL API.",
+   "how_it_works": [
+    "Partner CRUD under /api/v2/partners/ (api/partners/resources.py) is admin-only; PartnerService.create_partner and update_partner write the row, including up to five website links collected from name_N / url_N fields.",
+    "ProjectPartnershipService.create_partnership validates the time range, inserts a ProjectPartnership and a ProjectPartnershipHistory row; update_partnership_time_range and delete_partnership keep the history too. The endpoints in api/projects/partnerships.py require project-manager rights (check_if_manager).",
+    "GET /partners/{permalink}/general-statistics/ and /filtered-statistics/ (api/partners/statistics.py) load the partner, require a MapSwipe group id and call MapswipeService.fetch_grouped_partner_stats or fetch_filtered_partner_stats.",
+    "MapswipeService builds GraphQL queries, posts them with httpx while handling CSRF (_post_graphql), and maps the response into GroupedPartnerStatsDTO / FilteredPartnerStatsDTO; the grouped statistics can be downloaded as CSV.",
+    "Project search supports partnerId, partnershipFrom and partnershipTo filters for admins, which join project_partnerships."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/partner_service.py",
+     "symbol": "PartnerService::create_partner",
+     "start_line": 28,
+     "end_line": 66,
+     "summary": "Collects the website links from the request data and inserts the partner row with hashtags, links, permalink and MapSwipe group id, returning its id.",
+     "why": "Shows every field a partner has."
+    },
+    {
+     "file": "backend/services/project_partnership_service.py",
+     "symbol": "ProjectPartnershipService::create_partnership",
+     "start_line": 60,
+     "end_line": 94,
+     "summary": "Creates a project-partner link with a start and optional end date, rejects ranges that end before they start, and writes the matching history entry.",
+     "why": "The link between partners and projects, with its audit trail."
+    },
+    {
+     "file": "backend/services/mapswipe_service.py",
+     "symbol": "MapswipeService::fetch_grouped_partner_stats",
+     "start_line": 402,
+     "end_line": 419,
+     "summary": "Builds the MapSwipe GraphQL query for a user group, posts it and converts the answer into a GroupedPartnerStatsDTO, with pagination or a full export for CSV.",
+     "why": "Explains where partner statistics come from."
+    }
+   ],
+   "connects_to": [
+    "teams-organisations",
+    "project-search",
+    "statistics",
+    "authentication"
+   ],
+   "questions": [
+    "What is a partner and how is it different from an organisation?",
+    "How are partner statistics fetched from MapSwipe?",
+    "How is a partner linked to a project for a period of time?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "messaging": {
+   "what": "The Tasking Manager keeps users informed through three channels: in-app messages that appear in the inbox (validation results, mentions, team requests and invitations, broadcasts from project or team managers, system messages), a chat thread per project, and emails sent over SMTP for new messages, address verification and project progress. A user's notification settings decide which messages are stored and which are emailed.",
+   "how_it_works": [
+    "MessageService (services/messaging/message_service.py) composes messages for each event, for example send_message_after_validation, send_message_after_comment (mentions), send_request_to_join_team and send_message_to_all_contributors, and stores them with _push_messages.",
+    "_push_messages checks the recipient's notification switches per MessageType, inserts the Message rows and calls SMTPService.send_email_alert for recipients with a verified email address.",
+    "The inbox API under /api/v2/notifications/ lists, reads, marks and deletes messages (MessageService.get_all_messages, get_message_as_dto, mark_all_messages_read, delete_multiple_messages) and reports the unread count from the notifications table.",
+    "Project chat is separate: ProjectChat rows posted through ChatService.post_message and listed by ProjectChat.get_messages, with mention messages sent in the background by MessageService.send_message_after_chat.",
+    "SMTPService renders Jinja templates (template_service.get_template) and sends them with fastapi-mail; ProjectService.send_email_on_project_progress emails contributors when a project reaches 50 and 100 percent."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/messaging/message_service.py",
+     "symbol": "MessageService::_push_messages",
+     "start_line": 162,
+     "end_line": 261,
+     "summary": "Filters a batch of messages by each recipient's notification settings, emails those who have a verified address, and bulk-inserts the remaining Message rows.",
+     "why": "Every message goes through here; it is where preferences take effect."
+    },
+    {
+     "file": "backend/models/postgis/message.py",
+     "symbol": "Message",
+     "start_line": 42,
+     "end_line": 292,
+     "summary": "The messages table (subject, message, from and to user, project, task, type, read flag) with queries to list, count, mark and delete a user's messages and to find a project's contributors.",
+     "why": "Defines what an inbox item is."
+    },
+    {
+     "file": "backend/services/messaging/smtp_service.py",
+     "symbol": "SMTPService::send_email_alert",
+     "start_line": 146,
+     "end_line": 195,
+     "summary": "Builds the links and values for the message_alert_en.html template and sends it, skipping users without a verified email address.",
+     "why": "The connection between in-app messages and email."
+    }
+   ],
+   "connects_to": [
+    "messages",
+    "project-chat",
+    "email",
+    "validation",
+    "teams",
+    "user-profiles"
+   ],
+   "questions": [
+    "Which events create a message in a user's inbox?",
+    "How do notification settings stop certain messages?",
+    "When does the Tasking Manager send an email?",
+    "How does an @mention in a comment reach the mentioned user?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "messages": {
+   "what": "A message is a row in the messages table addressed to one user, with a MessageType such as VALIDATION_NOTIFICATION, MENTION_NOTIFICATION, REQUEST_TEAM_NOTIFICATION, BROADCAST or SYSTEM. The inbox endpoints under /api/v2/notifications/ page through them with filters, mark them read and delete them; the notifications table keeps the unread count and the time the user last looked.",
+   "how_it_works": [
+    "Event code builds Message objects (Message.from_dto or direct attribute assignment) and hands them to MessageService._push_messages, which applies the recipient's settings (mentions_notifications, projects_notifications, tasks_comments_notifications, task_validation_notification, task_invalidation_notification, teams_announcement_notifications).",
+    "GET /notifications/ -> MessageService.get_all_messages pages messages with sort, type, sender, project, task and read-status filters; GET /notifications/{id}/ -> get_message_as_dto also marks the message read.",
+    "POST /notifications/mark-as-read-all/ and /mark-as-read-multiple/, DELETE /notifications/{id}/, /delete-multiple/ and /delete-all/ call the matching MessageService methods, which delegate to the Message model's raw SQL.",
+    "GET /notifications/queries/own/count-unread/ -> MessageService.has_user_new_messages uses Notification.get_unread_message_count; POST /queries/own/post-unread/ -> NotificationService.update stamps the time the inbox was opened.",
+    "Project managers broadcast with POST /projects/{id}/actions/message-contributors/, which runs MessageService.send_message_to_all_contributors in a background task over Message.get_all_contributors; campaign and team managers have equivalents."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/messaging/message_service.py",
+     "symbol": "MessageService::send_message_after_validation",
+     "start_line": 70,
+     "end_line": 129,
+     "summary": "Composes the validation or invalidation message for the mapper from a text template, links to the task and project, and pushes it.",
+     "why": "A complete, typical message: template, links, type and delivery."
+    },
+    {
+     "file": "backend/services/messaging/message_service.py",
+     "symbol": "MessageService::get_all_messages",
+     "start_line": 877,
+     "end_line": 1002,
+     "summary": "Builds the paginated inbox query with sorting and filters by type, sender, project, task and read status, and returns the messages with pagination.",
+     "why": "The query behind the inbox screen."
+    },
+    {
+     "file": "backend/api/notifications/resources.py",
+     "symbol": "get_notifications",
+     "start_line": 116,
+     "end_line": 247,
+     "summary": "GET handler for the inbox: reads the paging, sorting and filter parameters and the preferred locale, and returns the user's messages.",
+     "why": "Shows the public parameters of the inbox API."
+    }
+   ],
+   "connects_to": [
+    "messaging",
+    "email",
+    "validation",
+    "project-chat",
+    "teams",
+    "user-profiles"
+   ],
+   "questions": [
+    "How do I list a user's unread messages?",
+    "What message types exist and which setting controls each?",
+    "How does a project manager message every contributor?",
+    "What does the notifications table store compared with messages?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "project-chat": {
+   "what": "Every project has a comment thread (project chat) where mappers and managers discuss the project. Posting is limited to people who may see the project: managers, team members and allowed users on private projects, and nobody on drafts except managers. Messages are Markdown cleaned with bleach, and any @username (or @[user name]) in a chat message or task comment creates a mention message for that user.",
+   "how_it_works": [
+    "POST /projects/{id}/comments/ (post_comment in api/comments/resources.py) rejects READ_ONLY users, builds a ChatMessageDTO and calls ChatService.post_message in a transaction.",
+    "ChatService.post_message checks draft and private-project access with ProjectAdminService.is_user_action_permitted_on_project, TeamService.check_team_membership and project_allowed_users, then stores the message with ProjectChat.create_from_dto.",
+    "ProjectChat.create_from_dto converts Markdown to HTML and sanitises it with an allow-list of tags; ProjectChat.get_messages pages the thread newest first with the author's username and picture.",
+    "After storing, MessageService.send_message_after_chat runs in the background and sends PROJECT_CHAT_NOTIFICATION / MENTION_NOTIFICATION messages; MessageService._parse_message_for_username extracts the @mentions and _parse_message_for_bulk_mentions handles group mentions.",
+    "Task comments use the same mention mechanism through MappingService.add_task_comment and MessageService.send_message_after_comment; DELETE /projects/{id}/comments/{comment_id}/ -> ChatService.delete_project_chat_by_id checks who may delete before removing a message."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/messaging/chat_service.py",
+     "symbol": "ChatService::post_message",
+     "start_line": 18,
+     "end_line": 75,
+     "summary": "Checks who may comment on the project (managers, team members, allowed users; managers only on drafts), stores the chat message and queues the mention notifications.",
+     "why": "The access rules of project chat in one place."
+    },
+    {
+     "file": "backend/models/postgis/project_chat.py",
+     "symbol": "ProjectChat",
+     "start_line": 20,
+     "end_line": 203,
+     "summary": "The project_chat table with create_from_dto (Markdown to sanitised HTML) and get_messages (paged, newest first, joined with the author).",
+     "why": "Shows how chat text is stored safely."
+    },
+    {
+     "file": "backend/services/messaging/message_service.py",
+     "symbol": "MessageService::_parse_message_for_username",
+     "start_line": 848,
+     "end_line": 862,
+     "summary": "Extracts @username and @[user name] mentions from a comment and adds any bulk mentions, returning the distinct usernames.",
+     "why": "Explains what counts as a mention."
+    }
+   ],
+   "connects_to": [
+    "messaging",
+    "messages",
+    "task-history",
+    "project-access",
+    "authentication"
+   ],
+   "questions": [
+    "Who is allowed to post in a project's chat?",
+    "How is Markdown in chat messages sanitised?",
+    "How do @mentions in comments turn into notifications?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "email": {
+   "what": "Emails are sent with fastapi-mail over SMTP, configured from the MAIL_* settings. They are rendered from Jinja templates in backend/services/messaging/templates (HTML) and plain-text templates for in-app messages. Email is used for alerts about new inbox messages, verification of a user's email address, the contact-admin form and encouragement mails when a project reaches 50 or 100 percent.",
+   "how_it_works": [
+    "template_service.get_template loads an HTML template, injects ORG_CODE, ORG_NAME, ORG_LOGO and APP_BASE_URL plus the caller's values and renders it; get_txt_template and template_var_replacing do the same for the text templates used by MessageService.",
+    "SMTPService._send_message builds a multipart/alternative MessageSchema (plain text derived with html_to_text plus HTML) and sends it with mail.send_message, logging instead of sending when LOG_LEVEL is DEBUG.",
+    "SMTPService.send_email_alert is called by MessageService._push_messages for each stored message when the recipient has a verified address, with links to the sender, project, task and inbox.",
+    "SMTPService.send_verification_email signs the address with _generate_email_verification_url; the link hits GET /system/authentication/email/ -> AuthenticationService.authenticate_email_token, which sets is_email_verified.",
+    "ProjectService.send_email_on_project_progress (scheduled as a background task after each unlock) calls SMTPService.send_email_to_contributors_on_project_progress at 50 and 100 percent completion when SEND_PROJECT_EMAIL_UPDATES is on; the contact form uses send_contact_admin_email."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/messaging/smtp_service.py",
+     "symbol": "SMTPService::_send_message",
+     "start_line": 198,
+     "end_line": 227,
+     "summary": "Builds the multipart email (text plus HTML) and sends it through fastapi-mail, or only logs it in DEBUG mode, catching SMTP failures.",
+     "why": "Every email passes through this helper."
+    },
+    {
+     "file": "backend/services/messaging/template_service.py",
+     "symbol": "get_template",
+     "start_line": 33,
+     "end_line": 54,
+     "summary": "Renders a Jinja HTML template with the organisation values and the caller's values, raising ValueError when the template is missing.",
+     "why": "Shows where templates live and which variables they always receive."
+    },
+    {
+     "file": "backend/services/messaging/smtp_service.py",
+     "symbol": "SMTPService::send_verification_email",
+     "start_line": 40,
+     "end_line": 53,
+     "summary": "Generates the signed verification link for an email address and sends the confirmation email.",
+     "why": "A short, complete example of a transactional email."
+    }
+   ],
+   "connects_to": [
+    "messaging",
+    "messages",
+    "authentication",
+    "user-profiles",
+    "settings-jobs"
+   ],
+   "questions": [
+    "How do I add a new email template?",
+    "Why does a user not receive email alerts?",
+    "How is an email address verified?",
+    "When is the project-progress email sent?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "metadata": {
+   "what": "Besides its area and tasks, a project carries labels that connect it to the wider effort: campaigns (a disaster activation or thematic drive spanning several projects and organisations), interests (topics shared by projects and users), an imagery licence that mappers must accept, and country tags derived from the project's centroid. These small tables and their CRUD endpoints are grouped here.",
+   "how_it_works": [
+    "Campaigns: Campaign model and CampaignService; endpoints under /campaigns/ plus /projects/{id}/campaigns/ and /organisations/{id}/campaigns/ to link them; link tables campaign_projects and campaign_organisations.",
+    "Interests: Interest model and InterestService; /interests/ CRUD, /projects/{id}/actions/set-interests/ and /users/me/actions/set-interests/ to attach them; InterestService.compute_contributions_rate reports a user's share of contributions per interest.",
+    "Licences: License model and LicenseService; /licenses/ CRUD and POST /licenses/{id}/actions/accept-for-me/ (UserService.accept_license_terms); ProjectService.is_user_permitted_to_map checks has_user_accepted_license.",
+    "Countries: Project.set_country_info looks up the country of the project centroid with pg-nearest-city when a project is created, and GET /countries/ (TagsService.get_all_countries -> Project.get_all_countries) lists the distinct values for the search filter.",
+    "Tags (models/postgis/tags.py) is an older table of organisation and campaign names kept for upserts; campaign names and countries also feed the project search filters and the recommendation features."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/campaign_service.py",
+     "symbol": "CampaignService::create_campaign",
+     "start_line": 163,
+     "end_line": 200,
+     "summary": "Inserts a campaign and links it to the given organisations inside one transaction, returning the new id.",
+     "why": "Campaign creation shows the campaign-organisation relationship."
+    },
+    {
+     "file": "backend/services/interests_service.py",
+     "symbol": "InterestService::create_or_update_user_interests",
+     "start_line": 149,
+     "end_line": 181,
+     "summary": "Replaces a user's interest links with the given ids after checking they all exist, in one transaction.",
+     "why": "Shows how interests attach to users (projects work the same way)."
+    },
+    {
+     "file": "backend/models/postgis/project.py",
+     "symbol": "Project::set_country_info",
+     "start_line": 328,
+     "end_line": 368,
+     "summary": "Finds the country of the project's centroid with the local pg-nearest-city dataset and stores it in the country column.",
+     "why": "Explains where country tags come from."
+    }
+   ],
+   "connects_to": [
+    "campaigns",
+    "interests",
+    "licenses",
+    "projects",
+    "project-search",
+    "recommendations"
+   ],
+   "questions": [
+    "How is a campaign linked to projects and organisations?",
+    "Where does a project's country come from?",
+    "How does a mapper accept an imagery licence?",
+    "What are interests used for?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "campaigns": {
+   "what": "A campaign is a named effort such as a disaster activation or a thematic initiative. It has a name, logo, URL and description and is linked to any number of projects and organisations. Organisation managers create campaigns and attach them to their projects; campaign pages list the projects, and contributors to all of a campaign's projects can be messaged at once.",
+   "how_it_works": [
+    "The Campaign model (table campaigns) and the link tables campaign_projects and campaign_organisations; CampaignService has get, list, create, update and delete plus the project and organisation links.",
+    "POST /campaigns/ (create_campaign in api/campaigns/resources.py) requires the user to manage at least one organisation; CampaignService.create_campaign inserts the campaign and its organisation links in one transaction.",
+    "POST /projects/{id}/campaigns/{campaign_id}/ -> CampaignService.create_campaign_project links a project; POST /organisations/{id}/campaigns/{campaign_id}/ -> create_campaign_organisation links an organisation; the DELETE counterparts unlink them.",
+    "GET /projects/{id}/campaigns/ and GET /organisations/{id}/campaigns/ return CampaignListDTOs through get_project_campaigns_as_dto and get_organisation_campaigns_as_dto.",
+    "POST /campaigns/{id}/actions/message-contributors/ -> CampaignService.send_message_to_all_campaign_contributors collects everyone who mapped or validated in the campaign's projects and sends a broadcast message.",
+    "Campaign names are also a project search filter (ProjectSearchDTO.campaign) and the main signal in UserService.get_recommended_projects."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/campaign.py",
+     "symbol": "Campaign",
+     "start_line": 24,
+     "end_line": 64,
+     "summary": "The campaigns table model with conversions from and to CampaignDTO and a helper that turns rows into a CampaignListDTO.",
+     "why": "Small model that defines a campaign."
+    },
+    {
+     "file": "backend/services/campaign_service.py",
+     "symbol": "CampaignService::create_campaign_project",
+     "start_line": 203,
+     "end_line": 226,
+     "summary": "Checks that the project and campaign exist, inserts the campaign_projects link and returns the project's updated campaign list.",
+     "why": "Shows the project link, the most common campaign operation."
+    },
+    {
+     "file": "backend/api/campaigns/resources.py",
+     "symbol": "create_campaign",
+     "start_line": 246,
+     "end_line": 325,
+     "summary": "POST handler that only lets organisation managers create a campaign and reports duplicate names with a 409.",
+     "why": "Entry point and permission rule for new campaigns."
+    }
+   ],
+   "connects_to": [
+    "metadata",
+    "organisations",
+    "projects",
+    "messages",
+    "project-search"
+   ],
+   "questions": [
+    "Who can create a campaign?",
+    "How do I list the campaigns of a project?",
+    "How does messaging all contributors of a campaign work?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "interests": {
+   "what": "Interests are topics such as health, water or refugees. Projects are tagged with interests, users pick the interests they care about, and the two are used to filter the project list, as a feature of the similar-projects computation, and to show a user which topics their work has supported. Organisation managers maintain the list under /api/v2/interests/.",
+   "how_it_works": [
+    "Interest model (table interests) with link tables project_interests and user_interests; InterestService wraps the CRUD and the link updates.",
+    "POST, PATCH and DELETE on /interests/ require login and refuse users who manage no organisation (SubCode UserNotPermitted); GET is public.",
+    "POST /projects/{id}/actions/set-interests/ -> InterestService.create_or_update_project_interests replaces a project's interests (Project.update also rewrites them from the ProjectDTO).",
+    "POST /users/me/actions/set-interests/ -> InterestService.create_or_update_user_interests replaces the user's interests; GET /users/{username}/queries/interests/ lists all interests with the user's selection flagged.",
+    "GET /users/{user_id}/statistics/interests/ -> InterestService.compute_contributions_rate computes, over the projects a user contributed to, the share of each interest.",
+    "ProjectSearchDTO.interests and based_on_user_interests filter the project list, and project interests are one of the encoded features in ProjectRecommendationService.create_project_matrix."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/interests_service.py",
+     "symbol": "InterestService::compute_contributions_rate",
+     "start_line": 200,
+     "end_line": 227,
+     "summary": "Finds the projects a user has task history in and computes the share of each interest among those projects' interests.",
+     "why": "The statistic shown on a user's profile, computed with a window function in SQL."
+    },
+    {
+     "file": "backend/models/postgis/interests.py",
+     "symbol": "Interest",
+     "start_line": 24,
+     "end_line": 49,
+     "summary": "The interests table model with get_by_id and as_dto.",
+     "why": "The simplest model in the code base; a good first read."
+    },
+    {
+     "file": "backend/api/interests/resources.py",
+     "symbol": "post_interest",
+     "start_line": 23,
+     "end_line": 86,
+     "summary": "POST handler that lets organisation managers create an interest and reports a duplicate name with SubCode NameExists.",
+     "why": "Shows the CRUD pattern used by all the small metadata tables."
+    }
+   ],
+   "connects_to": [
+    "metadata",
+    "user-profiles",
+    "recommendations",
+    "project-search",
+    "project-lifecycle"
+   ],
+   "questions": [
+    "How are interests attached to a project or a user?",
+    "What does the interests statistic on a user profile mean?",
+    "Where are interests used in project recommendations?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "licenses": {
+   "what": "Some imagery used for mapping comes with terms (for example a specific satellite provider). A licence record holds the name, description and full text; a project can point at one licence, and a mapper must accept that licence once before locking a task on such a project. Accepting is a POST per user and licence and is remembered in user_licenses.",
+   "how_it_works": [
+    "License model (table licenses) and LicenseService for get, list, create, update and delete; the admin-only CRUD endpoints are under /api/v2/licenses/ in api/licenses/resources.py.",
+    "A project stores license_id; ProjectAdminService._validate_imagery_licence refuses project updates with an unknown licence id.",
+    "POST /licenses/{id}/actions/accept-for-me/ (accept_license in api/licenses/actions.py) -> UserService.accept_license_terms -> User.accept_license_terms inserts the user_licenses row if it is missing.",
+    "ProjectService.is_user_permitted_to_map and is_user_permitted_to_validate call UserService.has_user_accepted_license and return USER_NOT_ACCEPTED_LICENSE, which the task actions turn into a 409 with SubCode UserLicenseError.",
+    "LicenseService.delete_license refuses to delete a licence that is still used by a project."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/licenses.py",
+     "symbol": "License",
+     "start_line": 18,
+     "end_line": 73,
+     "summary": "The licenses table with its relationships to projects and users, get_by_id, create_from_dto and as_dto.",
+     "why": "Defines the licence record and the user_licenses link."
+    },
+    {
+     "file": "backend/services/users/user_service.py",
+     "symbol": "UserService::has_user_accepted_license",
+     "start_line": 1010,
+     "end_line": 1024,
+     "summary": "Checks user_licenses for the user and licence and returns a boolean.",
+     "why": "The check that blocks mapping until the terms are accepted."
+    },
+    {
+     "file": "backend/api/licenses/actions.py",
+     "symbol": "accept_license",
+     "start_line": 18,
+     "end_line": 55,
+     "summary": "POST handler that records the logged-in user's acceptance of a licence.",
+     "why": "The only user-facing licence action."
+    }
+   ],
+   "connects_to": [
+    "metadata",
+    "project-access",
+    "task-locking",
+    "project-lifecycle"
+   ],
+   "questions": [
+    "How does a project require a licence for its imagery?",
+    "What error does a mapper get before accepting a licence?",
+    "Where is a user's licence acceptance stored?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "statistics": {
+   "what": "Numbers appear everywhere in the Tasking Manager: progress bars on projects, counters on the home page, contributor lists, activity feeds, user profiles and partner pages. Most of them are computed from the tasks and task_history tables by StatsService; edit statistics (buildings, roads) come from the external ohsomeNow Stats API through OhsomeService; and ProjectRecommendationService uses project attributes to suggest similar projects.",
+   "how_it_works": [
+    "StatsService.update_stats_after_task_state_change runs after each unlock and adjusts projects.tasks_mapped / tasks_validated / tasks_bad_imagery and the user's counters; cron_jobs.update_all_project_stats recomputes them nightly and update_recent_updated_project_stats hourly.",
+    "Per-project views: get_latest_activity (history feed), get_user_contributions (mapped and validated tasks per user), ProjectService.get_contribs_by_day, Project.get_project_stats and get_project_summary, exposed in api/projects/statistics.py, contributions.py and activities.py.",
+    "StatsService.get_homepage_stats (cached for ten minutes) counts projects, mappers online, users and tasks for GET /system/statistics/; get_task_stats aggregates mapped and validated counts per day over a period with organisation, campaign, project and country filters for GET /tasks/statistics/.",
+    "OhsomeService wraps the ohsomeNow API with the HeiGIT token; GET /system/statistics/ohsome/... and GET /users/statistics/ohsome/ proxy it for the front end, and UserService.get_and_save_stats stores a user's topic statistics in UserStats for badges.",
+    "ProjectRecommendationService.get_similar_projects (GET /projects/queries/{id}/similar-projects/) and UserService.get_recommended_projects (GET /users/{username}/recommended-projects/) produce the recommendation lists."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/stats_service.py",
+     "symbol": "StatsService::update_stats_after_task_state_change",
+     "start_line": 39,
+     "end_line": 74,
+     "summary": "Skips lock states, updates project and user counters for the old and new status through _update_tasks_stats, records the project as mapped by the user and bumps last_updated.",
+     "why": "The live path that keeps the progress numbers current."
+    },
+    {
+     "file": "backend/services/stats_service.py",
+     "symbol": "StatsService::get_homepage_stats",
+     "start_line": 456,
+     "end_line": 578,
+     "summary": "Counts total projects, mappers online, total mappers, tasks mapped and more for the home page, with an abbreviated and a full variant, cached for ten minutes.",
+     "why": "A readable tour of the main statistics queries."
+    },
+    {
+     "file": "backend/services/ohsome_service.py",
+     "symbol": "OhsomeService",
+     "start_line": 17,
+     "end_line": 82,
+     "summary": "Small httpx client for the ohsomeNow Stats API that adds the HeiGIT token and converts failures into 502 responses.",
+     "why": "All external OSM edit statistics pass through it."
+    }
+   ],
+   "connects_to": [
+    "project-stats",
+    "recommendations",
+    "task-history",
+    "mapping-levels",
+    "partners",
+    "settings-jobs"
+   ],
+   "questions": [
+    "How are the project progress percentages kept up to date?",
+    "Where do the home page numbers come from?",
+    "What is ohsomeNow and which endpoints proxy it?",
+    "How are similar projects computed?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "project-stats": {
+   "what": "Each project row caches total_tasks, tasks_mapped, tasks_validated and tasks_bad_imagery; percent_mapped and percent_validated are derived from them. The counters are adjusted live after every task state change and recomputed by scheduled jobs. On top of them StatsService answers who contributed what, what happened recently, how much was mapped per day, and the site-wide totals.",
+   "how_it_works": [
+    "StatsService._update_tasks_stats increments or decrements the project's and the user's counters depending on the old and new TaskStatus and writes them back with UPDATE statements; in undo mode only the project is corrected.",
+    "cron_jobs.update_all_project_stats (midnight) and update_recent_updated_project_stats (hourly, for projects touched in the last hour) rewrite the counters from the tasks table and refresh users.projects_mapped; StatsService.update_project_stats does the same for one project.",
+    "GET /projects/{id}/contributions/ -> StatsService.get_user_contributions groups tasks by mapped_by and validated_by with task ids and user details; GET /projects/{id}/contributions/queries/day/ -> ProjectService.get_contribs_by_day.",
+    "GET /projects/{id}/activities/ and /activities/latest/ -> StatsService.get_latest_activity and get_last_activity read task_history; GET /projects/queries/popular/ -> get_popular_projects ranks projects by lock activity in the last 90 days.",
+    "GET /projects/{id}/statistics/ -> ProjectService.get_project_stats (cached) -> Project.get_project_stats computes area, contributors, completion and time statistics; GET /tasks/statistics/ -> StatsService.get_task_stats returns per-day mapped and validated counts for a date range of at most a year.",
+    "GET /system/statistics/ -> StatsService.get_homepage_stats and GET /users/statistics/ -> StatsService.get_all_users_statistics (registrations by level and gender in a period)."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/stats_service.py",
+     "symbol": "StatsService::_update_tasks_stats",
+     "start_line": 77,
+     "end_line": 156,
+     "summary": "Adjusts the project's tasks_mapped / tasks_validated / tasks_bad_imagery and the user's counters for a transition from last_state to new_state, writing the new values back with raw SQL.",
+     "why": "The exact arithmetic behind the progress counters."
+    },
+    {
+     "file": "backend/services/stats_service.py",
+     "symbol": "StatsService::get_user_contributions",
+     "start_line": 340,
+     "end_line": 448,
+     "summary": "Aggregates mapped, bad-imagery and validated tasks per user for a project, with task ids, usernames, levels and pictures, into a ProjectContributionsDTO.",
+     "why": "Powers the contributors tab of a project."
+    },
+    {
+     "file": "backend/cron_jobs.py",
+     "symbol": "update_all_project_stats",
+     "start_line": 37,
+     "end_line": 73,
+     "summary": "Scheduled job that recomputes every project's task counters from the tasks table and refreshes each user's projects_mapped array.",
+     "why": "The safety net that corrects drift in the live counters."
+    }
+   ],
+   "connects_to": [
+    "statistics",
+    "task-history",
+    "task-locking",
+    "projects",
+    "settings-jobs"
+   ],
+   "questions": [
+    "Why can a project's progress bar differ from the task count until the nightly job runs?",
+    "Which query powers the contributors tab?",
+    "Which endpoint gives mapped and validated counts per day?",
+    "How are popular projects ranked?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "recommendations": {
+   "what": "Two features suggest projects to users. Similar projects on a project page use ProjectRecommendationService: every published project is encoded as a vector of locale, difficulty, country, mapping types and interests, and cosine similarity ranks the others. Recommended projects on a user's page (UserService.get_recommended_projects) start from the campaigns of the projects the user contributed to and fill up with projects whose difficulty matches the user's mapping level.",
+   "how_it_works": [
+    "ProjectRecommendationService.create_project_matrix (cached for an hour) selects all PUBLISHED projects with their interests into a pandas DataFrame and encodes it with build_encoded_data_frame (one-hot columns plus MultiLabelBinarizer for mapping_types and categories).",
+    "get_similar_project_ids drops the target row and computes cosine_similarity between the target vector and all others, returning project ids ordered by similarity.",
+    "get_similar_projects then re-reads each candidate through ProjectSearchService.create_search_query so that permission filters apply, skips fully completed projects and stops at the requested limit (default 4).",
+    "GET /projects/queries/{project_id}/similar-projects/ (api/projects/resources.py) exposes it; GET /users/{username}/recommended-projects/ calls UserService.get_recommended_projects.",
+    "UserService.get_recommended_projects collects the campaigns of the user's contributed projects, picks other projects in those campaigns, then adds projects whose difficulty equals the user's mapping level, up to 20 results."
+   ],
+   "start_here": [
+    {
+     "file": "backend/services/recommendation_service.py",
+     "symbol": "ProjectRecommendationService::get_similar_projects",
+     "start_line": 161,
+     "end_line": 238,
+     "summary": "Loads the encoded project matrix, computes the similar project ids for the target, then fetches each candidate with the permission-aware search query until the limit is reached.",
+     "why": "The whole similar-projects feature from input to DTO."
+    },
+    {
+     "file": "backend/services/recommendation_service.py",
+     "symbol": "ProjectRecommendationService::build_encoded_data_frame",
+     "start_line": 59,
+     "end_line": 93,
+     "summary": "One-hot encodes locale, difficulty and country and expands the multi-label mapping_types and categories columns so projects can be compared numerically.",
+     "why": "Explains what similar means in practice."
+    },
+    {
+     "file": "backend/services/users/user_service.py",
+     "symbol": "UserService::get_recommended_projects",
+     "start_line": 837,
+     "end_line": 944,
+     "summary": "Builds the recommended list for a user from the campaigns of their contributed projects and their mapping level, returning a ProjectSearchResultsDTO.",
+     "why": "The user-centred recommendation and its signals."
+    }
+   ],
+   "connects_to": [
+    "statistics",
+    "project-search",
+    "interests",
+    "campaigns",
+    "mapping-levels"
+   ],
+   "questions": [
+    "Which project attributes are used to find similar projects?",
+    "Why do completed projects not appear in recommendations?",
+    "How are recommended projects different from similar projects?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "api-layer": {
+   "what": "The backend is a FastAPI application. main.get_application creates it with CORS, Sentry, token authentication middleware and an HTTPException handler; routes.add_api_end_points mounts every APIRouter from backend/api/<area>/ under /api/v2. Handlers are thin: they parse the body or query into a DTO, resolve the user through a dependency, call a service inside a transaction and return a DTO or a JSONResponse with an error SubCode. Settings come from environment variables, pagination is shared, and periodic work runs in cron_jobs.py.",
+   "how_it_works": [
+    "backend/__init__.py sets up shared objects at import time: ERROR_MESSAGES from error_messages.json, the fastapi-mail client and the OSM OAuth2Session; backend/config.py defines Settings (pydantic-settings) and get_settings.",
+    "main.get_application adds SentryAsgiMiddleware when enabled, a custom HTTPException handler, optional pyinstrument profiling, CORSMiddleware and AuthenticationMiddleware with TokenAuthBackend, then calls add_api_end_points; the lifespan connects and disconnects the database.",
+    "Each module in backend/api/<area>/ declares router = APIRouter(prefix=..., tags=...) and async handlers decorated with router.get / post / patch / delete; routes.py imports them all and includes them into the v2 router.",
+    "Handlers get the database with Depends(get_db) and the user with Depends(login_required / login_required_optional / admin_only); the docstrings carry the Swagger descriptions that api/system/general.py get_docs exposes.",
+    "Errors are either the HTTPException subclasses in exceptions.py (BadRequest, NotFound, ...) or JSONResponse bodies built from service exception strings of the form 'SubCode- message'; docs/developers/error_code.md lists the SubCodes.",
+    "pagination.py ports Flask-SQLAlchemy's Pagination for SQLAlchemy selects, while most services paginate with LIMIT / OFFSET and fill the Pagination DTO from stats_dto.py; cron_jobs.py schedules auto-unlock and statistics jobs with APScheduler."
+   ],
+   "start_here": [
+    {
+     "file": "backend/main.py",
+     "symbol": "get_application",
+     "start_line": 20,
+     "end_line": 123,
+     "summary": "Builds the FastAPI app: lifespan for the database pool, Sentry, the HTTPException handler that formats InvalidToken and generic errors, profiling, CORS, token authentication middleware and the routers.",
+     "why": "The composition root of the backend."
+    },
+    {
+     "file": "backend/routes.py",
+     "symbol": "add_api_end_points",
+     "start_line": 49,
+     "end_line": 122,
+     "summary": "Includes every area router (projects, tasks, users, teams, organisations, campaigns, system, notifications and more) into the /api/v2 router and mounts it on the app.",
+     "why": "The map from URL area to module."
+    },
+    {
+     "file": "backend/api/tasks/actions.py",
+     "symbol": "lock_for_mapping",
+     "start_line": 43,
+     "end_line": 128,
+     "summary": "A representative handler: builds a LockTaskDTO from the path, the user and the Accept-Language header, calls the service in a transaction, and maps MappingServiceError and UserLicenseError to 403 and 409 JSON responses.",
+     "why": "Shows the handler pattern repeated across the API."
+    }
+   ],
+   "connects_to": [
+    "routing",
+    "errors",
+    "settings-jobs",
+    "authentication",
+    "dtos",
+    "persistence"
+   ],
+   "questions": [
+    "How is a new endpoint added and registered?",
+    "How does a handler get the current user and the database connection?",
+    "What do the error responses look like and what is a SubCode?",
+    "Where are settings such as the OSM server URL defined?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "routing": {
+   "what": "Routing is the path from a URL to a handler. backend/api is organised by area (projects, tasks, users, teams, organisations, campaigns, system, notifications and others), each module owning an APIRouter with a prefix such as /projects and tags for Swagger. routes.add_api_end_points includes them under /api/v2, and main.get_application mounts that router on the app together with middleware. Handlers stay thin and delegate to services.",
+   "how_it_works": [
+    "A module declares router = APIRouter(prefix='/projects', tags=['projects'], responses={404: ...}) and decorates module-level async functions with router.get('/{project_id}/') and friends; the full path is /api/v2 plus prefix plus route.",
+    "Dependencies inject what a handler needs: Depends(get_db) for the database connection, Depends(login_required) for the user, Query / Body / Path parameters for input; DTO classes are used as body models (for example DraftProjectDTO on create_project).",
+    "Several handlers read request.user.display_name, set by TokenAuthBackend through AuthenticationMiddleware, to apply user-specific filters even when login is optional.",
+    "api/utils.py holds TMAPIDecorators.pm_only (a leftover decorator from the Flask version) and validate_date_input; api/system/general.py serves /system/docs/json/ (Swagger JSON), /system/languages/, /system/heartbeat/ and /system/contact-admin/.",
+    "GET / redirects to /api/docs (home in main.py), and the OpenAPI document is served at /api/openapi.json."
+   ],
+   "start_here": [
+    {
+     "file": "backend/routes.py",
+     "symbol": "add_api_end_points",
+     "start_line": 49,
+     "end_line": 122,
+     "summary": "Registers each area router with the v2 router in a fixed order and includes v2 in the app.",
+     "why": "Shows where a new router must be added."
+    },
+    {
+     "file": "backend/api/system/general.py",
+     "symbol": "get_docs",
+     "start_line": 21,
+     "end_line": 142,
+     "summary": "Returns the app's OpenAPI document with the Tasking Manager title, description and version filled in, as Swagger-readable JSON.",
+     "why": "Explains how the API documentation is produced from the handlers."
+    },
+    {
+     "file": "backend/api/system/general.py",
+     "symbol": "heartbeat",
+     "start_line": 165,
+     "end_line": 193,
+     "summary": "Health check that returns the latest release version from the release_version table; load balancers call it.",
+     "why": "The smallest real endpoint, useful as a template."
+    }
+   ],
+   "connects_to": [
+    "api-layer",
+    "authentication",
+    "errors",
+    "settings-jobs"
+   ],
+   "questions": [
+    "What is the full URL of a handler decorated with router.get('/{project_id}/') in api/projects/resources.py?",
+    "How do I inject the current user into a handler?",
+    "Where is the Swagger documentation generated?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "errors": {
+   "what": "Errors reach the client as JSON with a machine-readable SubCode so the front end can translate them. Two styles coexist: the newer HTTPException subclasses in backend/exceptions.py (BadRequest, Unauthorized, Forbidden, NotFound, Conflict) produce {error: {code, sub_code, message, details}}, while many handlers still catch service exceptions whose message is 'SubCode- text' and return {Error, SubCode} themselves.",
+   "how_it_works": [
+    "backend/__init__.py loads error_messages.json into ERROR_MESSAGES; exceptions.get_message_from_sub_code looks up the default message for a sub_code such as PROJECT_NOT_FOUND.",
+    "exceptions.BaseException builds the detail dict and passes the status code to HTTPException; services raise NotFound(sub_code='TASK_NOT_FOUND', task_id=..., project_id=...) with extra context in details.",
+    "The custom HTTPException handler in main.get_application returns exc.detail when it already is an error dict, adds the WWW-Authenticate header for InvalidToken, and wraps any other detail in an UNKNOWN_ERROR envelope.",
+    "Service-specific exceptions (MappingServiceError, ValidatorServiceError, ProjectAdminServiceError, TeamServiceError and others) carry 'SubCode- message' strings; handlers split on the dash to build {Error, SubCode} responses with 400 or 403.",
+    "Model-level exceptions in models/postgis/utils.py (InvalidGeoJson, InvalidData, UserLicenseError) are mapped the same way, for example UserLicenseError to HTTP 409; docs/developers/error_code.md documents the SubCodes."
+   ],
+   "start_here": [
+    {
+     "file": "backend/exceptions.py",
+     "symbol": "BaseException",
+     "start_line": 37,
+     "end_line": 50,
+     "summary": "HTTPException subclass that stores sub_code, message and extra details and formats them into the standard error envelope.",
+     "why": "All the structured exceptions derive from it."
+    },
+    {
+     "file": "backend/exceptions.py",
+     "symbol": "NotFound",
+     "start_line": 77,
+     "end_line": 82,
+     "summary": "404 exception with a default NOT_FOUND sub_code and a message looked up from error_messages.json when none is given.",
+     "why": "The most frequently raised exception in the services."
+    },
+    {
+     "file": "backend/main.py",
+     "symbol": "get_application",
+     "start_line": 20,
+     "end_line": 123,
+     "summary": "Contains the custom HTTPException handler that turns exceptions into the JSON error responses the front end expects.",
+     "why": "Shows how raised exceptions become HTTP responses."
+    }
+   ],
+   "connects_to": [
+    "api-layer",
+    "routing",
+    "models",
+    "authentication"
+   ],
+   "questions": [
+    "What is the difference between the Error/SubCode and the error.sub_code response formats?",
+    "Where are default error messages for sub codes defined?",
+    "How does a NotFound raised in a service reach the client?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "settings-jobs": {
+   "what": "Everything configurable lives in backend/config.py as a pydantic Settings class read from environment variables (and a tasking-manager.env file): URLs, OSM OAuth credentials, database connection, mail server, auto-unlock delay, supported languages, external API tokens. Small system endpoints expose settings to the front end (languages, banner), relay image uploads and record the release version. cron_jobs.py runs the periodic maintenance with APScheduler.",
+   "how_it_works": [
+    "Settings declares each option with a default and an os.getenv lookup; assemble_db_connection builds SQLALCHEMY_DATABASE_URI from TM_DB, DB_CONNECT_PARAM_JSON or the POSTGRES_* variables; get_settings caches the instance and TestEnvironmentConfig overrides it for tests.",
+    "SettingsService.get_settings (cached for five minutes) returns the mapper level thresholds and SettingsService.get_supported_languages for GET /system/languages/.",
+    "The Banner model is a single row shown at the top of the site; GET /system/banner/ returns it (Banner.get creates a default) and PATCH is admin-only, converting Markdown with Banner.to_html.",
+    "POST /system/image-upload/ forwards an image to the configured IMAGE_UPLOAD_API_URL with the API key; POST /system/release/ fetches the latest GitHub release and stores it in ReleaseVersion, which /system/heartbeat/ reports.",
+    "cron_jobs.setup_cron_jobs schedules auto_unlock_tasks every 120 minutes, update_all_project_stats at midnight and update_recent_updated_project_stats hourly; cron_jobs.main with --immediate-exit runs each job once from the command line."
+   ],
+   "start_here": [
+    {
+     "file": "backend/config.py",
+     "symbol": "Settings",
+     "start_line": 12,
+     "end_line": 285,
+     "summary": "The pydantic-settings class listing every configuration value with its environment variable and default, from app URLs and OAuth keys to mail, database and external API settings.",
+     "why": "The place to look up what an environment variable does."
+    },
+    {
+     "file": "backend/cron_jobs.py",
+     "symbol": "setup_cron_jobs",
+     "start_line": 121,
+     "end_line": 146,
+     "summary": "Creates the AsyncIOScheduler and registers the auto-unlock and statistics jobs with their intervals.",
+     "why": "Lists all the background work and how often it runs."
+    },
+    {
+     "file": "backend/api/system/banner.py",
+     "symbol": "patch_banner",
+     "start_line": 44,
+     "end_line": 116,
+     "summary": "Admin-only handler that converts the banner Markdown to HTML and updates the single banner row.",
+     "why": "A short example of a system endpoint with an admin check."
+    }
+   ],
+   "connects_to": [
+    "api-layer",
+    "task-locking",
+    "project-stats",
+    "email",
+    "authentication"
+   ],
+   "questions": [
+    "Which environment variable sets the auto-unlock delay?",
+    "How is the database connection string assembled?",
+    "What scheduled jobs exist and when do they run?",
+    "How is the site banner changed?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "persistence": {
+   "what": "Data lives in PostgreSQL with the PostGIS extension. backend/models/postgis holds one SQLAlchemy model per table (with GeoAlchemy2 Geometry columns for areas and tasks), but most reads and writes are raw SQL strings executed through the async databases connection pool in backend/db.py, usually with db.fetch_one, fetch_all or execute inside a transaction. pydantic DTOs in backend/models/dtos define the JSON shapes exchanged with the front end. Alembic migrations (not indexed here) manage the schema.",
+   "how_it_works": [
+    "db.DatabaseConnection wraps databases.Database with the pool size from settings; db_connection.connect and disconnect run in the app lifespan and get_db yields one connection per request as a FastAPI dependency.",
+    "Models inherit Base from db.py; class methods take a db: Database argument and run parameterised SQL (:name placeholders) or SQLAlchemy Core select / insert statements; statuses.py defines the enums stored as integers.",
+    "Geometry is stored in SRID 4326 as MULTIPOLYGON (projects, tasks) or POLYGON (priority areas) and converted with PostGIS functions such as ST_GeomFromGeoJSON, ST_AsGeoJSON and ST_SetSRID, exposed as GenericFunction classes in models/postgis/utils.py.",
+    "DTOs are pydantic BaseModels with camelCase aliases (Field(alias=...)) and field validators; services build them from rows and handlers return them, often with model_dump(by_alias=True).",
+    "docs/developers/tmschema.md describes the tables group by group; backend/__init__.py imports all models so SQLAlchemy registers them."
+   ],
+   "start_here": [
+    {
+     "file": "backend/db.py",
+     "symbol": "DatabaseConnection",
+     "start_line": 9,
+     "end_line": 25,
+     "summary": "Holds the async databases.Database built from the settings URI and pool sizes, with connect and disconnect methods used by the app lifespan.",
+     "why": "Every query runs over this connection."
+    },
+    {
+     "file": "backend/db.py",
+     "symbol": "get_db",
+     "start_line": 31,
+     "end_line": 34,
+     "summary": "FastAPI dependency that yields one pooled connection for the duration of a request.",
+     "why": "This is the db parameter you see in every handler and service."
+    },
+    {
+     "file": "backend/models/postgis/statuses.py",
+     "symbol": "TaskStatus",
+     "start_line": 28,
+     "end_line": 38,
+     "summary": "Enum of the task states stored as integers in tasks.task_status: READY, LOCKED_FOR_MAPPING, MAPPED, LOCKED_FOR_VALIDATION, VALIDATED, INVALIDATED, BADIMAGERY, SPLIT.",
+     "why": "The enums in statuses.py are needed to read any raw SQL in the code base."
+    }
+   ],
+   "connects_to": [
+    "models",
+    "dtos",
+    "api-layer",
+    "tasks",
+    "projects"
+   ],
+   "questions": [
+    "How does the code talk to PostgreSQL?",
+    "Where are the table definitions?",
+    "How is geometry stored and converted?",
+    "What is the difference between a model and a DTO here?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "models": {
+   "what": "backend/models/postgis has one module per table group: project.py, task.py (Task, TaskHistory, TaskInvalidationHistory, TaskMappingIssue), user.py (User, UserEmail, UserStats, UserNextLevel, UserLevelVote), team.py, organisation.py, message.py, and the smaller ones. The classes declare columns with SQLAlchemy and carry static or class methods that run raw SQL. statuses.py holds the enums that give meaning to integer columns, and utils.py the shared helpers and exceptions.",
+   "how_it_works": [
+    "A model class sets __tablename__ and Columns; relationships are declared but rarely loaded, because the async code reads rows with raw SQL and builds DTOs by hand.",
+    "Common method names recur: get or get_by_id, create or create_from_dto, update, delete, as_dto; static methods take db: Database and return records or DTOs.",
+    "statuses.py enums: ProjectStatus, ProjectPriority, TaskStatus, TaskCreationMode, MappingTypes, UserRole, TeamRoles, TeamJoinMethod, TeamVisibility, MappingPermission, ValidationPermission, Editors, OrganisationType and more; code compares with .value and names with .name.",
+    "utils.py provides timestamp(), parse_duration() for values such as 2h, sanitize_markdown() (markdown plus bleach), DateTimeEncoder, the PostGIS GenericFunction wrappers (ST_SetSRID, ST_GeomFromGeoJSON, ST_AsGeoJSON, ST_Centroid and others) and the exceptions NotFound, InvalidGeoJson, InvalidData and UserLicenseError.",
+    "backend/__init__.py imports backend.models.postgis so every table is registered with the shared Base before the app starts."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/postgis/statuses.py",
+     "symbol": "ProjectStatus",
+     "start_line": 4,
+     "end_line": 9,
+     "summary": "Enum of project states ARCHIVED, PUBLISHED and DRAFT, stored as integers in projects.status.",
+     "why": "Start with the enums: they appear in nearly every query."
+    },
+    {
+     "file": "backend/models/postgis/utils.py",
+     "symbol": "sanitize_markdown",
+     "start_line": 161,
+     "end_line": 252,
+     "summary": "Converts Markdown to HTML and strips unsafe tags and attributes with bleach, returning None for empty input.",
+     "why": "Used for project descriptions and instructions; shows the project's approach to user-supplied text."
+    },
+    {
+     "file": "backend/models/postgis/project.py",
+     "symbol": "Project::get",
+     "start_line": 594,
+     "end_line": 621,
+     "summary": "Selects one project row by id without loading tasks, messages or chat and maps it back to a Project object, or returns None.",
+     "why": "The canonical shape of a model read method."
+    }
+   ],
+   "connects_to": [
+    "persistence",
+    "dtos",
+    "tasks",
+    "projects",
+    "users",
+    "errors"
+   ],
+   "questions": [
+    "Which enum values correspond to the integers in tasks.task_status?",
+    "Where are the PostGIS functions wrapped for SQLAlchemy?",
+    "How are user-supplied Markdown texts made safe?",
+    "Why do models mostly use raw SQL instead of the ORM?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  },
+  "dtos": {
+   "what": "DTOs (data transfer objects) are the pydantic models in backend/models/dtos that define the JSON the API accepts and returns: ProjectDTO, TaskDTO, UserDTO, TeamDTO, MessageDTO, the search and statistics DTOs and many list wrappers. They use camelCase aliases so the Python code can stay snake_case, and validators that check enum names (for example is_known_project_status).",
+   "how_it_works": [
+    "A DTO is a BaseModel whose fields use Field(alias='camelCase') with populate_by_name enabled, so services can set snake_case attributes while the JSON uses the alias.",
+    "Validators such as ProjectDTO.validate_project_status call the is_known_* helpers in project_dto.py to reject unknown enum names before a service runs.",
+    "Route handlers receive DTOs as body parameters (for example DraftProjectDTO in create_project) or build them from request.json(), and return them directly or through model_dump(by_alias=True).",
+    "Services construct DTOs from database rows, often with keyword expansion of a record (CampaignDTO(**campaign)), and wrap lists in container DTOs whose __init__ initialises empty arrays (CampaignListDTO, MessagesDTO).",
+    "Pagination information travels in the Pagination DTO from stats_dto.py, built with Pagination.from_total_count(page, per_page, total)."
+   ],
+   "start_here": [
+    {
+     "file": "backend/models/dtos/project_dto.py",
+     "symbol": "ProjectDTO",
+     "start_line": 215,
+     "end_line": 329,
+     "summary": "The full project representation with aliases for every field and validators for status, priority, difficulty, permissions, mapping types, task creation mode and editors.",
+     "why": "The largest DTO; it shows every pattern used elsewhere."
+    },
+    {
+     "file": "backend/models/dtos/mapping_dto.py",
+     "symbol": "TaskDTO",
+     "start_line": 88,
+     "end_line": 112,
+     "summary": "The task representation returned after lock and unlock actions: ids, status, lock holder, history, annotations, per-task instructions, auto-unlock seconds and comment count.",
+     "why": "The DTO mappers see most often."
+    },
+    {
+     "file": "backend/models/dtos/stats_dto.py",
+     "symbol": "Pagination::from_total_count",
+     "start_line": 66,
+     "end_line": 82,
+     "summary": "Computes pages, has_next / has_prev and the neighbouring page numbers from page, per_page and total.",
+     "why": "How every paginated response reports its paging."
+    }
+   ],
+   "connects_to": [
+    "persistence",
+    "models",
+    "api-layer",
+    "project-search"
+   ],
+   "questions": [
+    "Why do JSON fields use camelCase while the code uses snake_case?",
+    "Where is the ProjectDTO validated?",
+    "How is a paginated response structured?"
+   ],
+   "prompt_version": "hand-written",
+   "written": "2026-10-29"
+  }
+ }
+}

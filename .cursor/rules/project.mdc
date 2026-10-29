@@ -34,3 +34,4 @@ alwaysApply: true
 - Dev VM (4 CPUs, ~5.4 GB RAM, small disk): no model or Docker image downloads.
 - Push only to `origin` (Anmol1-stack/disaster-response-intelligence-repo-hub); the `team` remote is read-only.
 - `ushahidi/` and `tasking-manager/` are read-only pinned checkouts: the benchmarks' ground truth depends on them.
+- Since 2026-10-29 the page hides the Investigate tab, the Scenarios tab and the Concept Map explanation pages (`config.UI_HIDDEN_FEATURES`, default all three); code, API and tests stay. Show them again only when Anmol asks.

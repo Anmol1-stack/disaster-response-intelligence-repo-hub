@@ -275,6 +275,14 @@ a { color: inherit; }
 .status-grid .k { display: block; color: var(--text-3); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.5px; }
 .status-grid .v { display: block; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Features hidden by the server's UI_HIDDEN_FEATURES (<body data-hidden="...">; default: investigate, scenarios,
+   concept-explanations). The markup stays so the scripts keep working; nothing of them is displayed. */
+body[data-hidden~="investigate"] .tab-btn[data-tab="investigate"], body[data-hidden~="investigate"] #investigate,
+body[data-hidden~="scenarios"] .tab-btn[data-tab="scenarios"], body[data-hidden~="scenarios"] #scenarios,
+body[data-hidden~="concept-explanations"] #conceptReadView, body[data-hidden~="concept-explanations"] #concepts .view-switch,
+body[data-hidden~="concept-explanations"] .concept-read-only, body:not([data-hidden~="concept-explanations"]) .concept-graph-only,
+body[data-hidden~="concept-explanations"] [data-action="map-read"] { display: none !important; }
+
 /* Repository picker under the brand (only with the server's UI_REPO_PICKER switch on) */
 .repo-picker { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.2rem 0 0.9rem; }
 .repo-picker label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-3); }

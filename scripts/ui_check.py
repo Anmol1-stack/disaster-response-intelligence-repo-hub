@@ -698,11 +698,29 @@ def check_catalog_example(ui):
     box.send_keys(" ")
 
 
-def check_code_map(ui):
+def check_hidden_features(ui, hidden):
+    """Features the server hides (UI_HIDDEN_FEATURES) show neither a tab nor a page; the Concept Map opens on Connections."""
+
+    for feature in ("investigate", "scenarios"):
+        shown = ui.js("const b = document.querySelector(arguments[0]); return b && getComputedStyle(b).display !== 'none'", f'.tab-btn[data-tab="{feature}"]')
+        ui.check(f"{feature} tab {'hidden' if feature in hidden else 'shown'} as configured", bool(shown) == (feature not in hidden))
+    ui.tab("concepts")
+    read_shown = ui.js("const e = document.getElementById('conceptReadView'); return getComputedStyle(e).display !== 'none'")
+    switch_shown = ui.js("const e = document.querySelector('#concepts .view-switch'); return e && getComputedStyle(e).display !== 'none'")
+    expect = "concept-explanations" not in hidden
+    ui.check(f"Concept Map explanations {'hidden' if not expect else 'shown'} as configured", read_shown == expect and bool(switch_shown) == expect)
+    if not expect:
+        concepts = wait_for(lambda: ui.find("#codeMapCanvas .cm-concept"), 30) or []
+        ui.check("Concept Map opens straight on Connections", len(concepts) >= 8, f"{len(concepts)} concepts")
+    ui.tab("home")
+
+
+def check_code_map(ui, click_switch=True):
     """Concept Map > Connections: concept graph, one concept's classes, a searched class with its blast radius (no LLM)."""
 
     ui.tab("concepts")
-    ui.js("arguments[0].click()", ui.one('#concepts [data-action="map-view"][data-view="graph"]'))
+    if click_switch:   # with the explanations hidden the tab already opens on Connections
+        ui.js("arguments[0].click()", ui.one('#concepts [data-action="map-view"][data-view="graph"]'))
     concepts = wait_for(lambda: ui.find("#codeMapCanvas .cm-concept"), 30) or []
     time.sleep(0.6)   # the map fades in
     ui.check("Connections draws the concepts and their links", len(concepts) >= 8 and len(ui.find("#codeMapCanvas .cm-edge")) >= 5,
@@ -890,7 +908,7 @@ def check_other_tabs(ui):
 # Phone (390x844 iframe)
 # ============================================================
 
-def check_phone(ui):
+def check_phone(ui, hidden=()):
     width, height = PHONE
     ui.drv.switch_to.default_content()
     # The parent must be a page of the app's own origin (CSP frame-ancestors
@@ -958,12 +976,14 @@ def check_phone(ui):
         ui.scroll_to(panel[0], "center")
         shot("mobile-why")
 
-    ui.tab("scenarios")
-    wait_for(lambda: ui.find("#scenarioPlayer .scenario-step"), 30)
-    no_hscroll("Scenarios")
-    shot("mobile-scenarios")
+    if "scenarios" not in hidden:
+        ui.tab("scenarios")
+        wait_for(lambda: ui.find("#scenarioPlayer .scenario-step"), 30)
+        no_hscroll("Scenarios")
+        shot("mobile-scenarios")
     ui.tab("concepts")
-    ui.js("arguments[0].click()", ui.one('#concepts [data-action="map-view"][data-view="graph"]'))
+    if "concept-explanations" not in hidden:
+        ui.js("arguments[0].click()", ui.one('#concepts [data-action="map-view"][data-view="graph"]'))
     wait_for(lambda: ui.find("#codeMapCanvas .cm-concept"), 30)
     no_hscroll("Concept Map connections")
     shot("mobile-codemap")
@@ -1011,18 +1031,29 @@ def main():
         check_code_search(ui, stats, ask=not args.no_ask)
         check_catalog(ui)
         check_evidence_cards(ui, stats, ask=not args.no_ask)
-        check_concepts(ui)
-        check_code_map(ui)
-        check_scenarios(ui)
+        hidden = set(stats.get("hidden_features") or [])
+        check_hidden_features(ui, hidden)
+        if "concept-explanations" in hidden:
+            ui.skip("Concept Map explanations", "hidden by UI_HIDDEN_FEATURES")
+        else:
+            check_concepts(ui)
+        check_code_map(ui, "concept-explanations" not in hidden)
+        if "scenarios" in hidden:
+            ui.skip("Scenarios tab", "hidden by UI_HIDDEN_FEATURES")
+        else:
+            check_scenarios(ui)
         check_catalog_example(ui)
-        check_investigate(ui)
+        if "investigate" in hidden:
+            ui.skip("Investigate tab", "hidden by UI_HIDDEN_FEATURES")
+        else:
+            check_investigate(ui)
         check_insights(ui)
         if args.no_ask:
             ui.skip("ask a question, citation badge, diagram, Explain click", "--no-ask")
         else:
             check_ask(ui)
         check_other_tabs(ui)
-        check_phone(ui)
+        check_phone(ui, hidden)
 
         time.sleep(0.5)
         logs = [line for line in ui.page_logs() if "favicon" not in line]

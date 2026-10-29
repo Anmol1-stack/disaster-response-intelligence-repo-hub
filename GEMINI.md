@@ -174,6 +174,9 @@ The Docker form for the first two is in `docs/rag-architecture-analysis.md`
 - Treat `ushahidi/` and `tasking-manager/` as read-only: the benchmarks' ground truth is pinned to them.
 - The repository picker stays off (`UI_REPO_PICKER` unset) on localhost and on the live site until Anmol asks
   for it; never turn it on in a deployment on your own.
+- Since 2026-10-29 the page hides the Investigate tab, the Scenarios tab and the Concept Map's explanation pages
+  (`config.UI_HIDDEN_FEATURES`, default all three; the Connections view stays). Code, API, tests and reports stay;
+  show them again only when Anmol asks (`UI_HIDDEN_FEATURES=""`).
 
 ## Gemini CLI custom commands (`.gemini/commands/hub/`)
 

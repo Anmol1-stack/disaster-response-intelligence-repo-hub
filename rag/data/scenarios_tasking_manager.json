@@ -1,0 +1,808 @@
+{
+ "repo": "tasking_manager",
+ "commit": "96c0c17f488c80e19196dbf6625130d793db411c",
+ "note": "Written by hand from the code at the pinned commit (2026-10-29). Every step names a real file under backend/ and a symbol: \"Class::method\" for a method, a bare snake_case name for a module-level function (FastAPI route handlers), a bare class name for a class. scenarios.py looks up its lines in the index; tests check each one exists. Only the first (entry) step of a version carries a route: \"METHOD /api/v2\" + the router prefix + the decorator path. Data blocks are example values, not live data.",
+ "scenarios": [
+  {
+   "id": "map-a-task",
+   "title": "A mapper locks a task and marks it mapped",
+   "actor": "Remote volunteer mapper",
+   "icon": "ph-map-trifold",
+   "story": "A cyclone has flooded the coast around Quelimane, Mozambique. Joana, a volunteer mapping from Lisbon, opens project 1842, picks square 57 on the task grid and clicks \"Map selected task\". The server must give her the lock, let her trace buildings in the editor, and record the square as mapped when she submits.",
+   "versions": [
+    {
+     "id": "api",
+     "label": "REST API (FastAPI)",
+     "note": "Two requests, one lock: lock-for-mapping when Joana starts, unlock-after-mapping when she submits. Both are POSTs under /api/v2/projects/{project_id}/tasks/actions/ in backend/api/tasks/actions.py and share the same login check and service.",
+     "steps": [
+      {
+       "layer": "entry",
+       "title": "The lock request arrives",
+       "file": "backend/api/tasks/actions.py",
+       "symbol": "lock_for_mapping",
+       "route": "POST /api/v2/projects/{project_id}/tasks/actions/lock-for-mapping/{task_id}/",
+       "what": "The handler takes the project and task ids from the URL and the Accept-Language header and packs them, with the caller's id, into a LockTaskDTO; no body is needed. ProjectService.exists turns an unknown project into a 404, then the lock runs inside one database transaction. A MappingServiceError becomes a 403 whose SubCode is the part of the message before the dash (for example UserAlreadyHasTaskLocked); a UserLicenseError becomes a 409.",
+       "data": {
+        "method": "POST",
+        "path": "/api/v2/projects/1842/tasks/actions/lock-for-mapping/57/",
+        "Authorization": "Token TkRneU1UTS5hWEJ6TTBRLnprLWpwUlFh...",
+        "Accept-Language": "pt",
+        "body": null
+       },
+       "watch": "The error reply splits the exception text on \"-\": every service error message has to look like \"SubCode- human text\", or the except block itself fails with an IndexError."
+      },
+      {
+       "layer": "check",
+       "title": "The session token is checked before the handler runs",
+       "file": "backend/services/users/authentication_service.py",
+       "symbol": "login_required",
+       "what": "FastAPI resolves this dependency first. It expects \"Token <base64>\" in the Authorization header, decodes the base64 and asks AuthenticationService.is_valid_token to verify the signature (itsdangerous, signed with settings.SECRET_KEY) and that the token is younger than 604800 seconds, seven days. A bad or old token is a 401 with SubCode InvalidToken. The handler receives only an AuthUserDTO with the user's id; nothing about the user is read from the database here.",
+       "data": {
+        "header": "Token TkRneU1UTS5hWEJ6TTBRLnprLWpwUlFh...",
+        "decoded_token": "NDgyMTM.aXBzM0Q.zk-jpRQa...",
+        "max_age_seconds": 604800,
+        "result": {
+         "id": 48213
+        }
+       },
+       "watch": "Tokens are signed, not stored: there is no session table, so a token cannot be revoked before it expires, and changing TM_SECRET signs everyone out at once."
+      },
+      {
+       "layer": "logic",
+       "title": "MappingService decides whether the task can be locked",
+       "file": "backend/services/mapping_service.py",
+       "symbol": "MappingService::lock_task_for_mapping",
+       "what": "It loads the task (NotFound if the id is wrong). Unless Joana already holds this very lock, two things must be true: the task is READY or INVALIDATED (Task.is_mappable), and ProjectService.is_user_permitted_to_map says yes. Each refusal reason becomes its own MappingServiceError, such as InvalidTaskState, UserNotAllowed, ProjectNotPublished or UserAlreadyHasTaskLocked; a licence she has not accepted is a UserLicenseError instead. Only then is the lock written and the task returned as a DTO in her language.",
+       "data": {
+        "user_id": 48213,
+        "project_id": 1842,
+        "task_id": 57,
+        "preferred_locale": "pt",
+        "task_status_before": "READY",
+        "locked_by_before": null
+       }
+      },
+      {
+       "layer": "check",
+       "title": "ProjectService checks that Joana may map on this project",
+       "file": "backend/services/project_service.py",
+       "symbol": "ProjectService::is_user_permitted_to_map",
+       "what": "The checks run in order and the first failure wins: a blocked user is refused; if the project has a licence she must have accepted it; a DRAFT project is open only to people with manager rights on it (admin, author, organisation manager or a project-manager team, via ProjectAdminService.is_user_action_permitted_on_project); without those rights, has_mapping_permission compares her team membership with the project's mapping permission (ANY or TEAMS) and her mapping level with the level the project requires; she may not already hold a lock anywhere; and on a private project she must be on the allowed list or in one of its teams. The answer is a pair: (True, \"User allowed to map\") or (False, a MappingNotAllowed reason).",
+       "data": {
+        "project.status": "PUBLISHED",
+        "project.private": false,
+        "mapping_permission": "ANY",
+        "license_id": null,
+        "locked_tasks_elsewhere": 0,
+        "result": [
+         true,
+         "User allowed to map"
+        ]
+       },
+       "watch": "The one-lock rule is global, not per project: a square left locked in another project blocks her everywhere until it is unlocked or the auto-unlock runs (TASK_AUTOUNLOCK_AFTER, two hours by default)."
+      },
+      {
+       "layer": "store",
+       "title": "The lock is written: a history row and the task row",
+       "file": "backend/models/postgis/task.py",
+       "symbol": "Task::lock_task_for_mapping",
+       "what": "Two SQL statements. Task.set_task_history inserts a task_history row with action LOCKED_FOR_MAPPING and an empty action_text (the lock duration is filled in at unlock). Then UPDATE tasks sets task_status to 1 (LOCKED_FOR_MAPPING) and locked_by to Joana's id; mapped_by is untouched until she finishes. The handler replies with the task as a TaskDTO (status, lockHolder, history, autoUnlockSeconds) and the frontend opens the iD or JOSM editor on the square.",
+       "data": {
+        "table": "tasks",
+        "id": 57,
+        "project_id": 1842,
+        "task_status": 1,
+        "locked_by": 48213,
+        "task_history": {
+         "action": "LOCKED_FOR_MAPPING",
+         "action_text": null,
+         "user_id": 48213
+        }
+       }
+      },
+      {
+       "layer": "logic",
+       "title": "Joana submits: the unlock request is checked",
+       "file": "backend/services/mapping_service.py",
+       "symbol": "MappingService::unlock_task_after_mapping",
+       "what": "An hour later she clicks \"Submit task\" and the frontend sends POST /api/v2/projects/1842/tasks/actions/unlock-after-mapping/57/ with a body {status, comment}; the handler unlock_after_mapping (same file and login check as the lock) wraps it in a MappedTaskDTO. This method first makes sure the task is LOCKED_FOR_MAPPING and locked by her (get_task_locked_by_user: LockBeforeUnlocking or TaskNotOwned otherwise) and that the new status is MAPPED, BADIMAGERY or READY. It reads the previous status from the history (TaskHistory.get_last_status), updates the statistics, messages anyone @mentioned in the comment, unlocks the task and queues ProjectService.send_email_on_project_progress as a background task.",
+       "data": {
+        "request_body": {
+         "status": "MAPPED",
+         "comment": "Traced 38 buildings, east edge still under water"
+        },
+        "user_id": 48213,
+        "project_id": 1842,
+        "task_id": 57,
+        "last_state": "READY",
+        "new_state": "MAPPED"
+       },
+       "watch": "The handler's finally: block calls UserService.check_and_update_mapper_level after every unlock, even one that failed; that method fetches fresh statistics from the Ohsome and OSM APIs, so an unlock is never faster than those two external calls."
+      },
+      {
+       "layer": "store",
+       "title": "The task becomes MAPPED",
+       "file": "backend/models/postgis/task.py",
+       "symbol": "Task::unlock_task",
+       "what": "First the lock's history row gets its duration: TaskHistory.update_task_locked_with_duration finds Joana's open LOCKED_FOR_MAPPING row and writes how long she held the square into action_text. If she commented, a COMMENT row is added; then a STATE_CHANGE row with action_text MAPPED. Because the new state is MAPPED and the task was not locked for validation, mapped_by is set to her id. The last UPDATE sets task_status to 2 and clears locked_by.",
+       "data": {
+        "id": 57,
+        "task_status": 2,
+        "locked_by": null,
+        "mapped_by": 48213,
+        "task_history": [
+         {
+          "action": "LOCKED_FOR_MAPPING",
+          "action_text": "01:02:14.508211"
+         },
+         {
+          "action": "COMMENT",
+          "action_text": "Traced 38 buildings, east edge still under water"
+         },
+         {
+          "action": "STATE_CHANGE",
+          "action_text": "MAPPED"
+         }
+        ]
+       }
+      },
+      {
+       "layer": "after",
+       "title": "Project and mapper counters move",
+       "file": "backend/services/stats_service.py",
+       "symbol": "StatsService::update_stats_after_task_state_change",
+       "what": "Called by the service just before the unlock is written. Nothing is counted for the two LOCKED states. Otherwise _update_tasks_stats adjusts the counters for the state that was left and the state that was entered: here projects.tasks_mapped and users.tasks_mapped both go up by one. The project is added to Joana's projects_mapped list (upsert_mapped_projects) and the project's last_updated is set to now. These counters are what the project page's progress bar and her profile show.",
+       "data": {
+        "project_id": 1842,
+        "user_id": 48213,
+        "last_state": "READY",
+        "new_state": "MAPPED",
+        "projects.tasks_mapped": "131 -> 132",
+        "users.tasks_mapped": "17 -> 18"
+       },
+       "watch": "The counters are maintained by hand, not computed from the tasks table. Here the handler runs the whole unlock in one transaction, so counters and status cannot drift apart; the validation unlock (next scenario) has no such transaction."
+      },
+      {
+       "layer": "reply",
+       "title": "Joana sees the updated task",
+       "file": "backend/models/postgis/task.py",
+       "symbol": "Task::as_dto_with_instructions",
+       "what": "The reply is a TaskDTO built from task_history joined with users and task_mapping_issues: every action with who did it and when, the current status, the lock holder (now empty), per-task instructions in her locale (falling back to the project's default locale), annotations and autoUnlockSeconds. The frontend shows the square as mapped and offers her the next one. The same DTO was the reply of the lock request at step 5.",
+       "data": {
+        "taskId": 57,
+        "projectId": 1842,
+        "taskStatus": "MAPPED",
+        "lockHolder": null,
+        "autoUnlockSeconds": 7200,
+        "taskHistory": [
+         {
+          "action": "STATE_CHANGE",
+          "actionText": "MAPPED",
+          "actionBy": "joana_lx"
+         },
+         {
+          "action": "COMMENT",
+          "actionText": "Traced 38 buildings, east edge still under water",
+          "actionBy": "joana_lx"
+         },
+         {
+          "action": "LOCKED_FOR_MAPPING",
+          "actionText": "01:02:14.508211",
+          "actionBy": "joana_lx"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "validate-mapped-tasks",
+   "title": "A validator checks mapped squares and the mapper is told",
+   "actor": "Experienced validator",
+   "icon": "ph-seal-check",
+   "story": "Two days into the Quelimane response, Ravi, an experienced validator in Pune, opens project 1842 and selects squares 57 and 58, both marked mapped. He locks them for validation, compares the traced buildings with the imagery, accepts 57 and sends 58 back with a note about missing buildings. Joana, who mapped 57, finds a message in her Tasking Manager inbox saying her work was validated.",
+   "versions": [
+    {
+     "id": "api",
+     "label": "REST API (FastAPI)",
+     "note": "Validation works on several tasks at once: lock-for-validation and unlock-after-validation take lists, and the unlock processes the tasks in parallel on separate database connections.",
+     "steps": [
+      {
+       "layer": "entry",
+       "title": "The validation lock request arrives",
+       "file": "backend/api/tasks/actions.py",
+       "symbol": "lock_for_validation",
+       "route": "POST /api/v2/projects/{project_id}/tasks/actions/lock-for-validation/",
+       "what": "Unlike the mapping lock, the task ids come in the body: {\"taskIds\": [57, 58]}. The handler builds a LockForValidationDTO with Ravi's id (from the same login_required dependency as in the mapping scenario) and the Accept-Language header, checks the project exists, and runs the lock in one transaction. A ValidatorServiceError becomes a 403 with the SubCode before the dash; a licence he has not accepted a 409.",
+       "data": {
+        "method": "POST",
+        "path": "/api/v2/projects/1842/tasks/actions/lock-for-validation/",
+        "body": {
+         "taskIds": [
+          57,
+          58
+         ]
+        },
+        "Authorization": "Token TlRBNU56Yy5hWEJ6TTBRLlFlNHVXYkww...",
+        "Accept-Language": "en"
+       }
+      },
+      {
+       "layer": "logic",
+       "title": "ValidatorService checks every task before locking any",
+       "file": "backend/services/validator_service.py",
+       "symbol": "ValidatorService::lock_tasks_for_validation",
+       "what": "For each id: the task must exist and, unless Ravi already holds its validation lock, it must be MAPPED, INVALIDATED or BADIMAGERY (NotReadyForValidation otherwise), and he must not be the one who mapped it (_user_can_validate_task; admins are exempt, CannotValidateMappedTask otherwise). Then one call to ProjectService.is_user_permitted_to_validate for the project. Only when everything passes are the tasks locked one by one and returned as a TaskDTOs list.",
+       "data": {
+        "project_id": 1842,
+        "task_ids": [
+         57,
+         58
+        ],
+        "user_id": 50977,
+        "preferred_locale": "en",
+        "tasks": [
+         {
+          "id": 57,
+          "task_status": "MAPPED",
+          "mapped_by": 48213
+         },
+         {
+          "id": 58,
+          "task_status": "MAPPED",
+          "mapped_by": 48377
+         }
+        ]
+       },
+       "watch": "When the permission check fails with UserAlreadyHasTaskLocked, the request is still accepted if the tasks he holds are exactly the ones he is asking for: that is how the frontend re-locks after a page reload."
+      },
+      {
+       "layer": "check",
+       "title": "ProjectService checks that Ravi may validate here",
+       "file": "backend/services/project_service.py",
+       "symbol": "ProjectService::is_user_permitted_to_validate",
+       "what": "The validator's version of the mapping check: blocked users are refused; a project licence must be accepted; DRAFT projects are open only to managers; without manager rights, has_validation_permission requires membership of a validator or project-manager team when the project's validation permission is TEAMS, and compares his mapping level with the project's validation_permission_level_id (default 2); he may not hold another lock; and a private project needs the allowed list or a team. Returns (True, \"User allowed to validate\") or (False, a ValidatingNotAllowed reason).",
+       "data": {
+        "validation_permission": "ANY",
+        "validation_permission_level_id": 2,
+        "user_level.ordering": 3,
+        "project.status": "PUBLISHED",
+        "locked_tasks_elsewhere": 0,
+        "result": [
+         true,
+         "User allowed to validate"
+        ]
+       }
+      },
+      {
+       "layer": "store",
+       "title": "Each square is locked for validation",
+       "file": "backend/models/postgis/task.py",
+       "symbol": "Task::lock_task_for_validating",
+       "what": "Per task: a task_history row with action LOCKED_FOR_VALIDATION, then UPDATE tasks SET task_status = 3 (LOCKED_FOR_VALIDATION), locked_by = Ravi. mapped_by keeps pointing at the mapper, which is what the notification later relies on. The reply is a TaskDTOs object with one TaskDTO per square, and the frontend opens the editor with both squares loaded.",
+       "data": {
+        "table": "tasks",
+        "rows": [
+         {
+          "id": 57,
+          "task_status": 3,
+          "locked_by": 50977,
+          "mapped_by": 48213
+         },
+         {
+          "id": 58,
+          "task_status": 3,
+          "locked_by": 50977,
+          "mapped_by": 48377
+         }
+        ],
+        "task_history": [
+         {
+          "task_id": 57,
+          "action": "LOCKED_FOR_VALIDATION"
+         },
+         {
+          "task_id": 58,
+          "action": "LOCKED_FOR_VALIDATION"
+         }
+        ]
+       }
+      },
+      {
+       "layer": "logic",
+       "title": "Ravi submits his verdicts",
+       "file": "backend/services/validator_service.py",
+       "symbol": "ValidatorService::unlock_tasks_after_validation",
+       "what": "The second request is POST /api/v2/projects/1842/tasks/actions/unlock-after-validation/ with a validatedTasks list: a status per task (VALIDATED, INVALIDATED or MAPPED), an optional comment and optional validationIssues with a category id and a count. The handler unlock_after_validation builds an UnlockAfterValidationDTO. This method first checks that every task is LOCKED_FOR_VALIDATION and locked by Ravi (get_tasks_locked_by_user: NotLockedForValidation or TaskNotOwned), then hands the list to process_tasks_concurrently, which runs process_task for all tasks at once, each on its own database connection, and finally queues the project-progress email.",
+       "data": {
+        "validatedTasks": [
+         {
+          "taskId": 57,
+          "status": "VALIDATED",
+          "comment": "Clean work, thank you"
+         },
+         {
+          "taskId": 58,
+          "status": "INVALIDATED",
+          "comment": "Six buildings missing in the north-east corner",
+          "validationIssues": [
+           {
+            "mappingIssueCategoryId": 1,
+            "issue": "Missing buildings",
+            "count": 6
+           }
+          ]
+         }
+        ],
+        "user_id": 50977,
+        "project_id": 1842
+       },
+       "watch": "There is no transaction around this unlock: each task is processed on a separate connection in parallel, so one square can be saved while another fails."
+      },
+      {
+       "layer": "logic",
+       "title": "One square at a time: messages, stats, issues",
+       "file": "backend/services/validator_service.py",
+       "symbol": "ValidatorService::process_task",
+       "what": "For each task: a comment is scanned for @mentions (MessageService.send_message_after_comment); for VALIDATED or INVALIDATED the mapper gets a notification, but only once per mapper per request (a set guarded by an asyncio.Lock); a validation also stamps the mapper's last_validation_date. If the status really changes, StatsService.update_stats_after_task_state_change moves the counters: projects.tasks_validated, and on the validator's own row users.tasks_validated or users.tasks_invalidated. The validationIssues with a count above zero become TaskMappingIssue objects (get_task_mapping_issues), and Task.unlock_task writes everything.",
+       "data": {
+        "task_id": 58,
+        "new_state": "INVALIDATED",
+        "prev_status": "MAPPED",
+        "mapped_by": 48377,
+        "message_sent_to": [
+         48213,
+         48377
+        ],
+        "issues": [
+         {
+          "issue": "Missing buildings",
+          "count": 6,
+          "mapping_issue_category_id": 1
+         }
+        ]
+       }
+      },
+      {
+       "layer": "store",
+       "title": "The square's status changes and the history records why",
+       "file": "backend/models/postgis/task.py",
+       "symbol": "Task::unlock_task",
+       "what": "The open LOCKED_FOR_VALIDATION row gets its duration. A COMMENT row is written when there is a comment, then a STATE_CHANGE row; the mapping issues are inserted into task_mapping_issues against these rows. For VALIDATED, TaskInvalidationHistory.record_validation closes any open invalidation record and validated_by is set to Ravi. For INVALIDATED, record_invalidation opens one, and mapped_by and validated_by are cleared so the square goes back into the pool for any mapper. The final UPDATE sets task_status (4 or 5) and clears locked_by.",
+       "data": {
+        "task_57": {
+         "task_status": 4,
+         "locked_by": null,
+         "mapped_by": 48213,
+         "validated_by": 50977
+        },
+        "task_58": {
+         "task_status": 5,
+         "locked_by": null,
+         "mapped_by": null,
+         "validated_by": null
+        },
+        "task_history_58": [
+         {
+          "action": "LOCKED_FOR_VALIDATION",
+          "action_text": "00:21:40.117305"
+         },
+         {
+          "action": "COMMENT",
+          "action_text": "Six buildings missing in the north-east corner"
+         },
+         {
+          "action": "STATE_CHANGE",
+          "action_text": "INVALIDATED"
+         }
+        ],
+        "task_mapping_issues": [
+         {
+          "issue": "Missing buildings",
+          "mapping_issue_category_id": 1,
+          "count": 6
+         }
+        ]
+       },
+       "watch": "Check the issues path before relying on it: set_task_history expects each issue as a dict (it tests \"issue\" in issue) while process_task passes TaskMappingIssue objects, and the same issue list is passed for both the COMMENT row and the STATE_CHANGE row. The code carries a \"# TODO Verify this.\" comment there."
+      },
+      {
+       "layer": "after",
+       "title": "Joana is told her square was validated",
+       "file": "backend/services/messaging/message_service.py",
+       "symbol": "MessageService::send_message_after_validation",
+       "what": "Nothing is sent when validator and mapper are the same person. Otherwise it loads the project name in the project's default locale and Joana's user row, picks validation_message_en.txt or invalidation_message_en.txt and fills in [USERNAME], [TASK_LINK] and [ORG_NAME]. The Message is of type VALIDATION_NOTIFICATION (4) or INVALIDATION_NOTIFICATION (5), from Ravi to Joana, with a subject that links the task and the project. _push_messages drops it if she switched off task_validation_notification; otherwise it emails her when her address is verified (SMTPService.send_email_alert) and inserts the message row.",
+       "data": {
+        "message_type": 4,
+        "from_user_id": 50977,
+        "to_user_id": 48213,
+        "project_id": 1842,
+        "task_id": 57,
+        "subject": "<a href=\".../projects/1842/tasks/?search=57\">Task 57</a> mapped by you in Project <a href=\".../projects/1842\">Quelimane cyclone - buildings #1842</a> has been validated"
+       },
+       "watch": "The message templates exist in English only (*_en.txt): the mapper's language setting does not change the text."
+      },
+      {
+       "layer": "reply",
+       "title": "Ravi gets both squares back",
+       "file": "backend/models/dtos/mapping_dto.py",
+       "symbol": "TaskDTOs",
+       "what": "The reply is a TaskDTOs object: a tasks list with one TaskDTO per square (Task.as_dto_with_instructions, as in the mapping scenario), each with its new status, no lock holder, and a history that now ends with Ravi's comment and STATE_CHANGE. The frontend refreshes the grid: 57 turns validated, 58 goes back to the colour of a square that needs mapping.",
+       "data": {
+        "tasks": [
+         {
+          "taskId": 57,
+          "taskStatus": "VALIDATED",
+          "lockHolder": null
+         },
+         {
+          "taskId": 58,
+          "taskStatus": "INVALIDATED",
+          "taskHistory": [
+           {
+            "action": "STATE_CHANGE",
+            "actionText": "INVALIDATED",
+            "actionBy": "ravi_v"
+           },
+           {
+            "action": "COMMENT",
+            "actionText": "Six buildings missing in the north-east corner",
+            "actionBy": "ravi_v"
+           }
+          ]
+         }
+        ],
+        "status": 200,
+        "content_type": "application/json"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-flood-project",
+   "title": "A project manager creates a project for a flood response",
+   "actor": "Project manager of a mapping organisation",
+   "icon": "ph-grid-four",
+   "story": "Monsoon floods have cut off villages along the Chao Phraya north of Bangkok. Nok, who manages projects for a Thai mapping organisation, draws the flooded area in the \"Create project\" wizard, lets it cut the area into task squares and clicks Create. The platform saves a draft project that she will describe, give instructions and publish.",
+   "versions": [
+    {
+     "id": "api",
+     "label": "REST API (FastAPI)",
+     "note": "The wizard sends a grid it has already cut client-side; POST /api/v2/projects/actions/intersecting-tiles/ (GridService.trim_grid_to_aoi) trimmed it to the drawn area one step earlier. This scenario follows the final POST that creates the project, and the edit that follows.",
+     "steps": [
+      {
+       "layer": "entry",
+       "title": "The create request arrives",
+       "file": "backend/api/projects/resources.py",
+       "symbol": "create_project",
+       "route": "POST /api/v2/projects/",
+       "what": "The body is a DraftProjectDTO: projectName, the organisation id, areaOfInterest (a GeoJSON FeatureCollection of what Nok drew), tasks (a FeatureCollection of grid squares, each with x, y, zoom and isSquare), arbitraryTasks, and optionally cloneFromProjectId to copy an existing project. The handler, behind the same login_required check as every other write, stamps the caller's id on the DTO and runs ProjectAdminService.create_draft_project in one transaction. Success is 201 {\"projectId\": ...}; NotPermittedToCreate is a 403; bad GeoJSON or a missing property a 400.",
+       "data": {
+        "projectName": "Chao Phraya floods - Ayutthaya buildings",
+        "organisation": 12,
+        "areaOfInterest": {
+         "type": "FeatureCollection",
+         "features": "[1 Polygon drawn in the wizard]"
+        },
+        "tasks": {
+         "type": "FeatureCollection",
+         "features": "[184 MultiPolygon squares with x, y, zoom, isSquare]"
+        },
+        "arbitraryTasks": false
+       },
+       "watch": "The grid in tasks was cut by the wizard one step earlier: POST /api/v2/projects/actions/intersecting-tiles/ (GridService.trim_grid_to_aoi) keeps only the squares that touch the drawn area and, with clipToAoi, cuts the border squares to its outline."
+      },
+      {
+       "layer": "check",
+       "title": "Only admins and organisation managers may create",
+       "file": "backend/services/organisation_service.py",
+       "symbol": "OrganisationService::get_organisations_managed_by_user",
+       "what": "create_draft_project asks UserService.is_user_an_admin and, through get_organisations_managed_by_user_as_dto, this method: an admin gets every organisation, anyone else the organisations they manage. If the user is not an admin and the list is empty, create_draft_project raises NotPermittedToCreate and the handler answers 403. A plain mapper, however experienced, cannot create projects.",
+       "data": {
+        "user_id": 61230,
+        "role": "MAPPER",
+        "is_admin": false,
+        "organisations_managed": [
+         {
+          "organisationId": 12,
+          "name": "Thai Mappers"
+         }
+        ],
+        "allowed": true
+       }
+      },
+      {
+       "layer": "logic",
+       "title": "ProjectAdminService assembles the draft",
+       "file": "backend/services/project_admin_service.py",
+       "symbol": "ProjectAdminService::create_draft_project",
+       "what": "Without cloneFromProjectId it makes a fresh Project, looks up the organisation and attaches it, and the model's create_draft_project sets status DRAFT, author, created and last_updated, the database (OSM) and the sandbox flag. Then the area is set (set_project_aoi); the tasks are taken from the DTO or, with arbitraryTasks, made from the drawn shapes themselves (GridService.tasks_from_aoi_features, one task per shape); they are validated, attached and counted (_attach_tasks_to_project); the country is looked up from the centroid (set_country_info); and Project.create writes it all. Cloning instead copies the source project with Project.clone and saves it with save.",
+       "data": {
+        "user_id": 61230,
+        "project_name": "Chao Phraya floods - Ayutthaya buildings",
+        "organisation": 12,
+        "has_arbitrary_tasks": false,
+        "cloneFromProjectId": null,
+        "database": "OSM"
+       }
+      },
+      {
+       "layer": "logic",
+       "title": "The drawn area becomes one MultiPolygon",
+       "file": "backend/services/grid/grid_service.py",
+       "symbol": "GridService::merge_to_multi_polygon",
+       "what": "Project.set_project_aoi calls this with the areaOfInterest. All features are turned into shapely geometries and combined into one MultiPolygon; with dissolve=True their shared borders are melted away (unary_union), so two overlapping drawn shapes become one area. The result must be a valid GeoJSON MultiPolygon, otherwise MustBeMultiPloygon (the typo is in the code) or InvalidMultipolygon is raised, which the handler turns into a 400.",
+       "data": {
+        "input_features": 1,
+        "input_geometry": "Polygon",
+        "dissolve": true,
+        "output": {
+         "type": "MultiPolygon",
+         "coordinates": "[[[[100.52, 14.33], [100.61, 14.33], [100.61, 14.40], [100.52, 14.40], [100.52, 14.33]]]]"
+        }
+       }
+      },
+      {
+       "layer": "logic",
+       "title": "PostGIS computes the geometry and the centroid",
+       "file": "backend/models/postgis/project.py",
+       "symbol": "Project::set_project_aoi",
+       "what": "The merged MultiPolygon is handed to PostgreSQL: ST_GeomFromGeoJSON with SRID 4326 gives the project geometry as EWKT, ST_Centroid gives the centroid. Both are kept on the model until Project.create writes them. set_country_info then reads the centroid and asks the pg-nearest-city dataset in the same database for the country, so the project appears in country filters; a failed lookup only logs, the project is still created.",
+       "data": {
+        "geometry": "SRID=4326;MULTIPOLYGON(((100.52 14.33,100.61 14.33,100.61 14.40,100.52 14.40,100.52 14.33)))",
+        "centroid": "SRID=4326;POINT(100.565 14.365)",
+        "country": [
+         "Thailand"
+        ]
+       }
+      },
+      {
+       "layer": "check",
+       "title": "Every grid square is validated and numbered",
+       "file": "backend/models/postgis/task.py",
+       "symbol": "Task::from_geojson_feature",
+       "what": "_attach_tasks_to_project first requires the tasks document to be a valid FeatureCollection, then calls this for each feature with a running number starting at 1. The feature must be a GeoJSON Feature whose geometry is a valid MultiPolygon, and its properties must contain x, y, zoom and isSquare (MustBeFeature, MustBeMultiPolygon, InvalidMultiPolygon or PropertyNotFound otherwise); extra properties are kept as JSON. The geometry is stored as EWKT with SRID 4326 and the task id is the running number, so task ids are unique only within a project.",
+       "data": {
+        "task_id": 1,
+        "properties": {
+         "x": 51012,
+         "y": 29833,
+         "zoom": 16,
+         "isSquare": true
+        },
+        "geometry": "SRID=4326;MULTIPOLYGON(((100.5205 14.3998, ...)))",
+        "total_tasks": 184
+       }
+      },
+      {
+       "layer": "store",
+       "title": "The draft, its first project_info row and 184 tasks are written",
+       "file": "backend/models/postgis/project.py",
+       "symbol": "Project::create",
+       "what": "One INSERT into projects with every column of the model (status 0 = DRAFT, author_id, organisation_id, geometry, centroid, country, total_tasks, default_locale \"en\", mapping permission ANY, validation level 2, ...). Then one project_info row for locale \"en\" holding only the name; description and instructions come later. The changeset comment becomes settings.DEFAULT_CHANGESET_COMMENT plus the new id and is written back. Finally one INSERT per task with task_status READY. The handler answers 201 with {\"projectId\": 2017} and the wizard moves on to the edit page.",
+       "data": {
+        "projects": {
+         "id": 2017,
+         "status": 0,
+         "author_id": 61230,
+         "organisation_id": 12,
+         "total_tasks": 184,
+         "default_locale": "en"
+        },
+        "project_info": {
+         "project_id": 2017,
+         "locale": "en",
+         "name": "Chao Phraya floods - Ayutthaya buildings"
+        },
+        "changeset_comment": "#hotosm-project-2017",
+        "tasks_inserted": 184,
+        "reply": {
+         "status": 201,
+         "body": {
+          "projectId": 2017
+         }
+        }
+       }
+      },
+      {
+       "layer": "store",
+       "title": "Later: a description and instructions in each language",
+       "file": "backend/models/postgis/project_info.py",
+       "symbol": "ProjectInfo::create_from_dto",
+       "what": "On the edit page Nok fills in the short description, description and mapping instructions, in Thai as well as English, and the frontend sends PATCH /api/v2/projects/2017/ with projectInfoLocales. Project.update loops over the locales: a locale without a row is inserted here, an existing one is updated (update_from_dto). Markdown is cleaned with sanitize_markdown before it is stored, and project_id_str lets people find the project by typing its number. When she sets the status to PUBLISHED, ProjectAdminService._validate_default_locale insists that the default locale has a name, short description, description and instructions.",
+       "data": {
+        "project_id": 2017,
+        "locale": "th",
+        "name": "น้ำท่วมเจ้าพระยา - อาคารในอยุธยา",
+        "short_description": "Trace buildings in flooded villages between Ayutthaya and Bang Pa-in.",
+        "instructions": "Draw every building outline inside your square. Use the Maxar imagery...",
+        "per_task_instructions": ""
+       }
+      },
+      {
+       "layer": "reply",
+       "title": "The wizard opens the new draft",
+       "file": "backend/services/project_service.py",
+       "symbol": "ProjectService::get_project_dto_for_mapper",
+       "what": "After the 201 the frontend asks GET /api/v2/projects/2017/ (handler get_project) for the edit page. Because the project is a DRAFT, this method returns the ProjectDTO only to someone with manager rights on it (is_user_action_permitted_on_project): Nok qualifies as author and organisation manager, anyone else gets ProjectNotFetched, a 403. The DTO comes from Project.as_dto_for_mapping and carries the status, the area, the 184 tasks as GeoJSON, the permissions and projectInfoLocales with only the English name so far.",
+       "data": {
+        "projectId": 2017,
+        "status": "DRAFT",
+        "author": "nok_th",
+        "defaultLocale": "en",
+        "projectInfoLocales": [
+         {
+          "locale": "en",
+          "name": "Chao Phraya floods - Ayutthaya buildings",
+          "description": ""
+         }
+        ],
+        "tasks": {
+         "type": "FeatureCollection",
+         "features": "[184 squares, all READY]"
+        }
+       },
+       "watch": "The handler's finally: block runs ProjectService.auto_unlock_tasks for the project on every view, so stale locks are also released whenever someone opens a project."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osm-sign-in",
+   "title": "A new volunteer signs in with OpenStreetMap",
+   "actor": "First-time volunteer with an OpenStreetMap account",
+   "icon": "ph-sign-in",
+   "story": "A call for mappers goes out after an earthquake in western Nepal. Priya, who has an OpenStreetMap account but has never used the Tasking Manager, clicks \"Log in\". She is sent to openstreetmap.org, allows the Tasking Manager to read her profile, and comes back signed in, with an account created on the spot and a welcome message in her inbox.",
+   "versions": [
+    {
+     "id": "api",
+     "label": "REST API (FastAPI)",
+     "note": "The Tasking Manager has no passwords of its own: OpenStreetMap is the identity provider (OAuth 2). Two requests: login hands the browser to OSM, callback turns OSM's answer into a session token.",
+     "steps": [
+      {
+       "layer": "entry",
+       "title": "The frontend asks where to send Priya",
+       "file": "backend/api/system/authentication.py",
+       "symbol": "login",
+       "route": "GET /api/v2/system/authentication/login/",
+       "what": "No token is needed here. The handler builds the OSM authorize URL from settings.OSM_SERVER_URL, draws a random 48-character state with AuthenticationService.generate_random_state, and lets the shared OAuth2Session (osm, created in backend/__init__.py with the client id, the scope read_prefs write_api and the redirect URI) produce the full authorization URL. The reply is {auth_url, state}; the frontend keeps the state and sends the browser to auth_url, where Priya logs in to OSM and approves the request.",
+       "data": {
+        "redirect_uri": "https://tasks.hotosm.org/authorized/",
+        "auth_url": "https://www.openstreetmap.org/oauth2/authorize?response_type=code&client_id=...&redirect_uri=...&scope=read_prefs+write_api&state=Qm9kZ3F3...",
+        "state": "Qm9kZ3F3..."
+       },
+       "watch": "redirect_uri and state are set on one module-level OAuth2Session shared by all requests, not on a per-request object."
+      },
+      {
+       "layer": "entry",
+       "title": "OSM sends her back with a code",
+       "file": "backend/api/system/authentication.py",
+       "symbol": "callback",
+       "what": "GET /api/v2/system/authentication/callback/?code=...&redirect_uri=...&email_address=... arrives from the frontend, which received the code from OSM. Without a code the answer is 400. The handler exchanges the code for an OSM access token at /oauth2/token using the client secret (an InvalidGrantError, for a used or expired code, is a 400; no token a 502), then fetches /api/0.6/user/details.json with that token (anything but 200 is a 502) and hands the JSON to AuthenticationService.login_user. The OSM token is added to the reply as \"session\".",
+       "data": {
+        "code": "d3f8a1...",
+        "redirect_uri": "https://tasks.hotosm.org/authorized/",
+        "email_address": "priya@example.org",
+        "osm_token": {
+         "access_token": "...",
+         "token_type": "Bearer",
+         "scope": [
+          "read_prefs",
+          "write_api"
+         ]
+        }
+       }
+      },
+      {
+       "layer": "logic",
+       "title": "login_user: known mapper or new account?",
+       "file": "backend/services/users/authentication_service.py",
+       "symbol": "AuthenticationService::login_user",
+       "what": "From the OSM document it reads the user element: id, display_name and the profile picture (img.href), tolerating a missing picture. It first tries UserService.update_user, which refreshes the username and picture of a known user. NotFound means a first visit: the account is created from the OSM id, name, changeset count and the email passed to the callback, inside a transaction, and a welcome message is sent. In both cases statistics are refreshed (get_and_save_stats) and a session token is signed. It returns username, session_token and picture.",
+       "data": {
+        "user": {
+         "id": 9981234,
+         "display_name": "priya_maps",
+         "account_created": "2026-04-02T10:15:00Z",
+         "img": {
+          "href": "https://www.gravatar.com/avatar/3f..."
+         },
+         "changesets": {
+          "count": 3
+         }
+        },
+        "email": "priya@example.org",
+        "known_user": false
+       }
+      },
+      {
+       "layer": "store",
+       "title": "A users row is created from the OSM profile",
+       "file": "backend/services/users/user_service.py",
+       "symbol": "UserService::register_user",
+       "what": "One INSERT into users. The primary key is the OSM id itself; username is the OSM display name; role 0 is MAPPER; mapping_level is the level flagged is_beginner in mapping_levels; the three task counters start at zero; the email from the callback is stored unverified; default_editor is \"ID\"; the notification switches get their defaults (mentions, project and task notifications on, comment notifications off); date_registered is now. The fresh row is read back and returned.",
+       "data": {
+        "id": 9981234,
+        "username": "priya_maps",
+        "role": 0,
+        "mapping_level": 1,
+        "email_address": "priya@example.org",
+        "is_email_verified": false
+       },
+       "watch": "Because the id is the OSM id there is no separate account key: a renamed OSM account is simply picked up on the next login by update_user."
+      },
+      {
+       "layer": "after",
+       "title": "A welcome message lands in her inbox",
+       "file": "backend/services/messaging/message_service.py",
+       "symbol": "MessageService::send_welcome_message",
+       "what": "The text comes from welcome_message_en.txt, with [USERNAME], [ORG_CODE], [ORG_NAME] and a link to her settings page filled in, plus the HOT-specific paragraph only when ORG_CODE is HOT. It becomes a Message of type SYSTEM (1) addressed to her, unread, saved straight away with Message.save. No email is sent for it: unlike notifications, it does not go through _push_messages.",
+       "data": {
+        "message_type": 1,
+        "to_user_id": 9981234,
+        "from_user_id": null,
+        "subject": "Welcome to the HOT Tasking Manager",
+        "read": false
+       }
+      },
+      {
+       "layer": "after",
+       "title": "Her OSM statistics are fetched and stored",
+       "file": "backend/services/users/user_service.py",
+       "symbol": "UserService::get_and_save_stats",
+       "what": "On every login, not just the first, two outside calls are made: the Ohsome stats API is asked for her edits under the project hashtag pattern (DEFAULT_CHANGESET_COMMENT without the hash, plus \"-*\") for the configured topics (roads, waterways, buildings, points of interest), and the OSM API for her changeset count. The merged figures are written with UserStats.update; they feed badges and level promotion (check_and_update_mapper_level). If either call fails, the error is logged, an empty dict is returned and the login still succeeds.",
+       "data": {
+        "hashtag": "hotosm-project-*",
+        "userId": 9981234,
+        "topics": "road,waterway,building,poi",
+        "changeset_count": 3
+       },
+       "watch": "A slow Ohsome or OSM API makes every login slow; both calls have a 10-second timeout."
+      },
+      {
+       "layer": "logic",
+       "title": "A session token is signed for her",
+       "file": "backend/services/users/authentication_service.py",
+       "symbol": "AuthenticationService::generate_session_token_for_user",
+       "what": "URLSafeTimedSerializer(settings.SECRET_KEY).dumps(osm_id): the token is her OSM id plus a timestamp, signed, nothing more, and it is not stored anywhere. On later requests is_valid_token checks the signature and the age with the same key: 604800 seconds (seven days) for API calls through login_required.",
+       "data": {
+        "osm_id": 9981234,
+        "secret": "settings.SECRET_KEY (TM_SECRET)",
+        "session_token": "OTk4MTIzNA.aXBzM0Q.4kR1zPq8N..."
+       },
+       "watch": "If TM_SECRET is not set, the fallback key is the literal string \"un1testingmode\": anyone who knows it can forge a token for any OSM id, so production must set the secret."
+      },
+      {
+       "layer": "reply",
+       "title": "The frontend keeps the token and sends it with every call",
+       "file": "backend/services/users/authentication_service.py",
+       "symbol": "TokenAuthBackend::authenticate",
+       "what": "The callback's reply is username, session_token, picture and session (the raw OSM OAuth token). The frontend stores session_token and from now on sends \"Authorization: Token <base64 of it>\" with every API call. Two readers check it on the server: this middleware backend (AuthenticationMiddleware in backend/main.py) for every request, setting request.user, and the login_required dependency on protected routes, which gives handlers the AuthUserDTO used in the other scenarios. Both accept a token for seven days.",
+       "data": {
+        "username": "priya_maps",
+        "session_token": "OTk4MTIzNA.aXBzM0Q.4kR1zPq8N...",
+        "picture": "https://www.gravatar.com/avatar/3f...",
+        "session": {
+         "access_token": "...",
+         "token_type": "Bearer",
+         "scope": [
+          "read_prefs",
+          "write_api"
+         ]
+        },
+        "next_requests": {
+         "Authorization": "Token T1RrNE1USXpOQS5hWEJ6TTBRLjRrUjF6UHE4Tn..."
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

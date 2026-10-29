@@ -503,8 +503,13 @@ def project_facts(repo):
 
         lines.append(f"- The index holds {chunks:,} code and documentation chunks of that repository.")
 
+    hidden = set(getattr(config, "UI_HIDDEN_FEATURES", ()) or ())
+
+    tabs = ["Ask"] + ([] if "investigate" in hidden else ["Investigate (a crew of AI agents for incidents)"]) \
+        + ([] if "scenarios" in hidden else ["Scenarios"]) + ["Code Search (Sourcegraph)", "API Catalog", "Concept Map"]
+
     lines.append("- The hub itself is Python (FastAPI) with ChromaDB vectors, a fine-tuned BGE embedding model and Groq-hosted LLMs; "
-                 "its tabs are Ask, Investigate (a crew of AI agents for incidents), Code Search (Sourcegraph), API Catalog and Concept Map.")
+                 f"its tabs are {', '.join(tabs[:-1])} and {tabs[-1]}.")
 
     facts = "\n".join(lines)
 

@@ -496,3 +496,17 @@ def test_tasking_manager_scenarios_are_consistent():
             for v in s["versions"]:
                 verb, _, path = v["steps"][0]["route"].partition(" ")
                 assert (verb, path.rstrip("/")) in routes, (s["id"], v["steps"][0]["route"])
+
+
+# ---- features hidden on the page (2026-10-29) --------------------------------------------------
+
+def test_hidden_features_default_and_parsing(monkeypatch):
+    assert config.parse_hidden_features(config.DEFAULT_HIDDEN_FEATURES) == ("investigate", "scenarios", "concept-explanations")
+    assert config.parse_hidden_features("") == () and config.parse_hidden_features(" Investigate , nope") == ("investigate",)
+    page = TestClient(app_module.app).get("/").text
+    assert f'<body data-hidden="{" ".join(config.UI_HIDDEN_FEATURES)}">' in page
+    assert app_module.with_ui_settings({})["hidden_features"] == list(config.UI_HIDDEN_FEATURES)
+    # the markup of the hidden features stays (the scripts bind to it); only CSS hides it
+    assert 'data-tab="investigate"' in page and 'id="conceptReadView"' in page
+    monkeypatch.setattr(config, "UI_HIDDEN_FEATURES", ("investigate",))
+    assert app_module.with_ui_settings({})["hidden_features"] == ["investigate"]

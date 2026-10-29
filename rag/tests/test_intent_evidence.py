@@ -283,5 +283,5 @@ def test_project_facts_are_cached_only_when_complete(monkeypatch):
     assert "chunks" not in rag_api.project_facts("ushahidi") and rag_api._PROJECT_FACTS == {}   # incomplete: not cached
     monkeypatch.setattr(rag_api, "get_retriever", lambda: Stats(5697))
     first = rag_api.project_facts("ushahidi")
-    assert "5,697" in first and "Investigate" in first
+    assert "5,697" in first and ("Investigate" in first) == ("investigate" not in rag_api.config.UI_HIDDEN_FEATURES)   # hidden tabs are not named
     assert rag_api.project_facts("ushahidi") is first and len(calls) == 2                        # second call served from cache

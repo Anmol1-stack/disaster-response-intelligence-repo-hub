@@ -1,0 +1,126 @@
+{
+ "when": "2026-10-29 10:24",
+ "base": "http://localhost:8080",
+ "repos": [
+  {
+   "repo": "ushahidi",
+   "scenarios": [
+    {
+     "id": "sms-flood-report",
+     "version": "shared",
+     "steps": 9,
+     "index": 9,
+     "routes": 0,
+     "routes_found": 0
+    },
+    {
+     "id": "web-report",
+     "version": "v5",
+     "steps": 7,
+     "index": 7,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "web-report",
+     "version": "v3",
+     "steps": 7,
+     "index": 7,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "csv-import",
+     "version": "v5",
+     "steps": 5,
+     "index": 5,
+     "routes": 3,
+     "routes_found": 3
+    },
+    {
+     "id": "verify-and-notify",
+     "version": "v5",
+     "steps": 5,
+     "index": 5,
+     "routes": 1,
+     "routes_found": 1
+    }
+   ],
+   "examples": {
+    "endpoints": 215,
+    "write endpoints": 83,
+    "with a form request / DTO": 46,
+    "with parsed rules": 42,
+    "with a passing test (Ushahidi Behat)": 133,
+    "with expected status codes": 136,
+    "write: body from a test": 49,
+    "write: body from the rules": 21,
+    "write: body from the handler's documentation": 0,
+    "write: no body": 13
+   },
+   "code_map": {
+    "files": 1417,
+    "references": 5866,
+    "concepts": 10,
+    "concept links": 53,
+    "files in no concept": 234
+   }
+  },
+  {
+   "repo": "tasking_manager",
+   "scenarios": [
+    {
+     "id": "map-a-task",
+     "version": "api",
+     "steps": 9,
+     "index": 9,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "validate-mapped-tasks",
+     "version": "api",
+     "steps": 9,
+     "index": 9,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "create-flood-project",
+     "version": "api",
+     "steps": 9,
+     "index": 9,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "osm-sign-in",
+     "version": "api",
+     "steps": 8,
+     "index": 8,
+     "routes": 1,
+     "routes_found": 1
+    }
+   ],
+   "examples": {
+    "endpoints": 198,
+    "write endpoints": 77,
+    "with a form request / DTO": 26,
+    "with parsed rules": 47,
+    "with a passing test (Ushahidi Behat)": 0,
+    "with expected status codes": 172,
+    "write: body from a test": 0,
+    "write: body from the rules": 0,
+    "write: body from the handler's documentation": 44,
+    "write: no body": 33
+   },
+   "code_map": {
+    "files": 160,
+    "references": 1416,
+    "concepts": 10,
+    "concept links": 73,
+    "files in no concept": 0
+   }
+  }
+ ]
+}

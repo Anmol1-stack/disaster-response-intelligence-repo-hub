@@ -382,6 +382,28 @@ REPOS = {
 UI_REPO_PICKER = os.environ.get("UI_REPO_PICKER", "0").strip().lower() in ("1", "true", "yes", "on")
 
 
+# Page features hidden by default since 2026-10-29 (Anmol: "hide these in the
+# localhost right now"): the Investigate tab, the Scenarios tab and the
+# Concept Map's explanation pages (its Connections view stays). The code,
+# the API endpoints, the tests and the measurements stay as they are; the
+# page just does not show them. UI_HIDDEN_FEATURES="" shows everything
+# again, UI_HIDDEN_FEATURES=investigate hides only that tab.
+UI_FEATURES = ("investigate", "scenarios", "concept-explanations")
+
+DEFAULT_HIDDEN_FEATURES = "investigate,scenarios,concept-explanations"
+
+
+def parse_hidden_features(raw):
+    """The known feature names in a comma-separated setting, in UI_FEATURES order; unknown names are ignored."""
+
+    wanted = {x.strip().lower() for x in str(raw or "").split(",")}
+
+    return tuple(f for f in UI_FEATURES if f in wanted)
+
+
+UI_HIDDEN_FEATURES = parse_hidden_features(os.environ.get("UI_HIDDEN_FEATURES", DEFAULT_HIDDEN_FEATURES))
+
+
 def visible_repos():
     """Names of the repositories the picker offers: the configured ones that are not hidden."""
 
