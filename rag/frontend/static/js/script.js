@@ -1449,7 +1449,7 @@ function renderConceptGraph(d) {
     const strongest = domain.slice().sort((x, y) => y.weight - x.weight).slice(0, 6);
     $('codeMapPanel').innerHTML = `
         <h4>How the parts connect</h4>
-        <p>Each circle is a concept from the explanations, sized by its files. A line means code in one concept refers to code in the other; the thicker, the more references. The centre is the shared building blocks everything leans on.</p>
+        <p>Each circle is a concept (an area of the code base), sized by its files. A line means code in one concept refers to code in the other; the thicker, the more references. The centre is the shared building blocks everything leans on.</p>
         <h5>Strongest links</h5>
         <ul class="cm-links">${strongest.map(p => `<li><span class="cm-link-names"><span><span class="dot" style="--c: ${conceptColor(p.a)}"></span> ${escapeHtml(conceptLabel(p.a))}</span><span><i class="ph ph-arrows-left-right"></i> <span class="dot" style="--c: ${conceptColor(p.b)}"></span> ${escapeHtml(conceptLabel(p.b))}</span></span><span class="cm-link-count" title="file-level references, both directions">${p.weight}</span></li>`).join('')}</ul>
         <p class="muted small">Click a concept to see its main classes, or search a class above to see what a change to it would touch. ${fmtNum(d.files)} PHP files, ${fmtNum(d.edge_count)} references; ${fmtNum(d.unassigned)} files belong to no concept.</p>`;
