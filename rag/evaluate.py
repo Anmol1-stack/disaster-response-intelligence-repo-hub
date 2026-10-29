@@ -141,7 +141,21 @@ def describe_settings(settings):
     return ", ".join(parts)
 
 
-def render_markdown(summaries, latency, rows, systems, when, label=None, settings=None, llm_model=None):
+def corpus_label(repo=None):
+    """"Ushahidi `78f81b4b`" / "tasking_manager `96c0c17f`": the evaluated repository at its pinned commit, for the reports."""
+
+    name = repo or config.DEFAULT_REPO
+
+    if name == ALL_REPOS:
+
+        return "all repositories"
+
+    commit = str(config.REPOS.get(name, {}).get("commit") or "")
+
+    return f"{'Ushahidi' if name == 'ushahidi' else name} `{commit[:8]}`"
+
+
+def render_markdown(summaries, latency, rows, systems, when, label=None, settings=None, llm_model=None, repo=None):
     """Human-readable summary of one run. The model is named only when the LLM was used."""
 
     llm_text = f"LLM `{llm_model or config.GROQ_MODEL}`" if "llm" in systems else "LLM (not used)"
@@ -149,7 +163,7 @@ def render_markdown(summaries, latency, rows, systems, when, label=None, setting
     lines = [
         f"# Retrieval evaluation — {when}" + (f" — {label}" if label else ""),
         "",
-        f"{len(rows)} questions, top {K}, Ushahidi `{config.USHAHIDI_COMMIT[:8]}`, {llm_text}",
+        f"{len(rows)} questions, top {K}, {corpus_label(repo)}, {llm_text}",
         "",
     ]
 
@@ -373,7 +387,7 @@ def main(argv=None):
     latency = {"mean_s": sum(seconds) / len(seconds), "max_s": max(seconds)}
 
     print("\n" + "=" * 70)
-    print(f"RESULTS (top {K}, {len(questions)} questions, Ushahidi {config.USHAHIDI_COMMIT[:8]})")
+    print(f"RESULTS (top {K}, {len(questions)} questions, {corpus_label(repo or ALL_REPOS).replace('`', '')})")
     print("=" * 70)
     print(f"{'system':<10}{'MRR@10':>10}" + "".join(f"{'Hit@' + str(n):>10}" for n in HIT_LEVELS))
 
@@ -408,6 +422,8 @@ def main(argv=None):
             "when": when,
             "label": args.label,
             "ushahidi_commit": config.USHAHIDI_COMMIT,
+            "repo": repo or ALL_REPOS,
+            "commit": str(config.REPOS.get(repo or "", {}).get("commit") or ""),
             "settings": settings,
             "llm_model": llm_model,
             "summary": summaries,
@@ -423,7 +439,8 @@ def main(argv=None):
 
         with open(latest, "w", encoding="utf-8") as file:
 
-            file.write(render_markdown(summaries, latency, rows, systems, when, label=args.label, settings=settings, llm_model=llm_model))
+            file.write(render_markdown(summaries, latency, rows, systems, when, label=args.label, settings=settings, llm_model=llm_model,
+                                       repo=repo or ALL_REPOS))
 
         print("Summary written to", latest)
 

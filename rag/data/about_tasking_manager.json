@@ -1,0 +1,49 @@
+{
+ "repo": "tasking_manager",
+ "label": "HOT Tasking Manager",
+ "short": "Tasking Manager",
+ "tagline": "Coordinating volunteer mapping on OpenStreetMap after a disaster",
+ "summary": "The Humanitarian OpenStreetMap Team's tool for teams of mappers: a disaster area is drawn as an area of interest, split into small tasks, mapped by volunteers one task at a time and reviewed by validators, so responders get up-to-date maps quickly.",
+ "facts": [
+  "The HOT Tasking Manager is the Humanitarian OpenStreetMap Team's open-source coordination tool (BSD-2 licence): a project is an area of interest split into tasks; mappers lock a task, map it in OpenStreetMap and mark it mapped; validators review it and validate or invalidate it.",
+  "The indexed code is the Python backend (FastAPI, SQLAlchemy models on PostgreSQL/PostGIS, pydantic DTOs): REST handlers under backend/api/<area>, business logic in backend/services, database models in backend/models/postgis; the React frontend is not indexed.",
+  "Users sign in with their OpenStreetMap account; permissions come from roles, mapping levels, teams and organisations; messages and e-mails notify mappers about validation, mentions and project news; statistics come from task history and the ohsomeNow API."
+ ],
+ "highlights": [
+  {"icon": "ph-polygon", "color": "#60a5fa", "title": "Projects and task grids", "text": "An area of interest is drawn, split into tasks and given instructions, priority areas and imagery."},
+  {"icon": "ph-lock-key", "color": "#fbbf24", "title": "Mapping and locking", "text": "A mapper locks one task at a time, maps it in OpenStreetMap and marks it mapped; stale locks expire automatically."},
+  {"icon": "ph-check-square", "color": "#4ade80", "title": "Validation", "text": "Validators review mapped tasks, validate or invalidate them and record mapping issues."},
+  {"icon": "ph-users-three", "color": "#a78bfa", "title": "Users, teams and organisations", "text": "OpenStreetMap sign-in, roles, mapping levels and badges, teams with project permissions."},
+  {"icon": "ph-bell", "color": "#f472b6", "title": "Messages and notifications", "text": "In-app messages and e-mails about validation results, mentions, comments and project updates."},
+  {"icon": "ph-chart-bar", "color": "#2dd4bf", "title": "Statistics and metadata", "text": "Project and user statistics, campaigns, interests, licences and countries."}
+ ],
+ "flow": [
+  {"icon": "ph-siren", "color": "#f472b6", "title": "Activation", "text": "A disaster is reported and a project is created for the affected area"},
+  {"icon": "ph-grid-four", "color": "#60a5fa", "title": "Task grid", "text": "The area of interest is split into small tasks"},
+  {"icon": "ph-lock-key", "color": "#fbbf24", "title": "Mapping", "text": "Volunteers lock tasks, map them and mark them mapped"},
+  {"icon": "ph-check-square", "color": "#4ade80", "title": "Validation", "text": "Experienced mappers review and validate or invalidate the work"},
+  {"icon": "ph-map-trifold", "color": "#a78bfa", "title": "Map data", "text": "Responders use the updated OpenStreetMap data in the field"}
+ ],
+ "sample_questions": [
+  {"question": "How does a mapper lock a task before working on it, and what is written to the task history?", "short": "How does a mapper lock a task?", "category": "Mapping", "icon": "ph-lock-key", "color": "amber"},
+  {"question": "Which checks does ProjectService.is_user_permitted_to_map run before a user may map on a project?", "short": "Who may map on a project?", "category": "Permissions", "icon": "ph-shield-check", "color": "pink"},
+  {"question": "What happens when a validator invalidates a task, and how is the mapper notified?", "short": "What happens when a task is invalidated?", "category": "Validation", "icon": "ph-check-square", "color": "green"},
+  {"question": "How does a user log in with their OpenStreetMap account?", "short": "How does OpenStreetMap login work?", "category": "Authentication", "icon": "ph-key", "color": "violet"},
+  {"question": "How is a project's area of interest split into tasks when a project is created?", "short": "How is an area split into tasks?", "category": "Projects", "icon": "ph-polygon", "color": "blue"},
+  {"question": "Which background jobs does cron_jobs.py schedule, and how does auto_unlock_tasks free tasks that stayed locked?", "short": "Which background jobs run?", "category": "Background jobs", "icon": "ph-clock-countdown", "color": "teal"}
+ ],
+ "incidents": [
+  {"label": "Tasks stay locked", "text": "Tasks stay locked after the mapper closed the browser and nobody else can pick them up"},
+  {"label": "Validators get 403", "text": "Validators cannot lock tasks for validation on a project, the API answers 403"},
+  {"label": "No invalidation e-mails", "text": "Mappers are not notified when a validator invalidates their task"},
+  {"label": "OSM login fails", "text": "Signing in with an OpenStreetMap account fails after the OAuth redirect"}
+ ],
+ "code_map_examples": "MappingService, ProjectService, TaskHistory",
+ "search_examples": [
+  "How does a mapper lock a task?",
+  "Where is the OpenStreetMap login handled?",
+  "What does ValidatorService do when a task is invalidated?",
+  "How is a project's area split into tasks?",
+  "Which jobs unlock tasks that stayed locked?"
+ ]
+}

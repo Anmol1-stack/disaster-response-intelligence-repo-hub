@@ -373,6 +373,21 @@ REPOS = {
 }
 
 
+# Whether the web page offers the repository picker (and the Repository /
+# Test Dataset tabs, the sample questions and the incident examples then
+# follow the picked repository). Off by default since 2026-10-29 on Anmol's
+# request: the second repository is reachable through the API and the CLI
+# (?repo=tasking_manager) but the page keeps showing Ushahidi only, on
+# localhost and on the live site, until UI_REPO_PICKER=1 is set.
+UI_REPO_PICKER = os.environ.get("UI_REPO_PICKER", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def visible_repos():
+    """Names of the repositories the picker offers: the configured ones that are not hidden."""
+
+    return [name for name, repo in REPOS.items() if not repo.get("hidden")]
+
+
 def clone_targets():
     """
     (name, path, url, commit) of every repository that docker-entrypoint.sh

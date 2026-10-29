@@ -21,9 +21,12 @@ IMPACT = {"target": {"class": "TwilioController", "method": "handleRequest", "so
 @pytest.fixture
 def hub(monkeypatch):
     import rag_api
-    monkeypatch.setattr(rag_api, "search_code", lambda q, k=6: {"results": [HIT, DOC], "intent": {"intent": "locate"}, "evidence": {"level": "moderate"}})
-    monkeypatch.setattr(rag_api, "matching_endpoints", lambda q, limit=6: [{"method": "POST", "path": "/sms/twilio", "controller": "TwilioController",
-                                                                            "action": "handleRequest", "handler": {"file": HIT["file"], "start_line": 27, "end_line": 83}}])
+    seen_repos = []
+    monkeypatch.setattr(rag_api, "search_code", lambda q, k=6, repo=None: seen_repos.append(repo) or
+                        {"results": [HIT, DOC], "intent": {"intent": "locate"}, "evidence": {"level": "moderate"}})
+    monkeypatch.setattr(rag_api, "matching_endpoints", lambda q, repo=None, limit=6: [{"method": "POST", "path": "/sms/twilio", "controller": "TwilioController",
+                                                                                       "action": "handleRequest", "handler": {"file": HIT["file"], "start_line": 27, "end_line": 83}}])
+    rag_api.seen_repos = seen_repos
     monkeypatch.setattr(rag_api, "impact_of", lambda file, start_line, repo=None: IMPACT if file == HIT["file"] else (_ for _ in ()).throw(KeyError(file)))
     monkeypatch.setattr(rag_api, "file_history", lambda file, repo=None: IMPACT["history"] if file == HIT["file"] else None)
     return rag_api
@@ -55,11 +58,14 @@ def test_rules_trace_builds_evidence_and_a_report_with_the_headings(hub):
 def test_crew_report_replaces_the_rules_report(hub, monkeypatch):
     report = "## Likely cause\nThe parser.\n## Where the data enters\n...\n## What to check first\n1. open it"
     calls = [{"model": "qwen/qwen3.8-27b", "prompt": 1500, "completion": 200}, {"model": "qwen/qwen3.8-27b", "prompt": 900, "completion": 300}]
-    monkeypatch.setattr(investigate, "run_crew", lambda incident, model=None: (report, [{"agent": "finder", "role": "Entry-point finder", "output": "found"}], calls))
+    crews = []
+    monkeypatch.setattr(investigate, "run_crew", lambda incident, model=None, repository=None: crews.append(repository) or
+                        (report, [{"agent": "finder", "role": "Entry-point finder", "output": "found"}], calls))
 
     out = investigate.run_investigation("SMS reports from Twilio are arriving empty", use_ai=True)
 
     assert out["mode"] == "agents" and out["report"] == report and out["steps"][0]["agent"] == "finder"
+    assert out["repo"] == "ushahidi" and crews == ["the Ushahidi crisis-mapping platform"]   # the agents are told which code base
     assert out["prompt_version"] == "investigate@v1" and out["llm_model"] == "qwen/qwen3.8-27b"
     # usage comes from the crew's own call list (the per-thread counter misses CrewAI's worker threads)
     assert out["usage"] == {"calls": calls, "prompt_tokens": 2400, "completion_tokens": 500}
@@ -71,7 +77,7 @@ def test_crew_report_replaces_the_rules_report(hub, monkeypatch):
     (RuntimeError("rate limit"), "could not finish (rate limit)"),
 ])
 def test_crew_failure_falls_back_to_the_rules_report(hub, monkeypatch, error, phrase):
-    monkeypatch.setattr(investigate, "run_crew", lambda incident, model=None: (_ for _ in ()).throw(error))
+    monkeypatch.setattr(investigate, "run_crew", lambda incident, model=None, repository=None: (_ for _ in ()).throw(error))
 
     out = investigate.run_investigation("SMS reports from Twilio are arriving empty", use_ai=True)
 
@@ -79,7 +85,7 @@ def test_crew_failure_falls_back_to_the_rules_report(hub, monkeypatch, error, ph
 
 
 def test_a_report_without_the_headings_is_rejected(hub, monkeypatch):
-    monkeypatch.setattr(investigate, "run_crew", lambda incident, model=None: ("I give up.", [], []))
+    monkeypatch.setattr(investigate, "run_crew", lambda incident, model=None, repository=None: ("I give up.", [], []))
     out = investigate.run_investigation("SMS reports from Twilio are arriving empty", use_ai=True)
     assert out["mode"] == "rules" and "did not produce the report headings" in out["warning"]
 

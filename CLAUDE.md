@@ -9,8 +9,14 @@ something changes.
 Disaster Response Intelligence Repo Hub: a RAG code-intelligence assistant for
 the Ushahidi crisis-mapping platform (PHP, AGPL-3.0), indexed at the pinned
 commit `78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382` (`config.USHAHIDI_COMMIT`).
-This project's own code is indexed as a second repository, `self`. FastAPI
-backend, vanilla-JS UI without a build step, CLI tools, pytest suite.
+This project's own code is indexed as a second repository, `self`. Since
+2026-10-29 the HOT Tasking Manager (Python/FastAPI, humanitarian OpenStreetMap
+mapping coordination) is a third one, `tasking_manager`, pinned at
+`config.TASKING_MANAGER_COMMIT` (checkout `tasking-manager/`, gitignored, read-only).
+The API and CLI take `?repo=` / `--repo`; the web page keeps showing Ushahidi
+only until `UI_REPO_PICKER=1` (Anmol's decision: hidden on localhost and live
+until he says otherwise). FastAPI backend, vanilla-JS UI without a build step,
+CLI tools, pytest suite.
 Home: `github.com/Anmol1-stack/disaster-response-intelligence-repo-hub` (private).
 
 ## Layout
@@ -21,40 +27,48 @@ rag/                      backend; run every Python command from here
                           POST /api/explain, POST /api/refactor, GET /api/catalog, GET /api/impact,
                           GET /api/history, GET /api/path, GET /api/concepts[/{id}], POST /api/investigate, POST /api/feedback,
                           GET /api/scenarios[/{id}], GET /api/codemap[/concept/{id}|/file|/search], GET /api/catalog/example,
-                          GET /api/insights, GET /api/stats, GET /healthz
+                          GET /api/repos, GET /api/questions, GET /api/insights, GET /api/stats, GET /healthz
+                          (every repository-bound endpoint takes ?repo=; omitted = config.DEFAULT_REPO)
   config.py               every setting, env-overridable; loads ../.env
   retrieval.py            vector search + hybrid scoring + LLM rerank (shared by API, CLI, evaluation)
   rag_api.py              per-request orchestration, "why this result", follow-ups, explain/refactor,
                           evidence confidence, answer cache, learning path
   intent.py               rule-based question-type routing (ranking bonus + answer@v4 shape)
-  api_catalog.py          endpoint -> controller -> method, parsed from the route files
+  api_catalog.py          endpoint -> controller -> method, parsed from the route files (Laravel) or the
+                          FastAPI routers + registry (config.REPOS[...]["framework"], "route_files")
   impact.py               callers / endpoints / tests / git history / risk of one method
   insights.py             built-in observability + answer feedback (hub-data/ next to the DB)
-  concepts.py             concept map: concepts + patterns joined with the index; briefings from
-                          data/concepts_<repo>.json (written once by tools/build_concepts.py)
+  concepts.py             concept map: concepts + patterns joined with the index; Ushahidi's definitions are the
+                          CONCEPTS constant, another repo's live in data/concepts_<repo>.json ("concepts",
+                          "doc_terms") next to its briefings (Ushahidi's written once by tools/build_concepts.py,
+                          the Tasking Manager's hand-written)
   investigate.py          Investigate tab: rule-based incident trace + a CrewAI crew (finder, tracer,
                           checker, writer) over the hub's tools; crewai ships in the Docker image (WITH_AGENTS=0 skips it)
   scenarios.py            Scenarios tab: hand-written crisis stories (data/scenarios_<repo>.json, every step a
                           real Class::method) joined with the index, API catalog and git history; V3 vs V5 compare
   api_examples.py         API Catalog "Example request": form-request rules, bodies from Ushahidi's own Behat
-                          tests (or generated from the rules), cURL, the status codes the tests expect
-  depgraph.py             Concept Map "Connections": file dependency graph (imports, namespaces, V3 container
-                          wiring); concept / class / file views and the blast radius of changing a file
+                          tests (or generated from the rules), cURL, the status codes the tests expect; for a
+                          FastAPI repo the handler's Swagger-style docstring (body defaults, status codes)
+  depgraph.py             Concept Map "Connections": file dependency graph (PHP imports, namespaces, V3 container
+                          wiring; Python imports); concept / class / file views and the blast radius of a file
+  data/about_<repo>.json  what the page says about a repository (label, tagline, cards, sample questions,
+                          incident examples) and the "facts" the answer prompt may use (rag_api.about)
   generator.py            answer / explain / refactor generation, parsing, citation check
   llm.py                  Groq key chain, local Ollama fallback, reranker
   prompts.py              versioned prompt registry
   sourcegraph.py          Sourcegraph stream-API client + query formulation
   vectorstore.py          FAISS store built from Chroma's stored embeddings
   chunking.py ingestion.py php_extractor.py py_extractor.py    indexing
-  evaluate.py, eval/questions.json                              33-question retrieval benchmark
+  evaluate.py, eval/questions.json                              33-question Ushahidi retrieval benchmark
+  eval/questions_tasking_manager.json                           24-question Tasking Manager benchmark (--repo tasking_manager)
   eval/out_of_scope.json                                        checked unanswerable questions (evidence calibration)
-  data/git_history_ushahidi.json                                per-file git history (tools/build_git_history.py)
+  data/git_history_<repo>.json                                  per-file git history (tools/build_git_history.py)
   search.py, check_db.py                                        CLI search, database inspection
   tools/                  ai_review, generate_tests, ai_fix, compare_models, coverage_report,
                           rag_ablation, sourcegraph_eval, tag_repo, groq_key_status (per-key Groq allowance),
-                          feature_coverage (scenarios / example requests / code map, from the running app)
+                          feature_coverage (scenarios / example requests / code map, from the running app, --repo)
   tests/                  unit tests (fakes.py, fixtures/), test_integration.py (marker "integration"),
-                          generated/ (AI-generated regression tests, kept only when they pass)
+                          test_multi_repo.py (the second repository), generated/ (AI-generated regression tests)
   frontend/               templates/index.html, static/js/script.js, static/css/style.css
 deploy/                   EC2/VM install script, CloudFormation, self-hosted Sourcegraph guide
 scripts/                  coverage.sh, model_evals.sh, smoke_test_compose.sh
@@ -62,6 +76,7 @@ reports/                  every measurement and run log (eval/, ablation, Source
 docs/                     design notes: sourcegraph, prompt-engineering, rag-architecture-analysis,
                           responsible-ai, ai-tooling
 ushahidi/                 pinned upstream checkout (gitignored, read-only)
+tasking-manager/          pinned HOT Tasking Manager checkout (gitignored, read-only; /data/tasking-manager in Docker)
 ```
 
 The live index (since 2026-10-25) uses the fine-tuned embedding model
@@ -87,6 +102,7 @@ python -m pytest -q            # unit tests (pytest.ini deselects the integratio
 ruff check .                   # lint: rules E4, E7, E9, F, B; line length 120
 python ingestion.py            # build the index (every configured repo found; Ushahidi ~35 min on CPU)
 python ingestion.py --repo self   # add/replace one repository only (~3 min)
+python ingestion.py --repo tasking_manager   # the Tasking Manager (~12 min on CPU; clone it next to rag/ first)
 python app.py                  # http://localhost:8000
 python search.py --no-llm "where is an incoming SMS report parsed"
 ```
@@ -109,7 +125,7 @@ Evaluation (writes to `reports/`):
 
 | command (from `rag/`) | needs |
 |---|---|
-| `python evaluate.py --no-llm --label "..."` | vector DB + embedding model (Docker image); searches the API's default repository (`ushahidi`) unless `--repo all` or another name is given |
+| `python evaluate.py --no-llm --label "..."` | vector DB + embedding model (Docker image); searches the API's default repository (`ushahidi`) unless `--repo all` or another name is given; `--repo tasking_manager` uses `eval/questions_tasking_manager.json` |
 | `python tools/rag_ablation.py` | same |
 | `python tools/sourcegraph_eval.py --questions 1,8,31` | network (sourcegraph.com); no LLM |
 | `python tools/compare_models.py --questions 3,8 --pause 10` | app on :8080 + Groq tokens |
@@ -155,4 +171,6 @@ The Docker form for the first two is in `docs/rag-architecture-analysis.md`
 - Git: push only to `origin` (Anmol1-stack). The `team` remote
   (manyaagarwal23) is read-only; never push there.
 - Write outputs to `reports/` or `docs/`, not only to the terminal or `/tmp`.
-- Treat `ushahidi/` as read-only: the benchmark's ground truth is pinned to it.
+- Treat `ushahidi/` and `tasking-manager/` as read-only: the benchmarks' ground truth is pinned to them.
+- The repository picker stays off (`UI_REPO_PICKER` unset) on localhost and on the live site until Anmol asks
+  for it; never turn it on in a deployment on your own.

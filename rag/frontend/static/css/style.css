@@ -275,6 +275,13 @@ a { color: inherit; }
 .status-grid .k { display: block; color: var(--text-3); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.5px; }
 .status-grid .v { display: block; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Repository picker under the brand (only with the server's UI_REPO_PICKER switch on) */
+.repo-picker { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.2rem 0 0.9rem; }
+.repo-picker label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-3); }
+.repo-picker select { width: 100%; min-width: 0; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 0.5rem 0.65rem; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; transition: border-color 0.18s ease; }
+.repo-picker select:hover { border-color: var(--line-2); }
+.repo-picker select:focus-visible { outline: none; border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+
 .sidebar-foot { display: flex; gap: 0.4rem; padding-top: 0.6rem; }
 .sidebar-foot .icon-btn { flex: 1; justify-content: center; margin: 0; }
 

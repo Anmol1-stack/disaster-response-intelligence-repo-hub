@@ -36,6 +36,12 @@
                 <span class="brand-text"><strong>Ushahidi AI</strong><small>Repo Intelligence Hub</small></span>
             </a>
 
+            <!-- Repository picker: shown only when the server's UI_REPO_PICKER switch is on (/api/stats repo_picker) -->
+            <div class="repo-picker hidden" id="repoPicker">
+                <label for="repoSelect"><i class="ph ph-books"></i> Code base</label>
+                <select id="repoSelect" aria-label="Code base to work on"></select>
+            </div>
+
             <nav class="nav-tabs vertical">
                 <span class="nav-label">Workspace</span>
                 <button class="tab-btn active" data-tab="home">
@@ -74,7 +80,7 @@
 
             <div class="sidebar-foot">
                 <button class="icon-btn" id="themeToggle" title="Switch between dark and light theme"><i class="ph ph-sun"></i><span>Light</span></button>
-                <a class="icon-btn" href="https://github.com/ushahidi/platform" target="_blank" rel="noopener" title="Ushahidi platform on GitHub"><i class="ph ph-github-logo"></i><span>Ushahidi</span></a>
+                <a class="icon-btn" id="sidebarRepoLink" href="https://github.com/ushahidi/platform" target="_blank" rel="noopener" title="Ushahidi platform on GitHub"><i class="ph ph-github-logo"></i><span>Ushahidi</span></a>
             </div>
         </aside>
 
@@ -110,7 +116,7 @@
 
                 <div id="suggestionsBox" class="suggestions-container">
                     <p class="suggestions-title">Try one of these</p>
-                    <div class="question-grid">
+                    <div class="question-grid" id="questionGrid">
                         <button class="qcard" data-question="Where is an incoming SMS report parsed?">
                             <span class="qcard-icon amber"><i class="ph ph-chat-centered-text"></i></span>
                             <span class="qcard-cat">Data sources</span>
@@ -171,7 +177,7 @@
                             <span class="spacer"></span>
                             <button class="send-btn wide" id="investigateBtn" title="Investigate"><i class="ph ph-detective"></i> Investigate</button>
                         </div>
-                        <div class="path-suggestions">
+                        <div class="path-suggestions" id="incidentChips">
                             <button type="button" class="chip-btn" data-incident="SMS reports from Twilio are arriving with an empty message text">Empty Twilio SMS reports</button>
                             <button type="button" class="chip-btn" data-incident="A volunteer with the editor role cannot update posts, the API answers 403">Editor cannot update posts</button>
                             <button type="button" class="chip-btn" data-incident="Posts created through the v5 API are missing their map location">Posts lose their map location</button>
@@ -319,7 +325,7 @@
 
             <!-- REPOSITORY TAB -->
             <section id="github" class="tab-content">
-                <div class="page-container glass-panel" style="max-width: 900px; margin: 0 auto;">
+                <div class="page-container glass-panel" id="repoTab" style="max-width: 900px; margin: 0 auto;">
 
                     <div class="repo-about-header" style="text-align: center; margin-bottom: 3rem; border-bottom: 1px solid var(--border); padding-bottom: 2rem;">
                         <i class="ph ph-globe" style="color: #fbbf24; font-size: 2.5rem; margin-bottom: 0.5rem;"></i>
@@ -365,7 +371,7 @@
 
             <!-- TEST DATASET TAB -->
             <section id="questions" class="tab-content">
-                <div class="page-container glass-panel">
+                <div class="page-container glass-panel" id="datasetTab">
                     <div class="page-head">
                         <h2>Test Dataset</h2>
                         <span class="pill pill-amber">33 questions · ground truth</span>

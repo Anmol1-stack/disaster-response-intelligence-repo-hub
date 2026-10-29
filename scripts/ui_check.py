@@ -284,6 +284,48 @@ def check_security(ui):
              f" | all sha384: {libraries.get('integrity')}")
 
 
+def check_repo_picker(ui, stats):
+    """
+    The repository picker (2026-10-29). Off (the default, UI_REPO_PICKER
+    unset): the sidebar control stays hidden and the page is Ushahidi-only
+    as before. On: it lists the visible repositories, and picking another one
+    redraws the sample questions, the catalog count and the Repository tab,
+    then switching back restores the Ushahidi cards.
+    """
+    picker = ui.one("#repoPicker")
+    hidden = ui.js("return arguments[0].classList.contains('hidden')", picker)
+    if not stats.get("repo_picker"):
+        ui.check("repository picker hidden (UI_REPO_PICKER off): the page is Ushahidi-only", hidden)
+        return
+    ui.check("repository picker shown (UI_REPO_PICKER on)", not hidden)
+    select = ui.one("#repoSelect")
+    options = ui.js("return Array.from(arguments[0].options).map(o => o.value)", select)
+    default = stats.get("default_repo") or "ushahidi"
+    other = next((o for o in options if o != default), None)
+    ui.check("picker offers more than one code base", len(options) >= 2 and bool(other), ", ".join(options))
+    if not other:
+        return
+    first_card = lambda: ui.js("const c = document.querySelector('#questionGrid .qcard'); return c ? c.dataset.question : ''")  # noqa: E731
+    before = first_card()
+    ui.js("arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('change'))", select, other)
+    changed = wait_for(lambda: first_card() != before and first_card(), 15)
+    ui.check(f"picking {other} redraws the sample questions", bool(changed), f"first card: {changed!r}")
+    ui.check("hero names the picked code base", default.split("_")[0] not in (ui.text("chatHeader") or "").lower(), ui.text("chatHeader"))
+    ui.tab("catalog")
+    count = wait_for(lambda: (ui.text("navCatalogCount") or "–") not in ("–", "0", "") and ui.text("navCatalogCount"), 30)
+    ui.check(f"catalog reloaded for {other}", bool(count), f"{count} endpoints")
+    ui.tab("github")
+    time.sleep(0.5)
+    ui.check("Repository tab describes the picked code base", default not in (ui.text("repoTab") or "").lower(), (ui.text("repoTab") or "")[:80])
+    ui.shot(f"repo-{other}")
+    ui.tab("questions")
+    ui.check("Test Dataset tab lists the picked repository's benchmark", bool(wait_for(lambda: ui.find("#datasetTab .dataset-list li"), 15)))
+    ui.tab("home")
+    ui.js("arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('change'))", select, default)
+    restored = wait_for(lambda: first_card() == before, 15)
+    ui.check("switching back restores the Ushahidi cards", bool(restored))
+
+
 def check_home(ui, stats):
     loaded = wait_for(ui.stats_loaded, 40)
     ui.check("stats loaded", loaded, f"{ui.js('return window.drihStats && window.drihStats.chunks')} chunks")
@@ -965,6 +1007,7 @@ def main():
             ui.open(BASE_URL + "/")
 
         check_home(ui, stats)
+        check_repo_picker(ui, stats)
         check_code_search(ui, stats, ask=not args.no_ask)
         check_catalog(ui)
         check_evidence_cards(ui, stats, ask=not args.no_ask)

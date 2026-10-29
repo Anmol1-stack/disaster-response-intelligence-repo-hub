@@ -6,6 +6,7 @@ const USHAHIDI_REPO = 'https://github.com/ushahidi/platform';
 const THEME_KEY = 'drih-theme';
 const SOURCEGRAPH_KEY = 'drih-sourcegraph';      // 'off' = do not call sourcegraph.com
 const ACCESS_TOKEN_KEY = 'drih-access-token';    // the server's HUB_ACCESS_TOKEN, once the user gave it
+const REPO_KEY = 'drih-repo';                    // the code base picked in the sidebar (only with the picker switched on)
 const TOKEN_HEADER = 'X-Hub-Token';
 const DEFAULT_RERANK_TOP_K = 25;                 // config.RERANK_TOP_K, overridden by /api/stats
 const HISTORY_TURNS = 6;                         // turns sent with a follow-up (generator.HISTORY_TURNS)
@@ -27,6 +28,8 @@ const WHY_SCALE = { similarity: 1, names: 3, words: 5, implementation: 1 };
 const LANGUAGES = { py: 'python', md: 'markdown', js: 'javascript', json: 'json', php: 'php', yml: 'yaml', yaml: 'yaml', sh: 'bash' };
 
 let appStats = null;
+let repoList = null;        // GET /api/repos, loaded only when the picker is on
+let placeholders = null;    // the picked repository's rotating search examples (null = the built-in list)
 
 // The current chat as [{role, content}], newest last. Kept in memory (the
 // History tab's localStorage list is a log, not the conversation) and sent
@@ -326,12 +329,12 @@ async function loadStats(attempt = 1) {
         window.drihStats = appStats;   // read by scripts/ui_check.py (the status box left the page)
         const repos = indexedRepos();
 
-        // the web UI searches the default repository (Ushahidi) only
-        const shownChunks = (repos[defaultRepo()] || {}).chunks ?? appStats.chunks;
+        // the page works on one repository at a time: the default one (Ushahidi), or the picked one when the picker is on
+        const shownChunks = (repos[selectedRepo()] || {}).chunks ?? appStats.chunks;
         setText('statChunks', fmtNum(shownChunks) + ' chunks');
         setText('statModel', (appStats.default_model || appStats.llm_model || '').split('/').pop() || '–');
         setText('statStore', appStats.vector_store || 'chroma');
-        setText('statCommit', (appStats.ushahidi_commit || '').slice(0, 8));
+        setText('statCommit', ((repos[selectedRepo()] || {}).commit || appStats.ushahidi_commit || '').slice(0, 8));
 
         const sgHost = $('sourcegraphHost');
         if (sgHost && appStats.sourcegraph) {
@@ -340,6 +343,7 @@ async function loadStats(attempt = 1) {
         }
 
         fillModelSelect(appStats.models || [], appStats.default_model);
+        if (appStats.repo_picker) loadRepos();
         PROGRESS_STEPS[1][1] = `Reranking the top ${rerankTopK()} with the LLM`;
 
         if (appStats.llm_configured) {
@@ -372,10 +376,166 @@ function fillModelSelect(models, defaultModel) {
     select.value = models.includes(previous) ? previous : '';
 }
 
-// The web UI has no repository picker any more: it always searches the
-// default repository (Ushahidi); the API and CLI still take ?repo=
+// ------------------------------------------------------------
+// Repository picker (off unless the server says repo_picker: true)
+// ------------------------------------------------------------
+// Without the picker the page works on the default repository (Ushahidi)
+// exactly as before; the API and CLI take ?repo= either way. With it, the
+// sidebar offers every visible indexed repository, the choice is kept in
+// this browser, every request carries it, and the Ask cards, incident
+// examples, Repository tab and Test Dataset tab follow the choice.
+function pickerOn() {
+    return Boolean(appStats && appStats.repo_picker);
+}
+
+function visibleRepos() {
+    return Object.entries(indexedRepos()).filter(([, info]) => !info.hidden && (info.chunks || 0) > 0).map(([name]) => name);
+}
+
 function selectedRepo() {
-    return defaultRepo();
+    if (!pickerOn()) return defaultRepo();
+    let picked = '';
+    try { picked = localStorage.getItem(REPO_KEY) || ''; } catch (e) { picked = ''; }
+    return visibleRepos().includes(picked) ? picked : defaultRepo();
+}
+
+// `url` with the picked repository added, when the picker is on
+function withRepo(url) {
+    if (!pickerOn()) return url;
+    return url + (url.includes('?') ? '&' : '?') + 'repo=' + encodeURIComponent(selectedRepo());
+}
+
+function currentRepoInfo() {
+    return ((repoList && repoList.repos) || []).find(r => r.name === selectedRepo()) || null;
+}
+
+async function loadRepos() {
+    try {
+        repoList = await readJson(await apiFetch('/api/repos'));
+    } catch (error) {
+        return;   // the picker is an extra: the page keeps working on the default repository
+    }
+    const select = $('repoSelect');
+    const names = visibleRepos();
+    const shown = (repoList.repos || []).filter(r => names.includes(r.name));
+    if (!select || shown.length < 2) return;
+    select.innerHTML = shown.map(r => `<option value="${escapeHtml(r.name)}" title="${escapeHtml(r.url || '')}">${escapeHtml(r.label || r.name)}</option>`).join('');
+    select.value = selectedRepo();
+    select.onchange = () => onRepoChange(select.value);
+    $('repoPicker').classList.remove('hidden');
+    document.querySelector('.brand-text strong').textContent = 'Disaster Response AI';
+    applyRepo();
+}
+
+function onRepoChange(name) {
+    try { localStorage.setItem(REPO_KEY, name); } catch (e) { /* storage unavailable */ }
+    resetRepoCaches();
+    newChat();
+    applyRepo();
+    const active = document.querySelector('.tab-content.active');
+    if (active) switchTab(active.id);
+    if (!$('codeMapView').classList.contains('hidden')) loadCodeMap();
+}
+
+// everything loaded for the previous repository is stale
+function resetRepoCaches() {
+    conceptOutline = null; conceptDetails.clear();
+    $('conceptMap').innerHTML = ''; $('conceptMeta').innerHTML = '';
+    scenarioList = null; scenarioCache.clear(); stopScenarioPlay();
+    Object.assign(scn, { id: null, version: 0, step: 0, compare: false });
+    $('scenarioPicker').innerHTML = ''; $('scenarioPlayer').innerHTML = '';
+    catalogData = null; catalogChunks.clear(); exampleCache.clear();
+    $('catalogList').innerHTML = ''; $('navCatalogCount').textContent = '–';
+    Object.assign(codeMap, { data: null, view: 'concepts', concept: null, file: null });
+    codeMap.concepts.clear(); codeMap.files.clear();
+    $('codeMapCanvas').innerHTML = ''; $('codeMapPanel').innerHTML = ''; $('codeMapCrumbs').innerHTML = '';
+    impactCache.clear(); toolCache.clear();
+}
+
+// the parts of the page written for one repository, redrawn from its "about" data
+function applyRepo() {
+    const info = currentRepoInfo();
+    if (!info) return;
+    const about = info.about || {};
+    const grad = document.querySelector('#chatHeader h1 .grad');
+    if (grad) grad.textContent = about.short || info.label;
+    const link = $('sidebarRepoLink');
+    if (link && safeUrl(info.url)) {
+        link.href = safeUrl(info.url); link.title = `${info.label} on GitHub`;
+        link.querySelector('span').textContent = about.short || info.label;
+    }
+    placeholders = (about.search_examples && about.search_examples.length) ? ['Ask anything about the indexed code…', ...about.search_examples] : null;
+    const input = $('searchInput');
+    if (document.activeElement !== input && !input.value && !chatTurns.length) input.placeholder = currentPlaceholders()[0];
+    if (about.sample_questions && about.sample_questions.length) renderQcards(about.sample_questions);
+    if (about.incidents && about.incidents.length) renderIncidents(about.incidents);
+    if (about.code_map_examples) $('codeMapSearch').placeholder = `Find a class or file: ${about.code_map_examples}…`;
+    renderRepoTab(info);
+    renderDatasetTab(info.name);
+    setText('statChunks', fmtNum(info.chunks || 0) + ' chunks');
+    setText('statCommit', (info.commit || '').slice(0, 8));
+}
+
+function currentPlaceholders() {
+    return placeholders || PLACEHOLDERS;
+}
+
+function renderQcards(items) {
+    $('questionGrid').innerHTML = items.map(q => `
+        <button class="qcard" data-question="${escapeHtml(q.question)}">
+            <span class="qcard-icon ${escapeHtml(q.color || 'amber')}"><i class="ph ${escapeHtml(q.icon || 'ph-chat-circle-dots')}"></i></span>
+            <span class="qcard-cat">${escapeHtml(q.category || '')}</span>
+            <span class="qcard-q">${escapeHtml(q.short || q.question)}</span>
+            <i class="ph ph-arrow-up-right qcard-arrow"></i>
+        </button>`).join('');
+}
+
+function renderIncidents(items) {
+    $('incidentChips').innerHTML = items.map(i => `<button type="button" class="chip-btn" data-incident="${escapeHtml(i.text)}">${escapeHtml(i.label)}</button>`).join('');
+    $('incidentInput').placeholder = `e.g. ${items[0].text}`;
+}
+
+function renderRepoTab(info) {
+    const about = info.about || {};
+    const href = safeUrl(info.url);
+    const card = (h) => `<div class="info-card repo-grid-card"><i class="ph ${escapeHtml(h.icon || 'ph-folder')}" style="color: ${escapeHtml(h.color || '#60a5fa')};"></i><h4>${escapeHtml(h.title)}</h4><p>${escapeHtml(h.text)}</p></div>`;
+    const flow = (about.flow || []).map(f => `<div class="info-card repo-flow-card" style="border-color: ${escapeHtml(f.color || '#60a5fa')}80;"><i class="ph ${escapeHtml(f.icon || 'ph-arrow-right')}" style="color: ${escapeHtml(f.color || '#60a5fa')};"></i><div><h4>${escapeHtml(f.title)}</h4><p>${escapeHtml(f.text)}</p></div></div>`)
+        .join('<i class="ph ph-arrow-down repo-flow-arrow"></i>');
+    $('repoTab').innerHTML = `
+        <div class="repo-about-header" style="text-align: center; margin-bottom: 3rem; border-bottom: 1px solid var(--border); padding-bottom: 2rem;">
+            <i class="ph ph-globe" style="color: #fbbf24; font-size: 2.5rem; margin-bottom: 0.5rem;"></i>
+            <h2 style="font-size: 1.8rem; margin-bottom: 0.3rem;">${escapeHtml(info.label)}</h2>
+            <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 1rem;">${escapeHtml(about.tagline || '')}</p>
+            <p style="font-weight: 500; font-size: 1.05rem;">${escapeHtml(about.summary || '')}</p>
+            <p class="muted small" style="margin-top: 0.8rem;">${escapeHtml((info.languages || []).join(', '))} · ${fmtNum(info.chunks || 0)} indexed chunks · commit ${escapeHtml((info.commit || '').slice(0, 10))}</p>
+        </div>
+        ${(about.highlights || []).length ? `<h3 style="margin-bottom: 1.2rem; font-size: 1.2rem;">What does this repository contain?</h3><div class="repo-grid">${about.highlights.map(card).join('')}</div>` : ''}
+        ${flow ? `<h3 style="margin: 3rem 0 1.2rem 0; font-size: 1.2rem;">How does ${escapeHtml(about.short || info.label)} work?</h3><div class="repo-flow">${flow}</div>` : ''}
+        ${href ? `<div style="margin-top: 3rem; text-align: center;"><a href="${href}" target="_blank" rel="noopener" class="repo-link" style="padding: 0.7rem 1.3rem; background: var(--surface); border-radius: 10px; border: 1px solid var(--border); color: var(--text);"><i class="ph ph-github-logo" style="font-size: 1.2rem;"></i> View Source on GitHub</a></div>` : ''}`;
+}
+
+const DATASET_ICONS = ['ph-blueprint', 'ph-plugs-connected', 'ph-shield-check', 'ph-path', 'ph-database', 'ph-gear-six', 'ph-bell', 'ph-flask'];
+const DATASET_COLORS = ['#60a5fa', '#a78bfa', '#f472b6', '#4ade80', '#fbbf24', '#2dd4bf', '#fb923c', '#e879f9'];
+
+async function renderDatasetTab(repo) {
+    const box = $('datasetTab');
+    let data;
+    try {
+        data = await readJson(await apiFetch(`/api/questions?${new URLSearchParams({ repo })}`));
+    } catch (error) {
+        box.innerHTML = `<div class="page-head"><h2>Test Dataset</h2></div>${renderErrorCard(error.message || 'No benchmark for this repository yet.', 'No benchmark')}`;
+        return;
+    }
+    if (repo !== selectedRepo()) return;   // the user switched again meanwhile
+    box.innerHTML = `
+        <div class="page-head"><h2>Test Dataset</h2><span class="pill pill-amber">${fmtNum(data.count)} questions · ground truth</span></div>
+        <p class="subtitle">The benchmark used by <code>evaluate.py</code> (<code>${escapeHtml(data.file)}</code>). Every question has verified answer files in ${escapeHtml(currentRepoInfo() ? currentRepoInfo().label : repo)}; click one to ask it.</p>
+        <div class="dataset-grid">${(data.categories || []).map((c, i) => `
+            <div class="question-category">
+                <h3><i class="ph ${DATASET_ICONS[i % DATASET_ICONS.length]}" style="color: ${DATASET_COLORS[i % DATASET_COLORS.length]};"></i> ${escapeHtml(c.name)}</h3>
+                <ul class="dataset-list">${c.questions.map(q => `<li>${escapeHtml(q.question)}</li>`).join('')}</ul>
+            </div>`).join('')}
+        </div>`;
 }
 
 function currentModel() {
@@ -634,7 +794,7 @@ async function runInvestigation(text) {
     try {
         const response = await apiFetch('/api/investigate', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ incident, use_ai: useAi, model: currentModel() || undefined }),
+            body: JSON.stringify({ incident, use_ai: useAi, model: currentModel() || undefined, repo: pickerOn() ? selectedRepo() : undefined }),
         });
         const data = await readJson(response);
         renderInvestigation(data);
@@ -768,7 +928,7 @@ function conceptNames() {
 async function loadConcepts() {
     if (conceptOutline) return;
     try {
-        conceptOutline = await readJson(await apiFetch('/api/concepts'));
+        conceptOutline = await readJson(await apiFetch(withRepo('/api/concepts')));
         const top = conceptOutline.concepts || [];
         const total = Object.keys(conceptNames()).length;
         $('conceptMeta').innerHTML = `<span class="meta-chip strong"><i class="ph ph-compass"></i> ${top.length} concepts · ${total - top.length} sub-concepts</span>
@@ -799,7 +959,7 @@ async function toggleConcept(card, open) {
     try {
         let detail = conceptDetails.get(id);
         if (!detail) {
-            detail = await readJson(await apiFetch(`/api/concepts/${encodeURIComponent(id)}`));
+            detail = await readJson(await apiFetch(withRepo(`/api/concepts/${encodeURIComponent(id)}`)));
             conceptDetails.set(id, detail);
         }
         body.innerHTML = conceptBodyHtml(detail, getComputedStyle(card).getPropertyValue('--c').trim() || 'var(--teal)', depth);
@@ -847,7 +1007,7 @@ const scn = { id: null, version: 0, step: 0, compare: false, timer: null };
 async function loadScenarios() {
     if (scenarioList) return;
     try {
-        scenarioList = await readJson(await apiFetch('/api/scenarios'));
+        scenarioList = await readJson(await apiFetch(withRepo('/api/scenarios')));
         const first = (scenarioList.scenarios || [])[0];
         renderScenarioPicker();
         if (first) openScenario(first.id);
@@ -881,7 +1041,7 @@ async function openScenario(id) {
     if (!scenarioCache.has(id)) {
         $('scenarioPlayer').innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Opening the story…</div>`;
         try {
-            scenarioCache.set(id, await readJson(await apiFetch(`/api/scenarios/${encodeURIComponent(id)}`)));
+            scenarioCache.set(id, await readJson(await apiFetch(withRepo(`/api/scenarios/${encodeURIComponent(id)}`))));
         } catch (error) {
             $('scenarioPlayer').innerHTML = renderErrorCard(error.message || 'Could not open this scenario.', 'Scenario unavailable');
             return;
@@ -1062,7 +1222,7 @@ async function runExample(row, button) {
         setBusy(button, true);
         slot.innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Reading the validation rules and Ushahidi's own tests…</div>`;
         try {
-            data = await readJson(await apiFetch(`/api/catalog/example?${new URLSearchParams({ method, path })}`));
+            data = await readJson(await apiFetch(withRepo(`/api/catalog/example?${new URLSearchParams({ method, path })}`)));
             exampleCache.set(key, data);
         } catch (error) {
             slot.innerHTML = `<div class="tool-result error">${renderErrorCard(error.message || 'Could not reach the server.', 'Example unavailable')}</div>`;
@@ -1159,7 +1319,7 @@ async function loadCodeMap() {
     if (codeMap.data) return renderCodeMap();
     $('codeMapCanvas').innerHTML = `<div class="tool-result busy"><span class="typing-indicator"><span></span><span></span><span></span></span> Reading which files depend on which…</div>`;
     try {
-        codeMap.data = await readJson(await apiFetch('/api/codemap'));
+        codeMap.data = await readJson(await apiFetch(withRepo('/api/codemap')));
         renderCodeMap();
     } catch (error) {
         $('codeMapCanvas').innerHTML = renderErrorCard(error.message || 'Could not load the code map.', 'Code map unavailable');
@@ -1169,7 +1329,7 @@ async function loadCodeMap() {
 async function openMapConcept(id) {
     if (!codeMap.data) await loadCodeMap();
     try {
-        if (!codeMap.concepts.has(id)) codeMap.concepts.set(id, await readJson(await apiFetch(`/api/codemap/concept/${encodeURIComponent(id)}`)));
+        if (!codeMap.concepts.has(id)) codeMap.concepts.set(id, await readJson(await apiFetch(withRepo(`/api/codemap/concept/${encodeURIComponent(id)}`))));
         Object.assign(codeMap, { view: 'concept', concept: id, file: null });
         renderCodeMap();
     } catch (error) {
@@ -1180,7 +1340,7 @@ async function openMapConcept(id) {
 async function openMapFile(path) {
     if (!codeMap.data) await loadCodeMap();
     try {
-        if (!codeMap.files.has(path)) codeMap.files.set(path, await readJson(await apiFetch(`/api/codemap/file?${new URLSearchParams({ path })}`)));
+        if (!codeMap.files.has(path)) codeMap.files.set(path, await readJson(await apiFetch(withRepo(`/api/codemap/file?${new URLSearchParams({ path })}`))));
         const d = codeMap.files.get(path);
         Object.assign(codeMap, { view: 'file', file: path, concept: d.node.concept || codeMap.concept });
         renderCodeMap();
@@ -1380,7 +1540,7 @@ async function searchCodeMap(query, pickFirst = false) {
     const box = $('codeMapSuggest');
     if (query.trim().length < 2) { box.classList.add('hidden'); return; }
     try {
-        const data = await readJson(await apiFetch(`/api/codemap/search?${new URLSearchParams({ q: query.trim() })}`));
+        const data = await readJson(await apiFetch(withRepo(`/api/codemap/search?${new URLSearchParams({ q: query.trim() })}`)));
         const results = data.results || [];
         if (pickFirst && results.length) { box.classList.add('hidden'); openMapFile(results[0].file); return; }
         box.innerHTML = results.length ? results.map(r => `
@@ -1436,9 +1596,9 @@ function middlewareChips(list) {
 function endpointRowHtml(e, compact = false) {
     const key = endpointKey(e);
     const h = e.handler;
-    if (h) catalogChunks.set(key, { file: h.file, start_line: h.start_line, end_line: h.end_line, repo: defaultRepo(), class: e.controller, method: e.action, type: 'method' });
-    const code = h ? safeUrl(githubUrl(h.file, h.start_line, h.end_line, defaultRepo())) : '';
-    const route = safeUrl(githubUrl(e.route_file, e.route_line, e.route_line, defaultRepo()));
+    if (h) catalogChunks.set(key, { file: h.file, start_line: h.start_line, end_line: h.end_line, repo: selectedRepo(), class: e.controller, method: e.action, type: 'method' });
+    const code = h ? safeUrl(githubUrl(h.file, h.start_line, h.end_line, selectedRepo())) : '';
+    const route = safeUrl(githubUrl(e.route_file, e.route_line, e.route_line, selectedRepo()));
     const buttons = [
         code ? `<a class="source-link" href="${code}" target="_blank" rel="noopener" title="${escapeHtml(h.file)} lines ${h.start_line}-${h.end_line}"><i class="ph ph-github-logo"></i> Handler code</a>` : '',
         route ? `<a class="source-link" href="${route}" target="_blank" rel="noopener" title="Where the route is declared: ${escapeHtml(e.route_file)}:${e.route_line}"><i class="ph ph-signpost"></i> Route</a>` : '',
@@ -1462,7 +1622,7 @@ function endpointRowHtml(e, compact = false) {
 async function loadCatalog() {
     if (catalogData) return renderCatalog();
     try {
-        catalogData = await readJson(await apiFetch('/api/catalog'));
+        catalogData = await readJson(await apiFetch(withRepo('/api/catalog')));
         $('navCatalogCount').textContent = fmtNum(catalogData.count || 0);
         renderCatalog();
     } catch (error) {
@@ -2419,6 +2579,7 @@ async function runSourcegraphSearch(query, k) {
     const started = performance.now();
     try {
         const params = new URLSearchParams({ q: query, k });
+        if (pickerOn()) params.set('repo', selectedRepo());
         const data = await readJson(await apiFetch(`/api/sourcegraph?${params}`));
         // dropped when a newer search started or the switch was turned off meanwhile
         if (seq !== sourcegraphSeq || !sourcegraphEnabled()) return;
@@ -2553,7 +2714,8 @@ function wireControls() {
     $('catalogMethod').addEventListener('change', renderCatalog);
     $('clearHistoryBtn').addEventListener('click', clearHistory);
     $('diagramModal').addEventListener('click', closeDiagramModal);
-    document.querySelectorAll('.qcard[data-question]').forEach(card => card.addEventListener('click', () => askSuggestion(card.dataset.question)));
+    // delegated: the cards are redrawn when the repository changes
+    $('questionGrid').addEventListener('click', (e) => { const card = e.target.closest('.qcard[data-question]'); if (card) askSuggestion(card.dataset.question); });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -2589,7 +2751,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     $('investigateBtn').addEventListener('click', () => runInvestigation());
     $('incidentInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runInvestigation(); });
-    document.querySelectorAll('#investigate [data-incident]').forEach(chip => chip.addEventListener('click', () => runInvestigation(chip.dataset.incident)));
+    // delegated: the chips are redrawn when the repository changes
+    $('investigate').addEventListener('click', (e) => { const chip = e.target.closest('[data-incident]'); if (chip) runInvestigation(chip.dataset.incident); });
 
     // Rotate example questions in the empty, unfocused search box (not
     // once a conversation is running: the placeholder then says "follow-up")
@@ -2597,17 +2760,18 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(() => {
         const input = $('searchInput');
         if (document.activeElement === input || input.value || chatTurns.length) return;
-        placeholderIndex = (placeholderIndex + 1) % PLACEHOLDERS.length;
-        input.placeholder = PLACEHOLDERS[placeholderIndex];
+        const list = currentPlaceholders();
+        placeholderIndex = (placeholderIndex + 1) % list.length;
+        input.placeholder = list[placeholderIndex];
     }, 3500);
 
-    // Test Dataset questions are clickable
-    document.querySelectorAll('.dataset-list li').forEach(li => {
-        li.addEventListener('click', () => {
-            switchTab('home');
-            fillSearch(li.innerText.trim());
-            askQuestion();
-        });
+    // Test Dataset questions are clickable (delegated: the list is redrawn when the repository changes)
+    $('questions').addEventListener('click', (e) => {
+        const li = e.target.closest('.dataset-list li');
+        if (!li) return;
+        switchTab('home');
+        fillSearch(li.innerText.trim());
+        askQuestion();
     });
 
     // Keyboard: "/" or Ctrl/Cmd+K focuses the active search box, Esc closes the diagram

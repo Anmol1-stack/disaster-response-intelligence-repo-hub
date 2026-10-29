@@ -339,7 +339,9 @@ def test_stats_reports_repos_store_and_weights(fake_retriever, monkeypatch):
     assert stats["repos"]["self"] == {
         "chunks": 3, "commit": "abc1234", "url": retrieval.config.REPOS["self"]["url"],
         "languages": ["python", "markdown"],
+        "label": "This hub's own code", "hidden": True,      # the page's picker leaves this project's own code out
     }
+    assert stats["repos"]["ushahidi"]["label"] == "Ushahidi Platform" and stats["repos"]["ushahidi"]["hidden"] is False
     assert stats["by_type"] == {"method": 3, "doc": 2, "function": 1}
     # /api/stats is public: no server filesystem path in it (2026-10-22)
     text = json.dumps(stats)

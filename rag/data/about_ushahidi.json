@@ -1,0 +1,46 @@
+{
+ "repo": "ushahidi",
+ "label": "Ushahidi Platform",
+ "short": "Ushahidi",
+ "tagline": "Open-source crisis-mapping platform",
+ "summary": "A platform that collects information from the ground during crises and visualizes reports on maps to help responders identify where assistance may be needed.",
+ "facts": [
+  "Ushahidi is an open-source crisis-mapping platform (PHP, Laravel/Lumen): people send reports by SMS, email, Twitter, WhatsApp or the web; reports are collected through surveys, moderated, categorised and shown on a map.",
+  "Two API generations live side by side in the code: the older V3 (use cases, repositories, formatters) and the newer V5 (Laravel form requests, policies, commands and Eloquent models); incoming messages become reports through the shared data-source path."
+ ],
+ "highlights": [
+  {"icon": "ph-broadcast", "color": "#60a5fa", "title": "Data sources", "text": "Incoming reports from SMS, email, social media and web forms."},
+  {"icon": "ph-clipboard-text", "color": "#fbbf24", "title": "Posts and surveys", "text": "Structures collected reports and submitted information."},
+  {"icon": "ph-map-pin", "color": "#4ade80", "title": "Geolocation and maps", "text": "Handles location data and crisis-map functionality."},
+  {"icon": "ph-git-branch", "color": "#a78bfa", "title": "REST API", "text": "Exposes platform functionality through API endpoints."},
+  {"icon": "ph-shield-check", "color": "#f472b6", "title": "Roles and permissions", "text": "Controls user access and permissions."},
+  {"icon": "ph-flask", "color": "#2dd4bf", "title": "Tests", "text": "Supporting tests for repository functionality."}
+ ],
+ "flow": [
+  {"icon": "ph-chats-circle", "color": "#60a5fa", "title": "Information collection", "text": "Reports arrive from different channels"},
+  {"icon": "ph-funnel", "color": "#fbbf24", "title": "Report processing", "text": "Information is organized into posts and surveys"},
+  {"icon": "ph-map-pin", "color": "#4ade80", "title": "Geolocation", "text": "Location data is associated with reports"},
+  {"icon": "ph-book-open", "color": "#a78bfa", "title": "Crisis mapping", "text": "Reports are displayed for responders to explore"}
+ ],
+ "sample_questions": [
+  {"question": "Where is an incoming SMS report parsed?", "short": "Where is an incoming SMS report parsed?", "category": "Data sources", "icon": "ph-chat-centered-text", "color": "amber"},
+  {"question": "Where is the map pin / post location logic?", "short": "Where is the map pin logic?", "category": "Maps", "icon": "ph-map-pin", "color": "green"},
+  {"question": "Where are the V5 API routes for posts defined?", "short": "Where are the V5 API routes defined?", "category": "REST API", "icon": "ph-git-branch", "color": "blue"},
+  {"question": "How does the LanguagesController work?", "short": "How does the LanguagesController work?", "category": "Controllers", "icon": "ph-translate", "color": "violet"},
+  {"question": "What data source plugins are supported?", "short": "What data source plugins are supported?", "category": "Integrations", "icon": "ph-plugs-connected", "color": "teal"},
+  {"question": "How does the system check whether a user has Manage Posts permission?", "short": "How are post permissions checked?", "category": "Permissions", "icon": "ph-shield-check", "color": "pink"}
+ ],
+ "incidents": [
+  {"label": "Empty Twilio SMS reports", "text": "SMS reports from Twilio are arriving with an empty message text"},
+  {"label": "Editor cannot update posts", "text": "A volunteer with the editor role cannot update posts, the API answers 403"},
+  {"label": "Posts lose their map location", "text": "Posts created through the v5 API are missing their map location"},
+  {"label": "Email reports stopped", "text": "Email reports are no longer being collected from the mailbox"}
+ ],
+ "code_map_examples": "PostRepository, TwilioController",
+ "search_examples": [
+  "Where is an incoming SMS report parsed?",
+  "How does the V5 posts API check permissions?",
+  "What does the UpdateUsecase do?",
+  "Which data source plugins exist?"
+ ]
+}

@@ -423,12 +423,12 @@ def parse_json(block):
 
 # ---- putting it together --------------------------------------------------------------------
 
-def curl_command(method, url, body, needs_login):
+def curl_command(method, url, body, needs_login, auth_header="Authorization: Bearer YOUR_ACCESS_TOKEN"):
     """A copy-paste cURL command; single quotes in the JSON are escaped for the shell."""
 
     parts = [f"curl -X {method} '{url}'"]
     if needs_login:
-        parts.append("-H 'Authorization: Bearer YOUR_ACCESS_TOKEN'")
+        parts.append(f"-H '{auth_header}'")
     parts.append("-H 'Accept: application/json'")
     if body is not None:
         parts.append("-H 'Content-Type: application/json'")
@@ -448,13 +448,257 @@ def resource_class(root, handler, action):
     return {"name": match.group(1).rsplit("\\", 1)[-1], "file": path} if path and read(root, path) is not None else None
 
 
+# ---- FastAPI handlers (the Tasking Manager) ---------------------------------------------------
+# Every Tasking Manager handler carries a Swagger-style block in its docstring
+# after a "---" line: tags, the parameters (path, query, header and one "body"
+# parameter with a schema of properties, each with type / default / description)
+# and the responses (status code -> description). The example is built from
+# that block: the body from the properties' defaults (a sample value when a
+# property has none), the status codes from "responses", the login requirement
+# from the Depends(login_required / admin_only) the catalog recorded as
+# middleware. No test bodies: the Tasking Manager's API tests build requests
+# in Python helpers, not in readable fixtures.
+
+_PY_DEF_LINE = re.compile(r"^(\s*)(?:async\s+)?def\s+(\w+)\s*\(", re.MULTILINE)
+_DOCSTRING = re.compile(r"^\s*(?:[rRuU]{0,2})(\"\"\"|''')(.*?)\1", re.DOTALL)
+
+AUTH_LABELS = {"login_required": "a logged-in user", "admin_only": "an administrator",
+               "login_required_optional": "anyone (a login adds more)", "pm_only": "a project manager"}
+
+
+def handler_docstring(text, function):
+    """(docstring, 1-based line of the def) of a module-level function, ("", None) when it has none."""
+
+    for match in _PY_DEF_LINE.finditer(text):
+        if match.group(2) != function:
+            continue
+        close = matching(text, match.end() - 1)
+        if close < 0:
+            return "", None
+        colon = text.find(":", close)
+        body = text[colon + 1:] if colon >= 0 else ""
+        found = _DOCSTRING.match(body)
+        return (found.group(2) if found else ""), text.count("\n", 0, match.start()) + 1
+    return "", None
+
+
+def _scalar(text):
+    """A YAML-ish scalar: quotes dropped, true/false/null and integers converted."""
+
+    value = text.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    lowered = value.lower()
+    if lowered in ("true", "yes"):
+        return True
+    if lowered in ("false", "no"):
+        return False
+    if lowered in ("null", "~", ""):
+        return None
+    if re.fullmatch(r"-?\d+", value):
+        return int(value)
+    return value
+
+
+def _parse_block(lines):
+    """
+    A nested dict / list / scalar from (indent, text) lines. Indentation
+    defines nesting as in YAML, but leniently: the keys of a "- key: value"
+    list item may be indented deeper than the item's first key (the Tasking
+    Manager's docstrings do that), and a key without children is None.
+    """
+
+    if not lines:
+        return None
+    if lines[0][1].startswith("- "):
+        items = []
+        position = 0
+        while position < len(lines):
+            dash_col, text = lines[position]
+            if not text.startswith("- "):
+                position += 1
+                continue
+            children = []
+            position += 1
+            while position < len(lines) and lines[position][0] > dash_col:
+                children.append(lines[position])
+                position += 1
+            head = text[2:].strip()
+            if head:
+                base = min((indent for indent, _ in children), default=dash_col + 2)
+                children.insert(0, (base, head))
+            items.append(_parse_block(children) if any(":" in t for _, t in children) else _scalar(head))
+        return items
+    level = min(indent for indent, _ in lines)
+    mapping = {}
+    position = 0
+    while position < len(lines):
+        indent, text = lines[position]
+        position += 1
+        if indent != level or ":" not in text:
+            continue
+        key, _, rest = text.partition(":")
+        children = []
+        while position < len(lines) and lines[position][0] > level:
+            children.append(lines[position])
+            position += 1
+        if rest.strip():
+            mapping[_scalar(key)] = _scalar(rest)
+        else:
+            mapping[_scalar(key)] = _parse_block(children) if children else None
+    return mapping
+
+
+def swagger_block(docstring):
+    """The documentation block after the "---" separator of a handler docstring, {} when there is none."""
+
+    if "---" not in docstring:
+        return {}
+    lines = []
+    for raw in docstring.split("---", 1)[1].splitlines():
+        if raw.strip() and not raw.strip().startswith("#"):
+            lines.append((len(raw) - len(raw.lstrip()), raw.strip()))
+    try:
+        parsed = _parse_block(lines)
+    except (ValueError, TypeError, RecursionError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def swagger_fields(block):
+    """[{field, rules, required, allowed, custom}] from the body parameter's schema properties (the panel's rules table)."""
+
+    body = next((p for p in block.get("parameters") or [] if isinstance(p, dict) and p.get("in") == "body"), None)
+    if not body:
+        return []
+    schema = body.get("schema") if isinstance(body.get("schema"), dict) else {}
+    properties = schema.get("properties") or body.get("properties") or {}
+    required = set(schema.get("required") or body.get("required_fields") or [])
+    if isinstance(body.get("required"), list):
+        required |= set(body["required"])
+    fields = []
+    for name, spec in (properties.items() if isinstance(properties, dict) else []):
+        spec = spec if isinstance(spec, dict) else {}
+        rules = [str(spec.get("type") or "string")]
+        if spec.get("description"):
+            rules.append(f"description: {spec['description']}")
+        if "default" in spec:
+            rules.append(f"default: {spec['default']}")
+        fields.append({"field": str(name), "rules": rules, "required": str(name) in required, "allowed": [],
+                       "custom": [], "default": spec.get("default")})
+    return fields
+
+
+def swagger_body(fields):
+    """A request body from the documented properties: the documented default of each, else a sample value."""
+
+    body = {}
+    for f in fields:
+        if f.get("default") is not None:
+            body[f["field"]] = f["default"]
+        else:
+            body[f["field"]] = sample_value(f["field"], [r for r in f["rules"] if ":" not in r], [])
+    return body
+
+
+def swagger_outcomes(block, file, line):
+    """[{status, scenario, as, file, line}] from the responses block (the handler's own documentation)."""
+
+    outcomes = []
+    for code, spec in sorted((block.get("responses") or {}).items(), key=lambda item: str(item[0])):
+        try:
+            status = int(code)
+        except (TypeError, ValueError):
+            continue
+        description = spec.get("description") if isinstance(spec, dict) else str(spec or "")
+        outcomes.append({"status": status, "scenario": str(description or "").strip() or f"HTTP {status}", "as": "documented",
+                         "file": file, "line": line})
+    return outcomes
+
+
+def swagger_path_defaults(block):
+    """{parameter name: documented default} of the path parameters, for a URL with real-looking ids."""
+
+    return {str(p.get("name")): p.get("default") for p in block.get("parameters") or []
+            if isinstance(p, dict) and p.get("in") == "path" and p.get("default") is not None}
+
+
+def dto_class(root, handler_file, text, function):
+    """The DTO the handler builds from the body (`LockTaskDTO(...)` in its code), with the module it is imported from."""
+
+    span = method_span_python(text, function)
+    if not span:
+        return None
+    body = text[span[0]:span[1]]
+    names = [n for n in re.findall(r"\b([A-Z]\w+DTO)\s*\(", body) if n != "AuthUserDTO"]
+    if not names:
+        return None
+    name = names[0]
+    module = next((m for m, imported in re.findall(r"^from\s+([\w.]+)\s+import\s+\(?([^)]*?)\)?\s*$", text, re.MULTILINE | re.DOTALL)
+                   if re.search(r"\b" + re.escape(name) + r"\b", imported)), None)
+    path = module.replace(".", "/") + ".py" if module else None
+    return {"name": name, "file": path if path and read(root, path) is not None else handler_file}
+
+
+def method_span_python(text, function):
+    """(start, end) offsets of a module-level function's text (to the next top-level statement), or None."""
+
+    match = next((m for m in _PY_DEF_LINE.finditer(text) if m.group(2) == function and not m.group(1)), None)
+    if not match:
+        return None
+    nxt = re.compile(r"^(?:@|async\s+def\s|def\s|class\s)", re.MULTILINE).search(text, match.end())
+    return match.start(), nxt.start() if nxt else len(text)
+
+
+def fastapi_example(endpoint, root):
+    """The example panel for a FastAPI endpoint, from the handler's documentation block (see above)."""
+
+    method = endpoint.get("method", "GET")
+    handler = endpoint.get("handler") or {}
+    file = handler.get("file") or endpoint.get("route_file")
+    text = read(root, file) if file else None
+    docstring, line = handler_docstring(text or "", endpoint.get("action") or "")
+    block = swagger_block(docstring)
+    fields = swagger_fields(block)
+    middleware = [str(m) for m in endpoint.get("middleware") or []]
+    needs_login = any(m in ("login_required", "admin_only", "pm_only") for m in middleware)
+    body = swagger_body(fields) if method in ("POST", "PUT", "PATCH") and fields else None
+
+    path = endpoint.get("path") or "/"
+    defaults = swagger_path_defaults(block)
+    url_path = re.sub(r"\{([^}]+)\}", lambda m: str(defaults.get(m.group(1), "1")), path)
+    outcomes = swagger_outcomes(block, file, line)
+    per_status = {o["status"]: 1 for o in outcomes}
+    request = dto_class(root, file, text, endpoint.get("action") or "") if text else None
+
+    return {
+        "endpoint": {k: endpoint.get(k) for k in ("method", "path", "controller", "action", "version")},
+        "url": BASE_URL + url_path, "needs_login": needs_login,
+        "as": next((AUTH_LABELS[m] for m in middleware if m in AUTH_LABELS), "anyone"),
+        "request_class": {**request, "rules_method": None, "line": None} if request else None,
+        "rules": fields,
+        "body": body, "body_source": "docs" if body is not None else None,
+        "test_example": None,
+        "outcomes": outcomes[:10],
+        "status_counts": per_status,
+        "curl": curl_command(method, BASE_URL + url_path, body, needs_login, auth_header="Authorization: Token YOUR_SESSION_TOKEN"),
+        "resource": None,
+        "source": "docs",
+        "documented": bool(block),
+        "doc_line": line,
+    }
+
+
 def example_for(endpoint, root, framework="laravel"):
     """
     Everything the catalog's "Example request" panel shows for one endpoint.
-    `framework` is the repository's ("laravel": Ushahidi, read below;
-    "fastapi": the Tasking Manager, whose example from the handler's
-    documentation block is still to be written, 2026-10-29).
+    `framework` is the repository's: "laravel" (Ushahidi: form requests and
+    Behat tests, below) or "fastapi" (the Tasking Manager: the handler's
+    documentation block, fastapi_example).
     """
+
+    if framework == "fastapi":
+        return fastapi_example(endpoint, root)
 
     method = endpoint.get("method", "GET")
     handler, action = endpoint.get("handler") or {}, endpoint.get("action")
@@ -507,4 +751,5 @@ def example_for(endpoint, root, framework="laravel"):
         "status_counts": per_status,
         "curl": curl_command(method, url, body, needs_login),
         "resource": resource_class(root, handler, action) if handler else None,
+        "source": "tests",
     }

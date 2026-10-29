@@ -121,7 +121,9 @@ def test_evaluate_main_passes_flags_to_the_retriever(monkeypatch, tmp_path):
     import json
     data = json.loads(output.read_text())
     assert data["label"] == "ablation"
-    assert data["settings"] == {"store": "faiss", "candidates": 50, "rerank_top_k": 5, "query_instruction": False, "docs": False, "repo": "ushahidi"}
+    assert data["settings"] == {"store": "faiss", "candidates": 50, "rerank_top_k": 5, "query_instruction": False, "docs": False, "repo": "ushahidi",
+                                "questions": "questions.json"}
+    assert data["repo"] == "ushahidi" and data["commit"] == evaluate.config.USHAHIDI_COMMIT
     assert data["llm_model"] is None
     assert data["summary"]["hybrid"]["mrr"] == 1.0
 

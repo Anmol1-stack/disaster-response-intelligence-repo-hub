@@ -305,6 +305,25 @@ place for one method's callers.
   check it did so in the technical part but not always in the simple
   summary.
 
+## Built but switched off: a second code base (2026-10-29)
+
+The hub now indexes a second disaster-response code base next to Ushahidi:
+the **HOT Tasking Manager**, the tool volunteers use to split a disaster area
+into OpenStreetMap mapping tasks and coordinate mapping and validation
+(Python/FastAPI backend, 198 API endpoints, 1,872 indexed pieces). Everything
+works for it through the API and the command line (`?repo=tasking_manager`):
+Ask, Code Search, the API Catalog with example requests read from the
+handlers' documentation blocks, the Concept Map and its Connections view,
+Scenarios, Impact, Investigate, and its own 24-question benchmark.
+
+On the page it is **hidden for now**: the sidebar has a "Code base" picker
+that only appears when the server is started with `UI_REPO_PICKER=1`. Until
+then the page is Ushahidi-only, exactly as before. With the picker on, the
+choice is remembered in the browser and the Ask cards, the incident examples,
+the Repository tab, the Test Dataset tab and every search follow the picked
+code base (the "about" text comes from `data/about_<repo>.json`). This is
+Anmol's decision of 2026-10-29: build it fully, show it later.
+
 ## Removed to keep the screen simple
 
 - On the home screen: the badge above the title, the description, the

@@ -1,4 +1,5 @@
 import hmac
+import json
 import math
 import os
 import re
@@ -854,10 +855,34 @@ def search(
     return run_pipeline(lambda: rag_api.search_code(q, k, repo=repo or None))
 
 
+def sourcegraph_target(repo):
+    """
+    (repository name, revision) Sourcegraph searches for `repo`: the
+    configured SOURCEGRAPH_REPO / SOURCEGRAPH_REV for the default repository
+    (None too), else the repository's GitHub name ("github.com/hotosm/
+    tasking-manager") at its pinned commit.
+    """
+
+    repo = (repo or "").strip()
+
+    if repo in ("", config.DEFAULT_REPO, ALL_REPOS):
+
+        return None, None
+
+    info = config.REPOS.get(repo) or {}
+
+    name = re.sub(r"^https?://", "", str(info.get("url") or "")).rstrip("/").removesuffix(".git")
+
+    commit = str(info.get("commit") or "")
+
+    return (name or None), (commit if commit and commit != "HEAD" else None)
+
+
 @app.get("/api/sourcegraph")
 def sourcegraph_search(
     q: str = Query(min_length=1, max_length=500),
     k: int = Query(default=10, ge=1, le=SEARCH_MAX_K),
+    repo: Optional[str] = Query(default=None, max_length=100),
 ):
     """
     Exact keyword / symbol / path search on the configured Sourcegraph
@@ -865,10 +890,21 @@ def sourcegraph_search(
     Needs no vector database: the question is turned into Sourcegraph
     queries by sourcegraph.formulate_query and the first query with hits
     wins. A throttled or offline instance answers 502 with the reason.
+    `repo` picks another indexed repository (its GitHub name at its pinned
+    commit); omitted = the default repository.
     """
     from sourcegraph import search_question
 
-    return run_pipeline(lambda: search_question(q, k))
+    bad_repo = invalid_repo(repo)
+
+    if bad_repo is not None:
+
+        return bad_repo
+
+    name, rev = sourcegraph_target(repo)
+
+    # the default repository keeps the plain call (the configured SOURCEGRAPH_REPO / SOURCEGRAPH_REV apply)
+    return run_pipeline(lambda: search_question(q, k, repo=name, rev=rev) if name else search_question(q, k))
 
 
 @app.post("/api/explain")
@@ -917,6 +953,9 @@ def with_ui_settings(stats):
         return stats
 
     stats.setdefault("rerank_top_k", config.RERANK_TOP_K)
+
+    # the page shows the repository picker only when the switch is on and there is a choice
+    stats.setdefault("repo_picker", bool(config.UI_REPO_PICKER) and len(config.visible_repos()) > 1)
 
     stats.setdefault("sourcegraph", {
         "url": config.SOURCEGRAPH_URL,
@@ -1021,6 +1060,7 @@ class IncidentRequest(BaseModel):
     incident: str = Field(min_length=10, max_length=1500)
     use_ai: bool = True
     model: Optional[str] = Field(default=None, max_length=100)
+    repo: Optional[str] = Field(default=None, max_length=100)
 
 
 @app.post("/api/investigate")
@@ -1029,11 +1069,24 @@ def investigate(req: IncidentRequest):
     Incident investigation: a rule-based trace (always) and, with use_ai, a
     crew of four AI agents (finder, tracer, checker, writer) over the hub's
     tools. Returns the report, per-agent steps, evidence cards, endpoints,
-    token usage and timings. Guarded like the other LLM endpoints.
+    token usage and timings. Guarded like the other LLM endpoints. `repo`
+    as for /api/ask (the agents' tools then search that repository).
     """
     import investigate as investigation
 
-    return run_pipeline(lambda: investigation.run_investigation(req.incident, model=req.model or None, use_ai=req.use_ai))
+    bad_repo = invalid_repo(req.repo)
+
+    if bad_repo is not None:
+
+        return bad_repo
+
+    options = {"model": req.model or None, "use_ai": req.use_ai}
+
+    if req.repo:   # omitted = the default repository, exactly as before the picker existed
+
+        options["repo"] = req.repo
+
+    return run_pipeline(lambda: investigation.run_investigation(req.incident, **options))
 
 
 @app.get("/api/concepts")
@@ -1134,6 +1187,59 @@ def stats():
     from rag_api import get_stats
 
     return run_pipeline(lambda: with_ui_settings(get_stats()))
+
+
+@app.get("/api/repos")
+def repos():
+    """
+    The indexed repositories for the page's repository picker and Repository
+    tab: name, label, URL, pinned commit, languages, chunk count, hidden
+    flag and the hand-written "about" data (data/about_<repo>.json). No LLM.
+    """
+    from rag_api import repositories
+
+    return run_pipeline(repositories)
+
+
+@app.get("/api/questions")
+def questions(repo: Optional[str] = Query(default=None, max_length=100)):
+    """
+    The retrieval benchmark of one repository (eval/questions.json for
+    Ushahidi, eval/questions_<repo>.json otherwise) grouped by category, for
+    the Test Dataset tab. 404 when the repository has no benchmark.
+    """
+    import evaluate
+    from rag_api import effective_repo
+
+    bad_repo = invalid_repo(repo)
+
+    if bad_repo is not None:
+
+        return bad_repo
+
+    name = effective_repo(repo) or config.DEFAULT_REPO
+
+    path = evaluate.questions_file(name)
+
+    if not path.is_file():
+
+        return error_json(404, f"No benchmark for repository {name!r}.")
+
+    def load():
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+
+        groups = {}
+
+        for q in data.get("questions", []):
+
+            groups.setdefault(q.get("category") or "Other", []).append({"question": q["question"], "relevant": q.get("relevant", [])})
+
+        return {"repo": name, "file": f"eval/{path.name}", "commit": data.get("commit") or data.get("ushahidi_commit") or "",
+                "note": data.get("note", ""), "count": sum(len(v) for v in groups.values()),
+                "categories": [{"name": k, "questions": v} for k, v in groups.items()]}
+
+    return run_pipeline(load)
 
 
 def default_host():

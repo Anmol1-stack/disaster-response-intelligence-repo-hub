@@ -17,12 +17,25 @@ not installed). CrewAI is an optional dependency: imported inside
 functions only.
 """
 
+import contextvars
 import re
 import time
 
 import config
 import llm
 import prompts
+
+# The repository an investigation is about. The crew's tools are plain
+# functions CrewAI calls without arguments of ours, so run_investigation sets
+# this for the duration of the request (a context variable: one request, one
+# repository, even with several running at once) and every tool reads it.
+_REPO = contextvars.ContextVar("investigate_repo", default=None)
+
+
+def current_repo():
+    """The repository of the running investigation (None = the default repository)."""
+
+    return _REPO.get()
 
 INVESTIGATE_MAX_TOKENS = 700
 
@@ -42,7 +55,7 @@ def tool_search(query):
 
     import rag_api
 
-    results = rag_api.search_code(str(query)[:300], k=SEARCH_K)["results"]
+    results = rag_api.search_code(str(query)[:300], k=SEARCH_K, repo=current_repo())["results"]
     if not results:
         return "No code matched. Try other words (the channel, the action, the kind of data)."
     lines = []
@@ -57,7 +70,7 @@ def tool_endpoints(words):
 
     import rag_api
 
-    endpoints = rag_api.matching_endpoints(str(words)[:300], limit=6)
+    endpoints = rag_api.matching_endpoints(str(words)[:300], repo=current_repo(), limit=6)
     if not endpoints:
         return "No endpoint matched these words."
     lines = []
@@ -74,7 +87,7 @@ def tool_impact(file, start_line=1):
     import rag_api
 
     try:
-        d = rag_api.impact_of(str(file), int(start_line or 1))
+        d = rag_api.impact_of(str(file), int(start_line or 1), current_repo())
     except Exception as error:   # unknown file / line: tell the agent instead of crashing the crew
         return f"No indexed code at {file}:{start_line} ({error})."
     t = d["target"]
@@ -102,7 +115,7 @@ def tool_history(file):
 
     import rag_api
 
-    h = rag_api.file_history(str(file))
+    h = rag_api.file_history(str(file), current_repo())
     if not h:
         return f"No history recorded for {file}."
     top = ", ".join(f"{n} ({c})" for n, c in h.get("top_authors", [])[:3])
@@ -122,13 +135,14 @@ def trace_rules(incident):
 
     import rag_api
 
-    search = rag_api.search_code(incident, k=SEARCH_K)
+    repo = current_repo()
+    search = rag_api.search_code(incident, k=SEARCH_K, repo=repo)
     hits = search["results"]
-    endpoints = rag_api.matching_endpoints(incident, limit=6)
+    endpoints = rag_api.matching_endpoints(incident, repo=repo, limit=6)
     impacts = []
     for hit in [h for h in hits if h.get("method")][:2]:
         try:
-            impacts.append(rag_api.impact_of(hit["file"], hit["start_line"]))
+            impacts.append(rag_api.impact_of(hit["file"], hit["start_line"], repo))
         except Exception:
             continue
     return {
@@ -300,19 +314,32 @@ def run_crew(incident, model=None, repository="the Ushahidi platform"):
     return str(out.raw), steps, list(hub.hub_calls)
 
 
-def run_investigation(incident, model=None, use_ai=True):
+def run_investigation(incident, model=None, use_ai=True, repo=None):
     """
     The Investigate tab's whole job. Always: the rule-based trace (evidence
     cards, endpoints, impacts, templated report). With use_ai: the crew's
     report and per-agent steps replace the templated report; if the crew
-    cannot run, the rules report stays and "warning" says why.
+    cannot run, the rules report stays and "warning" says why. `repo`: the
+    repository to investigate (None = the default one).
     """
+
+    token = _REPO.set(repo or None)
+    try:
+        return _run_investigation(incident, model, use_ai, repo)
+    finally:
+        _REPO.reset(token)
+
+
+def _run_investigation(incident, model, use_ai, repo):
+    import rag_api
 
     started = time.perf_counter()
     rules = trace_rules(incident)
     calls = []
+    effective = rag_api.effective_repo(repo) or config.DEFAULT_REPO
     result = {
         "incident": incident,
+        "repo": effective,
         "mode": "rules",
         "report": rules["report"],
         "steps": [],
@@ -328,7 +355,8 @@ def run_investigation(incident, model=None, use_ai=True):
     if use_ai:
         crew_started = time.perf_counter()
         try:
-            report, steps, calls = run_crew(incident, model=model)
+            report, steps, calls = run_crew(incident, model=model,
+                                            repository=prompts.REPOSITORY_NAMES.get(effective, f"the {effective} repository"))
             if not any(h in report for h in REPORT_HEADINGS):
                 raise RuntimeError("the writer did not produce the report headings")
             models = [c.get("model") for c in calls if c.get("model")]

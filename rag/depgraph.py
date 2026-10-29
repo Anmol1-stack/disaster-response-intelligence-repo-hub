@@ -68,7 +68,7 @@ ROLES = (
     ("event", r"/Events?/|Event\.php$"),
     ("repository", r"Repository\.php$|/Repository/"),
     ("resource", r"/Resources?/|Resource\.php$|Collection\.php$|/Formatter/|Transformer|^backend/models/dtos/"),
-    ("model", r"/Models?/|/Entity/|/Entities/"),
+    ("model", r"/Models?/|/Entity/|/Entities/|^backend/models/postgis/"),
     ("datasource", r"/DataSource/"),
     ("wiring", r"ServiceProvider\.php$|/ContainerConfig/|/Providers?/|^backend/(main|db|config|pagination|exceptions)\.py$"),
 )
