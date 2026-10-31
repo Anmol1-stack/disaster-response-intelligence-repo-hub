@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // Defensive JSON access and the formatting helpers of script.js, ported 1:1
 // where the page and the app must agree (line labels, GitHub links, timings).
 
@@ -156,3 +158,6 @@ bool isLocalHost(String host) {
   final a = parts[0]!, b = parts[1]!;
   return a == 127 || a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31) || (a == 169 && b == 254);
 }
+
+/// JSON.stringify(value, null, 2).
+String jsonPretty(Object? value) => const JsonEncoder.withIndent('  ').convert(value);
