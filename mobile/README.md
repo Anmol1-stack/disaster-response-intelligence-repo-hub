@@ -9,6 +9,27 @@ chips and tab order. [FEATURES.md](FEATURES.md) maps every web element to its ap
 - Home-screen name: **DRIH Hub**.
 - Tested with Flutter 3.47.9 (Dart 3.13).
 
+## Evaluation day checklist (iPhone 16 Plus)
+
+1. **Install a release build**, not a debug build. A debug build (plain `flutter run`) only works
+   while it is started from the Mac; opened later from the home screen, iOS closes it at once.
+   With the phone connected and unlocked:
+
+```bash
+cd mobile && flutter pub get && flutter run --release
+```
+
+2. Install it **at most 7 days before** the evaluation: a free Apple ID (Personal Team) signs
+   apps for 7 days only.
+3. The phone needs **internet**: the hub server, plus cdn.jsdelivr.net for the Mermaid diagrams.
+4. Before you present, open the app → menu → **Settings**:
+   - **Wake server**, if you entered the wake link;
+   - **Test connection**: every line should be green;
+   - enter the **access code** if the server asks for one.
+5. Optional: ask one question on **Ask** to check that the server's AI (Groq) answers.
+
+The first-time setup (Flutter, Xcode, signing) is described below; do it a day early.
+
 ## Steps on your MacBook
 
 ### 1. Install Flutter and Xcode
