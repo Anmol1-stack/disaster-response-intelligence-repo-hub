@@ -1,0 +1,66 @@
+{
+  "repo": "tasking_manager",
+  "commit": "96c0c17f488c80e19196dbf6625130d793db411c",
+  "scenarios": [
+    {
+      "id": "map-a-task",
+      "title": "A mapper locks a task and marks it mapped",
+      "actor": "Remote volunteer mapper",
+      "icon": "ph-map-trifold",
+      "story": "A cyclone has flooded the coast around Quelimane, Mozambique. Joana, a volunteer mapping from Lisbon, opens project 1842, picks square 57 on the task grid and clicks \"Map selected task\". The server must give her the lock, let her trace buildings in the editor, and record the square as mapped when she submits.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI)",
+          "steps": 9
+        }
+      ],
+      "compare": false
+    },
+    {
+      "id": "validate-mapped-tasks",
+      "title": "A validator checks mapped squares and the mapper is told",
+      "actor": "Experienced validator",
+      "icon": "ph-seal-check",
+      "story": "Two days into the Quelimane response, Ravi, an experienced validator in Pune, opens project 1842 and selects squares 57 and 58, both marked mapped. He locks them for validation, compares the traced buildings with the imagery, accepts 57 and sends 58 back with a note about missing buildings. Joana, who mapped 57, finds a message in her Tasking Manager inbox saying her work was validated.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI)",
+          "steps": 9
+        }
+      ],
+      "compare": false
+    },
+    {
+      "id": "create-flood-project",
+      "title": "A project manager creates a project for a flood response",
+      "actor": "Project manager of a mapping organisation",
+      "icon": "ph-grid-four",
+      "story": "Monsoon floods have cut off villages along the Chao Phraya north of Bangkok. Nok, who manages projects for a Thai mapping organisation, draws the flooded area in the \"Create project\" wizard, lets it cut the area into task squares and clicks Create. The platform saves a draft project that she will describe, give instructions and publish.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI)",
+          "steps": 9
+        }
+      ],
+      "compare": false
+    },
+    {
+      "id": "osm-sign-in",
+      "title": "A new volunteer signs in with OpenStreetMap",
+      "actor": "First-time volunteer with an OpenStreetMap account",
+      "icon": "ph-sign-in",
+      "story": "A call for mappers goes out after an earthquake in western Nepal. Priya, who has an OpenStreetMap account but has never used the Tasking Manager, clicks \"Log in\". She is sent to openstreetmap.org, allows the Tasking Manager to read her profile, and comes back signed in, with an account created on the spot and a welcome message in her inbox.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI)",
+          "steps": 8
+        }
+      ],
+      "compare": false
+    }
+  ]
+}

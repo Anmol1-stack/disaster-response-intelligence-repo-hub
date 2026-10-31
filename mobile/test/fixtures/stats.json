@@ -1,0 +1,137 @@
+{
+  "chunks": 7569,
+  "by_type": {
+    "file": 201,
+    "method": 5633,
+    "function": 359,
+    "doc": 883,
+    "module": 145,
+    "class": 348
+  },
+  "files": 1672,
+  "embedding_model": "models/bge-ushahidi-ft",
+  "ushahidi_commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+  "repos": {
+    "ushahidi": {
+      "chunks": 5697,
+      "commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+      "url": "https://github.com/ushahidi/platform",
+      "languages": [
+        "php",
+        "markdown"
+      ],
+      "label": "Ushahidi Platform",
+      "hidden": false
+    },
+    "tasking_manager": {
+      "chunks": 1872,
+      "commit": "96c0c17f488c80e19196dbf6625130d793db411c",
+      "url": "https://github.com/hotosm/tasking-manager",
+      "languages": [
+        "python",
+        "markdown"
+      ],
+      "label": "HOT Tasking Manager",
+      "hidden": false
+    }
+  },
+  "vector_store": "chroma",
+  "weights": {
+    "exact_identifier": 0.1,
+    "identifier": 0.03,
+    "code": 0.01,
+    "structural": 0.01,
+    "implementation": 0.02,
+    "verbatim_identifier": 0.1
+  },
+  "default_repo": "ushahidi",
+  "llm_model": "qwen/qwen3.8-27b",
+  "llm_configured": true,
+  "llm_keys": 2,
+  "fallback_model": null,
+  "models": [
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b"
+  ],
+  "default_model": "qwen/qwen3.8-27b",
+  "prompt_versions": {
+    "answer": {
+      "default": "v5",
+      "versions": [
+        "v1",
+        "v2",
+        "v3",
+        "v4",
+        "v5"
+      ],
+      "purpose": "Default answer prompt: v4 made flexible. Questions about the project, the platform or a concept are answered even when they name no code: general knowledge is allowed for background, always in a paragraph labelled 'General background (not from the code)'; statements about the code stay grounded in the retrieved context and cited."
+    },
+    "rerank": {
+      "default": "v1",
+      "versions": [
+        "v1",
+        "v2"
+      ],
+      "purpose": "Reorder the hybrid top-25 candidates by relevance to the question (listwise reranking). Says 'a PHP repository' even for repo=self (Python) and repo=all; kept as the default because MRR@10 0.853 (qwen/qwen3.8-27b, top 25, 2026-10-21, reports/eval/2026-10-21-model-qwen-qwen3-8-27b.json) was measured with exactly this text."
+    },
+    "local_answer": {
+      "default": "v2",
+      "versions": [
+        "v1",
+        "v2"
+      ],
+      "purpose": "Default local prompt: v1 with the code base and its language named from the shown chunks, so the local model is not told 'Ushahidi PHP' when it answers for repo=self or repo=all."
+    },
+    "explain": {
+      "default": "v1",
+      "versions": [
+        "v1"
+      ],
+      "purpose": "Explain one code chunk to a developer under time pressure: purpose, inputs/outputs, calls and callers, risks."
+    },
+    "investigate": {
+      "default": "v1",
+      "versions": [
+        "v1"
+      ],
+      "purpose": "Incident investigation by a crew of four agents (finder, tracer, checker, writer) over the hub's own tools; the writer's task fixes the report's six headings. The other roles are in prompts.INVESTIGATE_AGENTS_V1."
+    },
+    "general": {
+      "default": "v1",
+      "versions": [
+        "v1"
+      ],
+      "purpose": "When retrieval found no evidence: decide whether the question is still in scope (project, platform, software development) and answer briefly from general knowledge, or declare it out of scope."
+    },
+    "concept": {
+      "default": "v1",
+      "versions": [
+        "v1"
+      ],
+      "purpose": "Brief a newcomer on one concept of the code base (what it is, how it works, where to start, what to learn next, ready questions) from the concept's index-time summaries; written once per concept, served from a file."
+    },
+    "refactor": {
+      "default": "v1",
+      "versions": [
+        "v1"
+      ],
+      "purpose": "Propose one small, safe refactor or fix for a chunk as a unified diff plus a short rationale."
+    },
+    "query_formulation": {
+      "default": "v1",
+      "versions": [
+        "v1"
+      ],
+      "purpose": "Turn a natural-language question into one Sourcegraph search query (optional LLM path of sourcegraph.formulate_query_llm)."
+    }
+  },
+  "rerank_top_k": 25,
+  "repo_picker": true,
+  "hidden_features": [],
+  "sourcegraph": {
+    "url": "https://sourcegraph.com",
+    "repo": "github.com/ushahidi/platform",
+    "rev": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382"
+  }
+}

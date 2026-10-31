@@ -1,0 +1,88 @@
+{
+  "question": "where is verifyEntityLoaded",
+  "formulation": {
+    "intent": "definition",
+    "identifiers": [
+      "verifyEntityLoaded"
+    ],
+    "keywords": [
+      "verifyentityloaded"
+    ],
+    "phrases": [],
+    "file": null,
+    "queries": [
+      "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ type:symbol verifyEntityLoaded",
+      "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ verifyEntityLoaded"
+    ]
+  },
+  "attempts": [
+    {
+      "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ type:symbol verifyEntityLoaded",
+      "match_count": 16
+    }
+  ],
+  "query": "repo:^github\\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs|routes|src)/ type:symbol verifyEntityLoaded",
+  "results": [
+    {
+      "file": "src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php",
+      "repository": "github.com/ushahidi/platform",
+      "start_line": 39,
+      "end_line": 39,
+      "class": "GetSetEntityTrait",
+      "method": "verifyEntityLoaded",
+      "type": "symbol:function",
+      "content": "FUNCTION Ushahidi\\Core\\Usecase\\Set\\GetSetEntityTrait::verifyEntityLoaded",
+      "url": "https://sourcegraph.com/github.com/ushahidi/platform@78f81b4/-/blob/src/Ushahidi/Core/Usecase/Set/GetSetEntityTrait.php?L39:33-39:51"
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Post/Concerns/FindPost.php",
+      "repository": "github.com/ushahidi/platform",
+      "start_line": 59,
+      "end_line": 59,
+      "class": "FindPost",
+      "method": "verifyEntityLoaded",
+      "type": "symbol:function",
+      "content": "FUNCTION Ushahidi\\Core\\Usecase\\Post\\Concerns\\FindPost::verifyEntityLoaded",
+      "url": "https://sourcegraph.com/github.com/ushahidi/platform@78f81b4/-/blob/src/Ushahidi/Core/Usecase/Post/Concerns/FindPost.php?L59:33-59:51"
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Set/VerifySetExistsTrait.php",
+      "repository": "github.com/ushahidi/platform",
+      "start_line": 41,
+      "end_line": 41,
+      "class": "VerifySetExistsTrait",
+      "method": "verifyEntityLoaded",
+      "type": "symbol:function",
+      "content": "FUNCTION Ushahidi\\Core\\Usecase\\Set\\VerifySetExistsTrait::verifyEntityLoaded",
+      "url": "https://sourcegraph.com/github.com/ushahidi/platform@78f81b4/-/blob/src/Ushahidi/Core/Usecase/Set/VerifySetExistsTrait.php?L41:33-41:51"
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php",
+      "repository": "github.com/ushahidi/platform",
+      "start_line": 108,
+      "end_line": 108,
+      "class": "VerifyFormLoaded",
+      "method": "verifyEntityLoaded",
+      "type": "symbol:function",
+      "content": "FUNCTION Ushahidi\\Core\\Usecase\\Concerns\\VerifyFormLoaded::verifyEntityLoaded",
+      "url": "https://sourcegraph.com/github.com/ushahidi/platform@78f81b4/-/blob/src/Ushahidi/Core/Usecase/Concerns/VerifyFormLoaded.php?L108:33-108:51"
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php",
+      "repository": "github.com/ushahidi/platform",
+      "start_line": 60,
+      "end_line": 60,
+      "class": "VerifyStageLoaded",
+      "method": "verifyEntityLoaded",
+      "type": "symbol:function",
+      "content": "FUNCTION Ushahidi\\Core\\Usecase\\Concerns\\VerifyStageLoaded::verifyEntityLoaded",
+      "url": "https://sourcegraph.com/github.com/ushahidi/platform@78f81b4/-/blob/src/Ushahidi/Core/Usecase/Concerns/VerifyStageLoaded.php?L60:33-60:51"
+    }
+  ],
+  "match_count": 16,
+  "duration_ms": 225,
+  "limit_hit": true,
+  "skipped": [],
+  "url": "https://sourcegraph.com/search?q=repo%3A%5Egithub%5C.com%2Fushahidi%2Fplatform%24%4078f81b4be6c9aa7cc0a49d6b9d53cf744f45d382+file%3A%5E%28app%7Cbootstrap%7Cconfig%7Cdocs%7Croutes%7Csrc%29%2F+type%3Asymbol+verifyEntityLoaded&patternType=keyword",
+  "warning": null
+}

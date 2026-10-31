@@ -1,0 +1,191 @@
+{
+  "incident": "SMS reports from Twilio are arriving with an empty message text",
+  "repo": "ushahidi",
+  "mode": "rules",
+  "report": "## Likely cause\nNot determined without the AI agents: the sections below list the code, tests and changes to check, in order.\n## Where the data enters\n- `src/Ushahidi/DataSource/Twilio/Twilio.php:53-82` Twilio::getOptions: no summary\n- `src/Ushahidi/DataSource/SMSSync/SMSSync.php:49-76` SMSSync::getOptions: no summary\n- `src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53-95` SMSSyncController::incoming: no summary\n- `docs/tech-stack/api-documentation.md:957-1010` Dataproviders (Datasources in the UI, read only config): no summary\n\nEndpoints that share words with the incident: `GET /v3/messages`, `POST /v3/messages`, `GET /v3/messages/{id}`, `PUT /v3/messages/{id}`, `GET /v3/messages/{id}/post`, `GET /v5/messages`\n## The path it takes\n- `Twilio::getOptions` is called by no certain caller found; reached from no endpoint; risk low.\n- `SMSSync::getOptions` is called by no certain caller found; reached from no endpoint; risk low.\n## Tests that should catch it\n- `tests/Unit/DataSource/Console/ListCommandTest.php`\n- `tests/Unit/DataSource/Console/OutgoingCommandTest.php`\n- `tests/Unit/DataSource/SMSSyncDataSourceTest.php`\n- `tests/Unit/DataSource/TwilioDataSourceTest.php`\n## Recent changes\n- `src/Ushahidi/DataSource/Twilio/Twilio.php`: 3 commits, last on 2022-08-16 by Wisdom Ebong (chore: create Contact interface and use where needed)\n- `src/Ushahidi/DataSource/SMSSync/SMSSync.php`: 3 commits, last on 2022-08-16 by Wisdom Ebong (chore: create Contact interface and use where needed)\n## What to check first\n1. Open `src/Ushahidi/DataSource/Twilio/Twilio.php` at line 53 and read Twilio::getOptions.\n2. Run `tests/Unit/DataSource/Console/ListCommandTest.php` and see whether it covers the failing case.\n3. Check commit 291ee33 (2022-08-16, Wisdom Ebong) in `src/Ushahidi/DataSource/Twilio/Twilio.php`: chore: create Contact interface and use where needed.\n4. Use the Impact button on each evidence card to see callers, endpoints and tests.",
+  "steps": [],
+  "evidence": [
+    {
+      "id": "1340",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/DataSource/Twilio/Twilio.php",
+      "start_line": 53,
+      "end_line": 82,
+      "namespace": "Ushahidi\\DataSource\\Twilio",
+      "class": "Twilio",
+      "method": "getOptions",
+      "type": "method",
+      "score": 0.7513,
+      "content": "public function getOptions()\n    {\n        return [\n            'from' => [\n                'label' => 'Phone Number',\n                'input' => 'text',\n                'description' => 'The from phone number.\n\t\t\t\t\tA Twilio phone number enabled for the type of message you wish to send. ',\n                'rules' => ['required']\n            ],\n            'account_sid' => [\n                'label' => 'Account SID',\n                'input' => 'text',\n                'description' => 'The unique id of the Account that sent this message.',\n                'rules' => ['required']\n            ],\n            'auth_token' => [\n                'label' => 'Auth Token',\n                'input' => 'text',\n                'description' => '',\n                'rules' => ['required']\n            ],\n            'sms_auto_response' => [\n                'label' => 'SMS Auto response',\n                'input' => 'text',\n                'description' => '',\n                'rules' => ['required']\n            ]\n        ];\n    }",
+      "summary": ""
+    },
+    {
+      "id": "1315",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/DataSource/SMSSync/SMSSync.php",
+      "start_line": 49,
+      "end_line": 76,
+      "namespace": "Ushahidi\\DataSource\\SMSSync",
+      "class": "SMSSync",
+      "method": "getOptions",
+      "type": "method",
+      "score": 0.5803,
+      "content": "public function getOptions()\n    {\n        return [\n            'intro_step1' => [\n                'label' => 'Step 1: Download the \"SMSSync\" app from the Android Market.',\n                'input' => 'read-only-text',\n                'description' => function () {\n                    return 'Scan this QR Code with your phone to download the app from the Android Market\n\t\t\t\t\t\t<img src=\"'. url('/images/smssync.png') .'\" width=\"150\"/>';\n                }\n            ],\n            // @todo figure out how to inject link and fix base url\n            'intro_step2' => [\n                'label' => 'Step 2: Android App Settings',\n                'input' => 'read-only-text',\n                'description' => function () {\n                    return 'Turn on SMSSync and use the following link as the Sync URL: ' . url('sms/smssync');\n                }\n            ],\n            'secret' => [\n                'label' => 'Secret',\n                'input' => 'text',\n                'description' => 'Set a secret so that only authorized SMSSync devices can send/recieve message.\n\t\t\t\t\tYou need to configure the same secret in the SMSSync App.',\n                'rules' => ['required']\n            ]\n        ];\n    }",
+      "summary": ""
+    },
+    {
+      "id": "1322",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/DataSource/SMSSync/SMSSyncController.php",
+      "start_line": 53,
+      "end_line": 95,
+      "namespace": "Ushahidi\\DataSource\\SMSSync",
+      "class": "SMSSyncController",
+      "method": "incoming",
+      "type": "method",
+      "score": 0.5755,
+      "content": "private function incoming($request)\n    {\n        $from = $request->input('from');\n\n        if (empty($from)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing from value'\n            ]], 400);\n        }\n\n        $message_text = $request->input('message');\n\n        if (empty($message_text)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing message'\n            ]], 400);\n        }\n\n        // Remove Non-Numeric characters because that's what the DB has\n        $to = preg_replace(\"/[^0-9,+.]/\", \"\", $request->input('sent_to'));\n\n        // Allow for Alphanumeric sender\n        $from = preg_replace(\"/[^0-9A-Za-z+ ]/\", \"\", $from);\n\n        $date = $request->input('sent_timestamp') / 1000;\n\n        $this->save([\n            'type' => MessageType::SMS,\n            'from' => $from,\n            'contact_type' => Contact::PHONE,\n            'message' => $message_text,\n            'title' => null,\n            'datetime' => date_create_from_format('U', $date),\n            'data_source' => 'smssync'\n        ]);\n\n        return ['payload' => [\n            'success' => true,\n            'error' => null\n        ]];\n    }",
+      "summary": ""
+    },
+    {
+      "id": "5556",
+      "repo": "ushahidi",
+      "file": "docs/tech-stack/api-documentation.md",
+      "start_line": 957,
+      "end_line": 1010,
+      "namespace": "",
+      "class": "",
+      "method": "Dataproviders (Datasources in the UI, read only config)",
+      "type": "doc",
+      "score": 0.5615,
+      "content": "                    \"rules\": [\n                        \"required\"\n                    ]\n                }\n            },\n            \"inbound_fields\": {\n                \"Message\": \"text\",\n                \"Date\": \"datetime\"\n            },\n            \"allowed_privileges\": [\n                \"read\",\n                \"create\",\n                \"update\",\n                \"delete\",\n                \"search\"\n            ]\n        },\n        {\n            \"id\": \"twilio\",\n            \"url\": \"https:\\/\\/ushahididocs.api.ushahidi.io\\/api\\/v3\\/dataprovider\\/twilio\",\n            \"name\": \"Twilio\",\n            \"services\": [\n                \"sms\"\n            ],\n            \"options\": {\n                \"from\": {\n                    \"label\": \"Phone Number\",\n                    \"input\": \"text\",\n                    \"description\": \"The from phone number.\\n\\t\\t\\t\\t\\tA Twilio phone number enabled for the type of message you wish to send. \",\n                    \"rules\": [\n                        \"required\"\n                    ]\n                },\n                \"account_sid\": {\n                    \"label\": \"Account SID\",\n                    \"input\": \"text\",\n                    \"description\": \"The unique id of the Account that sent this message.\",\n                    \"rules\": [\n                        \"required\"\n                    ]\n                },\n                \"auth_token\": {\n                    \"label\": \"Auth Token\",\n                    \"input\": \"text\",\n                    \"description\": \"\",\n                    \"rules\": [\n                        \"required\"\n                    ]\n                },\n                \"sms_auto_response\": {\n                    \"label\": \"SMS Auto response\",\n                    \"input\": \"text\",\n                    \"description\": \"\",\n                    \"rules\": [",
+      "summary": ""
+    },
+    {
+      "id": "5555",
+      "repo": "ushahidi",
+      "file": "docs/tech-stack/api-documentation.md",
+      "start_line": 911,
+      "end_line": 956,
+      "namespace": "",
+      "class": "",
+      "method": "Dataproviders (Datasources in the UI, read only config)",
+      "type": "doc",
+      "score": 0.5319,
+      "content": "                    \"rules\": [\n                        \"required\"\n                    ]\n                },\n                \"api_secret\": {\n                    \"label\": \"API secret\",\n                    \"input\": \"text\",\n                    \"description\": \"The API secret\",\n                    \"rules\": [\n                        \"required\"\n                    ]\n                }\n            },\n            \"inbound_fields\": {\n                \"Message\": \"text\"\n            },\n            \"allowed_privileges\": [\n                \"read\",\n                \"create\",\n                \"update\",\n                \"delete\",\n                \"search\"\n            ]\n        },\n        {\n            \"id\": \"smssync\",\n            \"url\": \"https:\\/\\/ushahididocs.api.ushahidi.io\\/api\\/v3\\/dataprovider\\/smssync\",\n            \"name\": \"SMSSync\",\n            \"services\": [\n                \"sms\"\n            ],\n            \"options\": {\n                \"intro_step1\": {\n                    \"label\": \"Step 1: Download the \\\"SMSSync\\\" app from the Android Market.\",\n                    \"input\": \"read-only-text\",\n                    \"description\": \"Scan this QR Code with your phone to download the app from the Android Market\\n\\t\\t\\t\\t\\t\\t<img src=\\\"https:\\/\\/ushahididocs.api.ushahidi.io\\/images\\/smssync.png\\\" width=\\\"150\\\"\\/>\"\n                },\n                \"intro_step2\": {\n                    \"label\": \"Step 2: Android App Settings\",\n                    \"input\": \"read-only-text\",\n                    \"description\": \"Turn on SMSSync and use the following link as the Sync URL: https:\\/\\/ushahididocs.api.ushahidi.io\\/sms\\/smssync\"\n                },\n                \"secret\": {\n                    \"label\": \"Secret\",\n                    \"input\": \"text\",\n                    \"description\": \"Set a secret so that only authorized SMSSync devices can send\\/recieve message.\\n\\t\\t\\t\\t\\tYou need to configure the same secret in the SMSSync App.\",",
+      "summary": ""
+    },
+    {
+      "id": "5179",
+      "repo": "ushahidi",
+      "file": "docs/development-and-code/coding-standards.md",
+      "start_line": 1,
+      "end_line": 2,
+      "namespace": "",
+      "class": "",
+      "method": "Coding Standards",
+      "type": "doc",
+      "score": 0.5164,
+      "content": "# Coding Standards\n",
+      "summary": ""
+    }
+  ],
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/v3/messages",
+      "controller": "MessagesController",
+      "action": "index",
+      "via": null,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 163,
+        "end_line": 172,
+        "inherited_from": "RESTController"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v3/messages",
+      "controller": "MessagesController",
+      "action": "store",
+      "via": null,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 147,
+        "end_line": 156,
+        "inherited_from": "RESTController"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v3/messages/{id}",
+      "controller": "MessagesController",
+      "action": "show",
+      "via": null,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 179,
+        "end_line": 188,
+        "inherited_from": "RESTController"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/messages/{id}",
+      "controller": "MessagesController",
+      "action": "update",
+      "via": null,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 195,
+        "end_line": 205,
+        "inherited_from": "RESTController"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v3/messages/{id}/post",
+      "controller": "MessagesController",
+      "action": "showPost",
+      "via": null,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MessagesController.php",
+        "start_line": 50,
+        "end_line": 67
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v5/messages",
+      "controller": "MessageController",
+      "action": "index",
+      "via": null,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MessageController.php",
+        "start_line": 46,
+        "end_line": 51
+      }
+    }
+  ],
+  "intent": {
+    "intent": "explain",
+    "label": "Explain",
+    "description": "How something works",
+    "matched": ""
+  },
+  "evidence_level": "moderate",
+  "warning": null,
+  "prompt_version": null,
+  "llm_model": null,
+  "timings": {
+    "rules_ms": 269,
+    "agents_ms": 0,
+    "total_ms": 269
+  },
+  "usage": {
+    "calls": [],
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  }
+}

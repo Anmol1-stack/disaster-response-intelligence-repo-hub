@@ -1,0 +1,338 @@
+{
+  "default": "ushahidi",
+  "repos": [
+    {
+      "name": "ushahidi",
+      "label": "Ushahidi Platform",
+      "url": "https://github.com/ushahidi/platform",
+      "commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+      "languages": [
+        "php"
+      ],
+      "hidden": false,
+      "chunks": 5697,
+      "default": true,
+      "about": {
+        "repo": "ushahidi",
+        "label": "Ushahidi Platform",
+        "short": "Ushahidi",
+        "tagline": "Open-source crisis-mapping platform",
+        "summary": "A platform that collects information from the ground during crises and visualizes reports on maps to help responders identify where assistance may be needed.",
+        "facts": [
+          "Ushahidi is an open-source crisis-mapping platform (PHP, Laravel/Lumen): people send reports by SMS, email, Twitter, WhatsApp or the web; reports are collected through surveys, moderated, categorised and shown on a map.",
+          "Two API generations live side by side in the code: the older V3 (use cases, repositories, formatters) and the newer V5 (Laravel form requests, policies, commands and Eloquent models); incoming messages become reports through the shared data-source path."
+        ],
+        "highlights": [
+          {
+            "icon": "ph-broadcast",
+            "color": "#60a5fa",
+            "title": "Data sources",
+            "text": "Incoming reports from SMS, email, social media and web forms."
+          },
+          {
+            "icon": "ph-clipboard-text",
+            "color": "#fbbf24",
+            "title": "Posts and surveys",
+            "text": "Structures collected reports and submitted information."
+          },
+          {
+            "icon": "ph-map-pin",
+            "color": "#4ade80",
+            "title": "Geolocation and maps",
+            "text": "Handles location data and crisis-map functionality."
+          },
+          {
+            "icon": "ph-git-branch",
+            "color": "#a78bfa",
+            "title": "REST API",
+            "text": "Exposes platform functionality through API endpoints."
+          },
+          {
+            "icon": "ph-shield-check",
+            "color": "#f472b6",
+            "title": "Roles and permissions",
+            "text": "Controls user access and permissions."
+          },
+          {
+            "icon": "ph-flask",
+            "color": "#2dd4bf",
+            "title": "Tests",
+            "text": "Supporting tests for repository functionality."
+          }
+        ],
+        "flow": [
+          {
+            "icon": "ph-chats-circle",
+            "color": "#60a5fa",
+            "title": "Information collection",
+            "text": "Reports arrive from different channels"
+          },
+          {
+            "icon": "ph-funnel",
+            "color": "#fbbf24",
+            "title": "Report processing",
+            "text": "Information is organized into posts and surveys"
+          },
+          {
+            "icon": "ph-map-pin",
+            "color": "#4ade80",
+            "title": "Geolocation",
+            "text": "Location data is associated with reports"
+          },
+          {
+            "icon": "ph-book-open",
+            "color": "#a78bfa",
+            "title": "Crisis mapping",
+            "text": "Reports are displayed for responders to explore"
+          }
+        ],
+        "sample_questions": [
+          {
+            "question": "Where is an incoming SMS report parsed?",
+            "short": "Where is an incoming SMS report parsed?",
+            "category": "Data sources",
+            "icon": "ph-chat-centered-text",
+            "color": "amber"
+          },
+          {
+            "question": "Where is the map pin / post location logic?",
+            "short": "Where is the map pin logic?",
+            "category": "Maps",
+            "icon": "ph-map-pin",
+            "color": "green"
+          },
+          {
+            "question": "Where are the V5 API routes for posts defined?",
+            "short": "Where are the V5 API routes defined?",
+            "category": "REST API",
+            "icon": "ph-git-branch",
+            "color": "blue"
+          },
+          {
+            "question": "How does the LanguagesController work?",
+            "short": "How does the LanguagesController work?",
+            "category": "Controllers",
+            "icon": "ph-translate",
+            "color": "violet"
+          },
+          {
+            "question": "What data source plugins are supported?",
+            "short": "What data source plugins are supported?",
+            "category": "Integrations",
+            "icon": "ph-plugs-connected",
+            "color": "teal"
+          },
+          {
+            "question": "How does the system check whether a user has Manage Posts permission?",
+            "short": "How are post permissions checked?",
+            "category": "Permissions",
+            "icon": "ph-shield-check",
+            "color": "pink"
+          }
+        ],
+        "incidents": [
+          {
+            "label": "Empty Twilio SMS reports",
+            "text": "SMS reports from Twilio are arriving with an empty message text"
+          },
+          {
+            "label": "Editor cannot update posts",
+            "text": "A volunteer with the editor role cannot update posts, the API answers 403"
+          },
+          {
+            "label": "Posts lose their map location",
+            "text": "Posts created through the v5 API are missing their map location"
+          },
+          {
+            "label": "Email reports stopped",
+            "text": "Email reports are no longer being collected from the mailbox"
+          }
+        ],
+        "code_map_examples": "PostRepository, TwilioController",
+        "search_examples": [
+          "Where is an incoming SMS report parsed?",
+          "How does the V5 posts API check permissions?",
+          "What does the UpdateUsecase do?",
+          "Which data source plugins exist?"
+        ]
+      }
+    },
+    {
+      "name": "tasking_manager",
+      "label": "HOT Tasking Manager",
+      "url": "https://github.com/hotosm/tasking-manager",
+      "commit": "96c0c17f488c80e19196dbf6625130d793db411c",
+      "languages": [
+        "python"
+      ],
+      "hidden": false,
+      "chunks": 1872,
+      "default": false,
+      "about": {
+        "repo": "tasking_manager",
+        "label": "HOT Tasking Manager",
+        "short": "Tasking Manager",
+        "tagline": "Coordinating volunteer mapping on OpenStreetMap after a disaster",
+        "summary": "The Humanitarian OpenStreetMap Team's tool for teams of mappers: a disaster area is drawn as an area of interest, split into small tasks, mapped by volunteers one task at a time and reviewed by validators, so responders get up-to-date maps quickly.",
+        "facts": [
+          "The HOT Tasking Manager is the Humanitarian OpenStreetMap Team's open-source coordination tool (BSD-2 licence): a project is an area of interest split into tasks; mappers lock a task, map it in OpenStreetMap and mark it mapped; validators review it and validate or invalidate it.",
+          "The indexed code is the Python backend (FastAPI, SQLAlchemy models on PostgreSQL/PostGIS, pydantic DTOs): REST handlers under backend/api/<area>, business logic in backend/services, database models in backend/models/postgis; the React frontend is not indexed.",
+          "Users sign in with their OpenStreetMap account; permissions come from roles, mapping levels, teams and organisations; messages and e-mails notify mappers about validation, mentions and project news; statistics come from task history and the ohsomeNow API."
+        ],
+        "highlights": [
+          {
+            "icon": "ph-polygon",
+            "color": "#60a5fa",
+            "title": "Projects and task grids",
+            "text": "An area of interest is drawn, split into tasks and given instructions, priority areas and imagery."
+          },
+          {
+            "icon": "ph-lock-key",
+            "color": "#fbbf24",
+            "title": "Mapping and locking",
+            "text": "A mapper locks one task at a time, maps it in OpenStreetMap and marks it mapped; stale locks expire automatically."
+          },
+          {
+            "icon": "ph-check-square",
+            "color": "#4ade80",
+            "title": "Validation",
+            "text": "Validators review mapped tasks, validate or invalidate them and record mapping issues."
+          },
+          {
+            "icon": "ph-users-three",
+            "color": "#a78bfa",
+            "title": "Users, teams and organisations",
+            "text": "OpenStreetMap sign-in, roles, mapping levels and badges, teams with project permissions."
+          },
+          {
+            "icon": "ph-bell",
+            "color": "#f472b6",
+            "title": "Messages and notifications",
+            "text": "In-app messages and e-mails about validation results, mentions, comments and project updates."
+          },
+          {
+            "icon": "ph-chart-bar",
+            "color": "#2dd4bf",
+            "title": "Statistics and metadata",
+            "text": "Project and user statistics, campaigns, interests, licences and countries."
+          }
+        ],
+        "flow": [
+          {
+            "icon": "ph-siren",
+            "color": "#f472b6",
+            "title": "Activation",
+            "text": "A disaster is reported and a project is created for the affected area"
+          },
+          {
+            "icon": "ph-grid-four",
+            "color": "#60a5fa",
+            "title": "Task grid",
+            "text": "The area of interest is split into small tasks"
+          },
+          {
+            "icon": "ph-lock-key",
+            "color": "#fbbf24",
+            "title": "Mapping",
+            "text": "Volunteers lock tasks, map them and mark them mapped"
+          },
+          {
+            "icon": "ph-check-square",
+            "color": "#4ade80",
+            "title": "Validation",
+            "text": "Experienced mappers review and validate or invalidate the work"
+          },
+          {
+            "icon": "ph-map-trifold",
+            "color": "#a78bfa",
+            "title": "Map data",
+            "text": "Responders use the updated OpenStreetMap data in the field"
+          }
+        ],
+        "sample_questions": [
+          {
+            "question": "How does a mapper lock a task before working on it, and what is written to the task history?",
+            "short": "How does a mapper lock a task?",
+            "category": "Mapping",
+            "icon": "ph-lock-key",
+            "color": "amber"
+          },
+          {
+            "question": "Which checks does ProjectService.is_user_permitted_to_map run before a user may map on a project?",
+            "short": "Who may map on a project?",
+            "category": "Permissions",
+            "icon": "ph-shield-check",
+            "color": "pink"
+          },
+          {
+            "question": "What happens when a validator invalidates a task, and how is the mapper notified?",
+            "short": "What happens when a task is invalidated?",
+            "category": "Validation",
+            "icon": "ph-check-square",
+            "color": "green"
+          },
+          {
+            "question": "How does a user log in with their OpenStreetMap account?",
+            "short": "How does OpenStreetMap login work?",
+            "category": "Authentication",
+            "icon": "ph-key",
+            "color": "violet"
+          },
+          {
+            "question": "How is a project's area of interest split into tasks when a project is created?",
+            "short": "How is an area split into tasks?",
+            "category": "Projects",
+            "icon": "ph-polygon",
+            "color": "blue"
+          },
+          {
+            "question": "Which background jobs does cron_jobs.py schedule, and how does auto_unlock_tasks free tasks that stayed locked?",
+            "short": "Which background jobs run?",
+            "category": "Background jobs",
+            "icon": "ph-clock-countdown",
+            "color": "teal"
+          }
+        ],
+        "incidents": [
+          {
+            "label": "Tasks stay locked",
+            "text": "Tasks stay locked after the mapper closed the browser and nobody else can pick them up"
+          },
+          {
+            "label": "Validators get 403",
+            "text": "Validators cannot lock tasks for validation on a project, the API answers 403"
+          },
+          {
+            "label": "No invalidation e-mails",
+            "text": "Mappers are not notified when a validator invalidates their task"
+          },
+          {
+            "label": "OSM login fails",
+            "text": "Signing in with an OpenStreetMap account fails after the OAuth redirect"
+          }
+        ],
+        "code_map_examples": "MappingService, ProjectService, TaskHistory",
+        "search_examples": [
+          "How does a mapper lock a task?",
+          "Where is the OpenStreetMap login handled?",
+          "What does ValidatorService do when a task is invalidated?",
+          "How is a project's area split into tasks?",
+          "Which jobs unlock tasks that stayed locked?"
+        ]
+      }
+    },
+    {
+      "name": "self",
+      "label": "This hub's own code",
+      "url": "https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub",
+      "commit": "HEAD",
+      "languages": [
+        "python"
+      ],
+      "hidden": true,
+      "chunks": 0,
+      "default": false,
+      "about": {}
+    }
+  ]
+}

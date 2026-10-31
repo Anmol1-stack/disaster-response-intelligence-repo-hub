@@ -1,0 +1,71 @@
+{
+  "repo": "ushahidi",
+  "commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+  "scenarios": [
+    {
+      "id": "sms-flood-report",
+      "title": "A citizen texts about a flash flood",
+      "actor": "Citizen with a basic phone",
+      "icon": "ph-chat-text",
+      "story": "Amina texts “Flash flood on Mombasa Road, 3 cars stuck” to the deployment's Twilio number. Moments later it is a message in the inbox and a report waiting for a coordinator.",
+      "versions": [
+        {
+          "id": "shared",
+          "label": "Shared intake code",
+          "steps": 9
+        }
+      ],
+      "compare": false
+    },
+    {
+      "id": "web-report",
+      "title": "A volunteer submits a report from the app",
+      "actor": "Field volunteer using the web or mobile app",
+      "icon": "ph-note-pencil",
+      "story": "Joseph fills in the “Flood damage” survey and presses Submit. Today's app sends it to the V5 API; older clients used the V3 API for the same job, and both are still in the code.",
+      "versions": [
+        {
+          "id": "v5",
+          "label": "V5 API (current)",
+          "steps": 7
+        },
+        {
+          "id": "v3",
+          "label": "V3 API (older)",
+          "steps": 7
+        }
+      ],
+      "compare": true
+    },
+    {
+      "id": "csv-import",
+      "title": "A partner agency imports a spreadsheet of reports",
+      "actor": "Partner agency with an admin account",
+      "icon": "ph-file-csv",
+      "story": "After a cyclone, a partner agency shares 500 field assessments as a CSV file. An admin uploads it, matches its columns to a survey's fields and starts the import.",
+      "versions": [
+        {
+          "id": "v5",
+          "label": "V5 API (with V3 import code)",
+          "steps": 5
+        }
+      ],
+      "compare": false
+    },
+    {
+      "id": "verify-and-notify",
+      "title": "A coordinator publishes a checked report and partners are told",
+      "actor": "Coordinator in the operations room",
+      "icon": "ph-seal-check",
+      "story": "A coordinator confirms Amina's flood report with a call to the area and publishes it. The change of status reaches the partner systems through a signed webhook.",
+      "versions": [
+        {
+          "id": "v5",
+          "label": "V5 API",
+          "steps": 5
+        }
+      ],
+      "compare": false
+    }
+  ]
+}

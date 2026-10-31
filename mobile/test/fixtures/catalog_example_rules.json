@@ -1,0 +1,197 @@
+{
+  "repo": "ushahidi",
+  "endpoint": {
+    "method": "POST",
+    "path": "/v5/categories",
+    "controller": "CategoryController",
+    "action": "store",
+    "version": "v5"
+  },
+  "url": "https://your-deployment.example/api/v5/categories",
+  "needs_login": true,
+  "request_class": {
+    "name": "CategoryRequest",
+    "qualified": "Ushahidi\\Modules\\V5\\Requests\\CategoryRequest",
+    "file": "src/Ushahidi/Modules/V5/Requests/CategoryRequest.php",
+    "rules_method": "storeRules",
+    "line": 40
+  },
+  "rules": [
+    {
+      "field": "parent_id",
+      "rules": [
+        "nullable",
+        "sometimes",
+        "exists:tags,id"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": []
+    },
+    {
+      "field": "tag",
+      "rules": [
+        "required",
+        "min:2",
+        "max:255",
+        "regex:/^[\\pL\\pN\\pP ]++$/uD",
+        "unique:tags"
+      ],
+      "required": true,
+      "allowed": null,
+      "custom": []
+    },
+    {
+      "field": "slug",
+      "rules": [
+        "nullable",
+        "min:2",
+        "max:255"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": []
+    },
+    {
+      "field": "type",
+      "rules": [
+        "required",
+        "in:category,status"
+      ],
+      "required": true,
+      "allowed": [
+        "category",
+        "status"
+      ],
+      "custom": []
+    },
+    {
+      "field": "description",
+      "rules": [
+        "nullable",
+        "min:2",
+        "max:255"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": []
+    },
+    {
+      "field": "color",
+      "rules": [
+        "string",
+        "nullable",
+        "max:7"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": []
+    },
+    {
+      "field": "icon",
+      "rules": [
+        "max:20",
+        "regex:/^[\\pL\\s\\_\\-]++$/uD"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": []
+    },
+    {
+      "field": "priority",
+      "rules": [
+        "numeric"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": []
+    },
+    {
+      "field": "role",
+      "rules": [
+        "array",
+        "nullable"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": [
+        "custom check (closure)"
+      ]
+    },
+    {
+      "field": "base_language",
+      "rules": [
+        "max:255"
+      ],
+      "required": false,
+      "allowed": null,
+      "custom": []
+    }
+  ],
+  "body": {
+    "parent_id": 1,
+    "tag": "Boxes",
+    "slug": "boxes",
+    "description": "Is this a box? Awesome",
+    "type": "category",
+    "priority": 1,
+    "color": "00ff00",
+    "base_language": "en",
+    "role": [
+      "admin",
+      "user"
+    ]
+  },
+  "body_source": "test",
+  "test_example": {
+    "file": "tests/Integration/v5/tags.v5.feature",
+    "line": 3,
+    "scenario": "Creating a new Tag with a base language",
+    "as": "admin",
+    "status": 200,
+    "checks": [
+      "result.id",
+      "result.role"
+    ]
+  },
+  "outcomes": [
+    {
+      "status": 200,
+      "scenario": "Creating a new Tag with a base language",
+      "as": "admin",
+      "file": "tests/Integration/v5/tags.v5.feature",
+      "line": 3
+    },
+    {
+      "status": 200,
+      "scenario": "Creating a new Tag with a base language and translation",
+      "as": "admin",
+      "file": "tests/Integration/v5/tags.v5.feature",
+      "line": 35
+    },
+    {
+      "status": 422,
+      "scenario": "Creating a duplicate tag",
+      "as": "admin",
+      "file": "tests/Integration/v5/tags.v5.feature",
+      "line": 81
+    },
+    {
+      "status": 422,
+      "scenario": "Creating a child tag with the wrong role for its parent",
+      "as": "admin",
+      "file": "tests/Integration/v5/tags.v5.feature",
+      "line": 103
+    }
+  ],
+  "status_counts": {
+    "200": 8,
+    "422": 7
+  },
+  "curl": "curl -X POST 'https://your-deployment.example/api/v5/categories' \\\n  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' \\\n  -H 'Accept: application/json' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n  \"parent_id\": 1,\n  \"tag\": \"Boxes\",\n  \"slug\": \"boxes\",\n  \"description\": \"Is this a box? Awesome\",\n  \"type\": \"category\",\n  \"priority\": 1,\n  \"color\": \"00ff00\",\n  \"base_language\": \"en\",\n  \"role\": [\n    \"admin\",\n    \"user\"\n  ]\n}'",
+  "resource": {
+    "name": "CategoryResource",
+    "file": "src/Ushahidi/Modules/V5/Http/Resources/CategoryResource.php"
+  },
+  "source": "tests"
+}

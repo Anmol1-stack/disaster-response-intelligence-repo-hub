@@ -1,0 +1,108 @@
+{
+  "repo": "ushahidi",
+  "id": "verify-and-notify",
+  "title": "A coordinator publishes a checked report and partners are told",
+  "actor": "Coordinator in the operations room",
+  "icon": "ph-seal-check",
+  "story": "A coordinator confirms Amina's flood report with a call to the area and publishes it. The change of status reaches the partner systems through a signed webhook.",
+  "versions": [
+    {
+      "id": "v5",
+      "label": "V5 API",
+      "steps": [
+        {
+          "layer": "entry",
+          "title": "PATCH /api/v5/posts/{id} with the new status",
+          "route": "PATCH /v5/posts/{id}",
+          "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+          "symbol": "PostController::patch",
+          "what": "Only the status can be patched today (a TODO in the code says so). An unknown report gives 404, a missing status 422.",
+          "data": {
+            "status": "published"
+          },
+          "class": "PostController",
+          "method": "patch",
+          "start_line": 193,
+          "end_line": 224,
+          "found": "index",
+          "route_info": {
+            "method": "PATCH",
+            "path": "/v5/posts/{id}",
+            "file": "src/Ushahidi/Modules/V5/routes/api.php",
+            "line": 124,
+            "middleware": [
+              "auth:api",
+              "scope:posts"
+            ]
+          }
+        },
+        {
+          "layer": "check",
+          "title": "May this user change the status?",
+          "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+          "symbol": "PostPolicy::changeStatus",
+          "what": "Answered by the same V3 authorizer as an edit: the report is converted to a V3 Post entity and checked against its “update” rule.",
+          "class": "PostPolicy",
+          "method": "changeStatus",
+          "start_line": 116,
+          "end_line": 121,
+          "found": "index"
+        },
+        {
+          "layer": "store",
+          "title": "Saved inside a transaction, the event fired after it",
+          "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+          "symbol": "PostController::patch",
+          "what": "The status is saved and committed first; PostUpdatedEvent is fired only after the commit, which a comment in the code says avoids a database deadlock.",
+          "class": "PostController",
+          "method": "patch",
+          "start_line": 193,
+          "end_line": 224,
+          "found": "index"
+        },
+        {
+          "layer": "after",
+          "title": "A listener queues the webhook",
+          "file": "src/Ushahidi/Modules/V5/Listeners/PostUpdatedListener.php",
+          "symbol": "PostUpdatedListener::handle",
+          "what": "A webhook job with event type “update” is queued for the report. Nothing is sent yet: sending happens in the background.",
+          "class": "PostUpdatedListener",
+          "method": "handle",
+          "start_line": 36,
+          "end_line": 46,
+          "found": "index"
+        },
+        {
+          "layer": "reply",
+          "title": "A background command sends the signed webhook",
+          "file": "src/Ushahidi/Modules/V3/Console/WebhookCommand.php",
+          "symbol": "WebhookCommand::handle",
+          "what": "php artisan webhook:send picks up queued jobs and POSTs the report to each subscribed URL. Each request carries an X-Ushahidi-Signature made with the webhook's shared secret, so the partner can check it really came from this deployment.",
+          "data": {
+            "headers": {
+              "X-Ushahidi-Signature": "<signature of url + body>"
+            },
+            "body": {
+              "id": 128,
+              "status": "published",
+              "webhook_uuid": "…"
+            }
+          },
+          "class": "WebhookCommand",
+          "method": "handle",
+          "start_line": 78,
+          "end_line": 106,
+          "found": "index"
+        }
+      ]
+    }
+  ],
+  "layers": {
+    "entry": "Request arrives",
+    "check": "Checks",
+    "logic": "Logic",
+    "store": "Saved",
+    "after": "Side effects",
+    "reply": "Reply"
+  }
+}

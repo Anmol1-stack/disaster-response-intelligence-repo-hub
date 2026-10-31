@@ -1,0 +1,22 @@
+{
+  "chunk": {
+    "id": "1293",
+    "repo": "ushahidi",
+    "file": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php",
+    "start_line": 58,
+    "end_line": 61,
+    "namespace": "Ushahidi\\DataSource\\FrontlineSMS",
+    "class": "FrontlineSMS",
+    "method": "getServices",
+    "type": "method",
+    "score": 0.0,
+    "content": "public function getServices()\n    {\n        return [MessageType::SMS];\n    }",
+    "summary": ""
+  },
+  "explanation": "**What it does.** This method validates the incoming request and stores the message.\n\n- It reads `Body`\n- It calls `create()`\n\n```php\nreturn $message;\n```",
+  "prompt_version": "explain@v1",
+  "llm_model": "qwen/qwen3.8-27b",
+  "timings": {
+    "generation_ms": 0
+  }
+}

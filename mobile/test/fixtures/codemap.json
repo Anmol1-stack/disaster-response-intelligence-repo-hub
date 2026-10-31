@@ -1,0 +1,412 @@
+{
+  "repo": "ushahidi",
+  "nodes": [
+    {
+      "id": "reports",
+      "name": "Reports (posts)",
+      "tagline": "A report is one piece of information from the field. Everything else exists to collect, check, organise and share reports.",
+      "files": 194
+    },
+    {
+      "id": "surveys",
+      "name": "Surveys (forms)",
+      "tagline": "A survey is the questionnaire a report answers: its fields, the stages a report goes through, and who may fill it in.",
+      "files": 119
+    },
+    {
+      "id": "data-sources",
+      "name": "How reports come in (data sources)",
+      "tagline": "Reports arrive as SMS, email, tweets, WhatsApp messages or through the API; a data source turns each channel into messages, and messages into reports.",
+      "files": 91
+    },
+    {
+      "id": "access",
+      "name": "Users, roles and permissions",
+      "tagline": "Who can see and change what: user accounts, roles such as admin or user, the permissions attached to roles, and the checks that enforce them.",
+      "files": 125
+    },
+    {
+      "id": "collections",
+      "name": "Collections and saved searches",
+      "tagline": "Hand-picked sets of reports (collections) and searches saved to re-run later; both can be shared.",
+      "files": 41
+    },
+    {
+      "id": "categories",
+      "name": "Categories (tags)",
+      "tagline": "Labels that organise reports, arranged as parents and children, and who may see each one.",
+      "files": 34
+    },
+    {
+      "id": "notifications",
+      "name": "Notifications and webhooks",
+      "tagline": "Telling people and other systems when something happens: email notifications for collections and surveys, and webhooks that call another server.",
+      "files": 64
+    },
+    {
+      "id": "media",
+      "name": "Media uploads and map layers",
+      "tagline": "Photos and files attached to reports, where they are stored (local disk, cloud), and extra map layers.",
+      "files": 19
+    },
+    {
+      "id": "settings",
+      "name": "Site settings and features",
+      "tagline": "The deployment's configuration: site name, map defaults, feature switches, terms of service, languages, and hosting several sites in one installation.",
+      "files": 47
+    },
+    {
+      "id": "architecture",
+      "name": "How the code is organised",
+      "tagline": "The building blocks every feature is made of: use cases, entities and repositories, two API versions, commands and the bus, validation.",
+      "files": 449
+    }
+  ],
+  "edges": [
+    {
+      "source": "access",
+      "target": "architecture",
+      "weight": 409
+    },
+    {
+      "source": "reports",
+      "target": "architecture",
+      "weight": 329
+    },
+    {
+      "source": "surveys",
+      "target": "architecture",
+      "weight": 190
+    },
+    {
+      "source": "data-sources",
+      "target": "architecture",
+      "weight": 129
+    },
+    {
+      "source": "architecture",
+      "target": "reports",
+      "weight": 95
+    },
+    {
+      "source": "architecture",
+      "target": "access",
+      "weight": 92
+    },
+    {
+      "source": "notifications",
+      "target": "architecture",
+      "weight": 91
+    },
+    {
+      "source": "settings",
+      "target": "architecture",
+      "weight": 66
+    },
+    {
+      "source": "architecture",
+      "target": "surveys",
+      "weight": 62
+    },
+    {
+      "source": "collections",
+      "target": "architecture",
+      "weight": 56
+    },
+    {
+      "source": "categories",
+      "target": "architecture",
+      "weight": 45
+    },
+    {
+      "source": "architecture",
+      "target": "data-sources",
+      "weight": 37
+    },
+    {
+      "source": "media",
+      "target": "architecture",
+      "weight": 37
+    },
+    {
+      "source": "architecture",
+      "target": "notifications",
+      "weight": 31
+    },
+    {
+      "source": "architecture",
+      "target": "settings",
+      "weight": 28
+    },
+    {
+      "source": "reports",
+      "target": "access",
+      "weight": 28
+    },
+    {
+      "source": "architecture",
+      "target": "media",
+      "weight": 24
+    },
+    {
+      "source": "architecture",
+      "target": "collections",
+      "weight": 23
+    },
+    {
+      "source": "reports",
+      "target": "surveys",
+      "weight": 22
+    },
+    {
+      "source": "architecture",
+      "target": "categories",
+      "weight": 17
+    },
+    {
+      "source": "surveys",
+      "target": "access",
+      "weight": 13
+    },
+    {
+      "source": "reports",
+      "target": "collections",
+      "weight": 12
+    },
+    {
+      "source": "reports",
+      "target": "categories",
+      "weight": 11
+    },
+    {
+      "source": "data-sources",
+      "target": "reports",
+      "weight": 11
+    },
+    {
+      "source": "collections",
+      "target": "access",
+      "weight": 9
+    },
+    {
+      "source": "surveys",
+      "target": "reports",
+      "weight": 8
+    },
+    {
+      "source": "reports",
+      "target": "media",
+      "weight": 7
+    },
+    {
+      "source": "surveys",
+      "target": "data-sources",
+      "weight": 7
+    },
+    {
+      "source": "notifications",
+      "target": "access",
+      "weight": 6
+    },
+    {
+      "source": "data-sources",
+      "target": "access",
+      "weight": 6
+    },
+    {
+      "source": "data-sources",
+      "target": "settings",
+      "weight": 5
+    },
+    {
+      "source": "collections",
+      "target": "reports",
+      "weight": 4
+    },
+    {
+      "source": "access",
+      "target": "surveys",
+      "weight": 4
+    },
+    {
+      "source": "access",
+      "target": "categories",
+      "weight": 4
+    },
+    {
+      "source": "notifications",
+      "target": "data-sources",
+      "weight": 4
+    },
+    {
+      "source": "notifications",
+      "target": "reports",
+      "weight": 4
+    },
+    {
+      "source": "reports",
+      "target": "data-sources",
+      "weight": 4
+    },
+    {
+      "source": "access",
+      "target": "notifications",
+      "weight": 4
+    },
+    {
+      "source": "access",
+      "target": "reports",
+      "weight": 3
+    },
+    {
+      "source": "access",
+      "target": "collections",
+      "weight": 3
+    },
+    {
+      "source": "surveys",
+      "target": "categories",
+      "weight": 3
+    },
+    {
+      "source": "categories",
+      "target": "reports",
+      "weight": 3
+    },
+    {
+      "source": "access",
+      "target": "data-sources",
+      "weight": 2
+    },
+    {
+      "source": "notifications",
+      "target": "collections",
+      "weight": 2
+    },
+    {
+      "source": "access",
+      "target": "settings",
+      "weight": 2
+    },
+    {
+      "source": "categories",
+      "target": "access",
+      "weight": 2
+    },
+    {
+      "source": "media",
+      "target": "access",
+      "weight": 2
+    },
+    {
+      "source": "access",
+      "target": "media",
+      "weight": 2
+    },
+    {
+      "source": "media",
+      "target": "settings",
+      "weight": 1
+    },
+    {
+      "source": "notifications",
+      "target": "surveys",
+      "weight": 1
+    },
+    {
+      "source": "settings",
+      "target": "data-sources",
+      "weight": 1
+    },
+    {
+      "source": "settings",
+      "target": "access",
+      "weight": 1
+    },
+    {
+      "source": "reports",
+      "target": "notifications",
+      "weight": 1
+    }
+  ],
+  "files": 1417,
+  "unassigned": 234,
+  "edge_count": 5866,
+  "roles": {
+    "test": "Test",
+    "route": "Routes",
+    "console": "Console command",
+    "controller": "Controller",
+    "request": "Request check",
+    "policy": "Permission",
+    "validator": "Validator",
+    "handler": "Handler",
+    "command": "Command",
+    "query": "Query",
+    "usecase": "Use case",
+    "service": "Service",
+    "messaging": "Messaging",
+    "listener": "Listener",
+    "event": "Event",
+    "job": "Background job",
+    "repository": "Repository",
+    "model": "Model / entity",
+    "resource": "Response shape",
+    "datasource": "Data source",
+    "wiring": "Wiring",
+    "other": "Other"
+  },
+  "groups": [
+    {
+      "id": "entry",
+      "label": "Entry",
+      "roles": [
+        "route",
+        "controller",
+        "datasource",
+        "console"
+      ]
+    },
+    {
+      "id": "checks",
+      "label": "Checks",
+      "roles": [
+        "request",
+        "policy",
+        "validator"
+      ]
+    },
+    {
+      "id": "logic",
+      "label": "Logic",
+      "roles": [
+        "usecase",
+        "service",
+        "command",
+        "query",
+        "handler",
+        "event",
+        "listener",
+        "job",
+        "messaging"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Data",
+      "roles": [
+        "repository",
+        "model",
+        "resource"
+      ]
+    },
+    {
+      "id": "other",
+      "label": "Other",
+      "roles": [
+        "wiring",
+        "other"
+      ]
+    }
+  ]
+}

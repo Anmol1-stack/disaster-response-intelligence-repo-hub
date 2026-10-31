@@ -1,0 +1,126 @@
+{
+  "repo": "ushahidi",
+  "query": "PostRepository",
+  "results": [
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Entity/PostRepository.php",
+      "name": "PostRepository",
+      "area": "Contract",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 15,
+      "uses": 6
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+      "name": "PostRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 16,
+      "uses": 30
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/PostRepository.php",
+      "name": "PostRepository",
+      "area": "V5",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 10,
+      "uses": 3
+    },
+    {
+      "file": "tests/Unit/Modules/V3/Repository/PostRepositoryTest.php",
+      "name": "PostRepositoryTest",
+      "area": "V3",
+      "role": "test",
+      "group": "other",
+      "concept": null,
+      "used_by": 0,
+      "uses": 15
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Usecase/SetPostRepository.php",
+      "name": "SetPostRepository",
+      "area": "Contract",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 1,
+      "uses": 1
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Set/SetPostRepository.php",
+      "name": "SetPostRepository",
+      "area": "V5",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 5,
+      "uses": 4
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Usecase/StatsPostRepository.php",
+      "name": "StatsPostRepository",
+      "area": "Contract",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 0,
+      "uses": 1
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Usecase/UpdatePostRepository.php",
+      "name": "UpdatePostRepository",
+      "area": "Contract",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 2,
+      "uses": 0
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+      "name": "EloquentPostRepository",
+      "area": "V5",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 1,
+      "uses": 9
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Usecase/ValuesForPostRepository.php",
+      "name": "ValuesForPostRepository",
+      "area": "Contract",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 2,
+      "uses": 1
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Set/EloquentSetPostRepository.php",
+      "name": "EloquentSetPostRepository",
+      "area": "V5",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 2,
+      "uses": 4
+    },
+    {
+      "file": "tests/Unit/Modules/V5/Repository/EloquentPostRepositoryTest.php",
+      "name": "EloquentPostRepositoryTest",
+      "area": "V5",
+      "role": "test",
+      "group": "other",
+      "concept": null,
+      "used_by": 0,
+      "uses": 4
+    }
+  ]
+}
