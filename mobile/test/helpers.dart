@@ -94,10 +94,14 @@ class TestApp {
   final HubApi api;
 }
 
-/// Starts the app on an iPhone 16 Plus sized screen (430 x 932 points) against [server].
+/// Test screen: iPhone 16 Plus (430 x 932 points) by default; `--dart-define=TEST_SCREEN=iphone16`
+/// (393 x 852) or `small` (360 x 740, a small Android phone) re-runs every test on a narrower screen.
+const testScreen = String.fromEnvironment('TEST_SCREEN', defaultValue: 'iphone16plus');
+
+/// Starts the app on the [testScreen] sized screen against [server].
 Future<TestApp> pumpHub(WidgetTester tester, FakeServer server, {Map<String, Object> prefs = const {}, String? token, bool dark = true}) async {
   GoogleFonts.config.allowRuntimeFetching = false;
-  tester.view.physicalSize = const Size(1290, 2796);
+  tester.view.physicalSize = switch (testScreen) { 'iphone16' => const Size(1179, 2556), 'small' => const Size(1080, 2220), _ => const Size(1290, 2796) };
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({'theme': dark ? 'dark' : 'light', ...prefs});
@@ -134,7 +138,7 @@ Future<void> tapVisible(WidgetTester tester, Finder finder, {Finder? scrollable}
     await tester.pump(const Duration(milliseconds: 50));
   }
   await tester.ensureVisible(finder.first);
-  await tester.pump(const Duration(milliseconds: 50));
+  await settle(tester, 4); // let any scroll finish before tapping
   await tester.tap(finder.first);
   await settle(tester);
 }

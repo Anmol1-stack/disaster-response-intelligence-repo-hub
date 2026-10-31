@@ -130,14 +130,14 @@ class _InvestigateScreenState extends State<InvestigateScreen> {
           ),
         ),
         const SizedBox(height: 4),
-        Row(children: [
+        // wraps instead of overflowing on narrow screens or with a large text size
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 8, children: [
           HubSwitch(
             label: 'AI agents',
             value: _useAi,
             tooltip: 'On: the four AI agents run (about 10 AI calls, 1-3 minutes). Off: an instant rule-based trace with no AI call.',
             onChanged: (v) => setState(() => _useAi = v),
           ),
-          const Spacer(),
           SendButton(icon: 'detective', label: 'Investigate', busy: _running, tooltip: 'Investigate', onTap: () => _run()),
         ]),
         const SizedBox(height: 10),

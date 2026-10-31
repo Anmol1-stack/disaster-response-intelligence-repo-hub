@@ -178,6 +178,13 @@ flutter analyze
 flutter test
 ```
 
+The tests run on an iPhone 16 Plus sized screen (430 x 932 points). To run them on the narrower
+iPhone 16 (393 x 852):
+
+```bash
+flutter test --dart-define=TEST_SCREEN=iphone16
+```
+
 - The tests mock HTTP: no server, no AI call. Their JSON fixtures (`test/fixtures/`) were produced
   by running the real backend code; `test/fixtures/README.md` says how.
 - `lib/core/`: API client, state, helpers ported from `script.js`, fallback texts from `index.html`.
