@@ -17,7 +17,8 @@ Every tab, panel, button, chip, badge and action of the web page
 | "Code base" picker (from `/api/repos`, hidden repos and repos with 0 chunks skipped) | Drawer, under the brand | ≈ The web shows it only when `/api/stats` says `repo_picker: true`. You asked for the app to offer every feature, so it shows the picker whenever `/api/repos` exists. With a 404 it shows a note and uses the default code base. |
 | Switching code base: new chat, all caches reset, every tab reloads for that repo | Drawer picker | ✅ |
 | "Workspace" / "Project" labels | Drawer | ✅ |
-| Tabs in order: Ask, Investigate, Scenarios, Code Search, API Catalog, Concept Map, Test Dataset, History, Repository, About (same Phosphor icons) | Drawer | ✅ |
+| Tabs in order: Ask, Investigate, Scenarios, Code Search, API Catalog, Concept Map, Test Dataset, History, Repository, AI Assistants, About (same Phosphor icons) | Drawer | ✅ |
+| Badge "MCP" (AI Assistants) | Drawer | ✅ |
 | Badge "AGENTS" (Investigate), "INSTANT" (Code Search) | Drawer | ✅ |
 | Endpoint count badge (API Catalog, "–" until loaded) | Drawer | ✅ |
 | History count badge | Drawer | ✅ |
@@ -146,6 +147,7 @@ Every tab, panel, button, chip, badge and action of the web page
 | History: "N saved", Clear, items (question, time, expandable answer), empty state | History (`history.dart`) | ✅ Clear asks for confirmation. |
 | Repository: header (globe, label, tagline, summary, languages · chunks · commit), "What does this repository contain?", "How does X work?" flow, "Why is this codebase significant?" (Ushahidi), View Source on GitHub | Repository (`repository.dart`) | ✅ |
 | About: header, pills, "What is this project?", the three-step card, Key Features & How it Works, the 7-step RAG pipeline | About (`about.dart`) | ✅ |
+| AI Assistants (`GET /api/assistants`, added 2026-11-01): title and "MCP · Claude Code · Cursor · Gemini CLI" pill, subtitle, the flow (assistant → MCP server → the hub's API → the same index), the 7 MCP tools with their "no AI keys" / "uses AI keys" tag and parameters, one tab per assistant (Claude Code, Cursor, Gemini CLI) with its project file, steps, config and Copy config, Gemini's /hub:search and /hub:ask commands, the settings (HUB_URL, HUB_TOKEN, HUB_REPO) and the check command with Copy | AI Assistants (`assistants.dart`) | ✅ The flow is stacked vertically on a phone. Older server without the endpoint: a note. |
 
 ## Page-wide behaviour
 

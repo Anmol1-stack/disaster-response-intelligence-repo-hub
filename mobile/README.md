@@ -210,6 +210,9 @@ flutter test --dart-define=TEST_SCREEN=iphone16
   by running the real backend code; `test/fixtures/README.md` says how.
 - `lib/core/`: API client, state, helpers ported from `script.js`, fallback texts from `index.html`.
 - `lib/screens/`: one file per web tab, plus Settings.
+  The AI Assistants tab (`assistants.dart`) shows how Claude Code, Cursor and Gemini CLI use the
+  hub through its MCP server (`rag/hub_mcp.py` in the repository); it needs a server that has
+  `GET /api/assistants` (2026-11-01 or later) and shows a note on an older one.
 - `lib/widgets/`: cards and chips, evidence cards with their tools, Markdown, code, Mermaid.
 - `lib/theme/`: the colour tokens from `style.css` and the icon map.
 

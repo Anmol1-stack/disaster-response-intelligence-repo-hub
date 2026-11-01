@@ -11,6 +11,7 @@ import '../theme/tokens.dart';
 import '../widgets/common.dart';
 import 'about.dart';
 import 'ask.dart';
+import 'assistants.dart';
 import 'catalog.dart';
 import 'code_search.dart';
 import 'concepts.dart';
@@ -85,6 +86,7 @@ class _HubShellState extends State<HubShell> {
         HubTab.dataset => const DatasetScreen(),
         HubTab.history => const HistoryScreen(),
         HubTab.repository => const RepositoryScreen(),
+        HubTab.assistants => const AssistantsScreen(),
         HubTab.about => const AboutScreen(),
         HubTab.settings => const SettingsScreen(),
       };
@@ -244,6 +246,7 @@ class HubDrawer extends StatelessWidget {
               tile(HubTab.history, tag: Tag('${context.watch<HistoryStore>().count}')),
               label('Project'),
               tile(HubTab.repository),
+              tile(HubTab.assistants, tag: const Tag('mcp', tone: TagTone.amber)),
               tile(HubTab.about),
               label('App'),
               tile(HubTab.settings),

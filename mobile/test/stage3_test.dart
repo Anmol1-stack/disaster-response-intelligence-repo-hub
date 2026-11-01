@@ -11,7 +11,7 @@ void main() {
 
   testWidgets('opening every screen calls no AI endpoint', (tester) async {
     final app = await pumpHub(tester, FakeServer());
-    for (final tab in ['Investigate', 'Scenarios', 'Code Search', 'API Catalog', 'Concept Map', 'Test Dataset', 'History', 'Repository', 'About', 'Settings', 'Ask']) {
+    for (final tab in ['Investigate', 'Scenarios', 'Code Search', 'API Catalog', 'Concept Map', 'Test Dataset', 'History', 'Repository', 'AI Assistants', 'About', 'Settings', 'Ask']) {
       await openTab(tester, tab);
     }
     expectNoAiCalls(app.server);

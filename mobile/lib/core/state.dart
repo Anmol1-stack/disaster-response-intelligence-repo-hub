@@ -110,6 +110,7 @@ enum HubTab {
   dataset('Test Dataset', 'list-checks'),
   history('History', 'clock-counter-clockwise'),
   repository('Repository', 'github-logo'),
+  assistants('AI Assistants', 'plugs'),
   about('About', 'info'),
   settings('Settings', 'gear-six');
 
