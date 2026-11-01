@@ -1,0 +1,139 @@
+{
+  "repo": "ushahidi",
+  "target": {
+    "class": "FrontlineSMS",
+    "method": "getServices",
+    "source": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php",
+    "start_line": 58,
+    "end_line": 61,
+    "type": "method"
+  },
+  "risk": "low",
+  "reasons": [
+    "3 test files cover it (by class name or by endpoint)"
+  ],
+  "callers": [],
+  "possible_callers": 10,
+  "possible_sample": [
+    {
+      "class": "ListCommand",
+      "method": "handle",
+      "file": "src/Ushahidi/DataSource/Console/ListCommand.php",
+      "start_line": 59,
+      "end_line": 73,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    },
+    {
+      "class": "DataSourceManager",
+      "method": "getSourceForType",
+      "file": "src/Ushahidi/DataSource/DataSourceManager.php",
+      "start_line": 166,
+      "end_line": 177,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    },
+    {
+      "class": "DataProviderRepository",
+      "method": "getCollection",
+      "file": "src/Ushahidi/Modules/V3/Repository/DataProviderRepository.php",
+      "start_line": 42,
+      "end_line": 54,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    },
+    {
+      "class": "DataProviderRepository",
+      "method": "get",
+      "file": "src/Ushahidi/Modules/V3/Repository/DataProviderRepository.php",
+      "start_line": 64,
+      "end_line": 79,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    },
+    {
+      "class": "DataProviderRepository",
+      "method": "getSearchResults",
+      "file": "src/Ushahidi/Modules/V3/Repository/DataProviderRepository.php",
+      "start_line": 94,
+      "end_line": 116,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    },
+    {
+      "class": "FetchDataProviderByIdQueryHandler",
+      "method": "__invoke",
+      "file": "src/Ushahidi/Modules/V5/Actions/DataProvider/Handlers/FetchDataProviderByIdQueryHandler.php",
+      "start_line": 26,
+      "end_line": 38,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    },
+    {
+      "class": "FetchDataProviderQueryHandler",
+      "method": "__invoke",
+      "file": "src/Ushahidi/Modules/V5/Actions/DataProvider/Handlers/FetchDataProviderQueryHandler.php",
+      "start_line": 24,
+      "end_line": 40,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    },
+    {
+      "class": "FetchDataProviderQueryHandler",
+      "method": "getSource",
+      "file": "src/Ushahidi/Modules/V5/Actions/DataProvider/Handlers/FetchDataProviderQueryHandler.php",
+      "start_line": 42,
+      "end_line": 62,
+      "certainty": "possible",
+      "call": "$source->getServices"
+    }
+  ],
+  "common_name": false,
+  "endpoints": [],
+  "tests": [
+    {
+      "file": "tests/Unit/DataSource/Console/ListCommandTest.php",
+      "mentions": "class"
+    },
+    {
+      "file": "tests/Unit/DataSource/Console/OutgoingCommandTest.php",
+      "mentions": "class"
+    },
+    {
+      "file": "tests/Unit/DataSource/FrontlineSMSDataSourceTest.php",
+      "mentions": "class"
+    }
+  ],
+  "history": {
+    "commits": 4,
+    "first": "2022-08-03",
+    "last": "2022-08-16",
+    "last_author": "Wisdom Ebong",
+    "recent": [
+      {
+        "author": "Wisdom Ebong",
+        "date": "2022-08-16",
+        "sha": "d105281ce9",
+        "subject": "refactor: move factory to v3 and adjust bindings depending on usecase factories"
+      },
+      {
+        "author": "Wisdom Ebong",
+        "date": "2022-08-16",
+        "sha": "291ee33a9b",
+        "subject": "chore: create Contact interface and use where needed"
+      },
+      {
+        "author": "Wisdom Ebong",
+        "date": "2022-08-11",
+        "sha": "7a371aabae",
+        "subject": "chore: move datasource contracts back to datasource module"
+      }
+    ],
+    "top_authors": [
+      [
+        "Wisdom Ebong",
+        4
+      ]
+    ]
+  }
+}

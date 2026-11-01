@@ -1,0 +1,35 @@
+{
+  "file": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php",
+  "history": {
+    "commits": 4,
+    "first": "2022-08-03",
+    "last": "2022-08-16",
+    "last_author": "Wisdom Ebong",
+    "recent": [
+      {
+        "author": "Wisdom Ebong",
+        "date": "2022-08-16",
+        "sha": "d105281ce9",
+        "subject": "refactor: move factory to v3 and adjust bindings depending on usecase factories"
+      },
+      {
+        "author": "Wisdom Ebong",
+        "date": "2022-08-16",
+        "sha": "291ee33a9b",
+        "subject": "chore: create Contact interface and use where needed"
+      },
+      {
+        "author": "Wisdom Ebong",
+        "date": "2022-08-11",
+        "sha": "7a371aabae",
+        "subject": "chore: move datasource contracts back to datasource module"
+      }
+    ],
+    "top_authors": [
+      [
+        "Wisdom Ebong",
+        4
+      ]
+    ]
+  }
+}

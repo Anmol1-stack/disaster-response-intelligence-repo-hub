@@ -1,0 +1,73 @@
+{
+  "repo": "ushahidi",
+  "endpoint": {
+    "method": "POST",
+    "path": "/v3/collections/{set_id}/posts",
+    "controller": "PostsController",
+    "action": "store",
+    "version": "v3"
+  },
+  "url": "https://your-deployment.example/api/v3/collections/1/posts",
+  "needs_login": false,
+  "request_class": null,
+  "rules": [],
+  "body": {
+    "id": 95
+  },
+  "body_source": "test",
+  "test_example": {
+    "file": "tests/Integration/collections/posts.feature",
+    "line": 4,
+    "scenario": "Adding a new Post to a Collection",
+    "as": "anonymous",
+    "status": 200,
+    "checks": [
+      "id"
+    ]
+  },
+  "outcomes": [
+    {
+      "status": 200,
+      "scenario": "Adding a new Post to a Collection",
+      "as": "anonymous",
+      "file": "tests/Integration/collections/posts.feature",
+      "line": 4
+    },
+    {
+      "status": 200,
+      "scenario": "Admin can add a post to a collection",
+      "as": "admin",
+      "file": "tests/Integration/collections/posts.feature",
+      "line": 102
+    },
+    {
+      "status": 403,
+      "scenario": "Adding a post we cannot access to a collection fails",
+      "as": "logged-in user",
+      "file": "tests/Integration/collections/posts.feature",
+      "line": 73
+    },
+    {
+      "status": 403,
+      "scenario": "Adding a post to a collection we cannot access fails",
+      "as": "logged-in user",
+      "file": "tests/Integration/collections/posts.feature",
+      "line": 87
+    },
+    {
+      "status": 422,
+      "scenario": "Add nonexistent post to collection fails",
+      "as": "anonymous",
+      "file": "tests/Integration/collections/posts.feature",
+      "line": 19
+    }
+  ],
+  "status_counts": {
+    "200": 2,
+    "403": 2,
+    "422": 1
+  },
+  "curl": "curl -X POST 'https://your-deployment.example/api/v3/collections/1/posts' \\\n  -H 'Accept: application/json' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n  \"id\": 95\n}'",
+  "resource": null,
+  "source": "tests"
+}

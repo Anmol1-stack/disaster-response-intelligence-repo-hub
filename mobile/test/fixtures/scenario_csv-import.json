@@ -1,0 +1,163 @@
+{
+  "repo": "ushahidi",
+  "id": "csv-import",
+  "title": "A partner agency imports a spreadsheet of reports",
+  "actor": "Partner agency with an admin account",
+  "icon": "ph-file-csv",
+  "story": "After a cyclone, a partner agency shares 500 field assessments as a CSV file. An admin uploads it, matches its columns to a survey's fields and starts the import.",
+  "versions": [
+    {
+      "id": "v5",
+      "label": "V5 API (with V3 import code)",
+      "steps": [
+        {
+          "layer": "entry",
+          "title": "Upload the file: POST /api/v5/csv",
+          "route": "POST /v5/csv",
+          "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+          "symbol": "CSVController::store",
+          "what": "CSVRequest checks the upload, a CreateCSVCommand stores the file and its column names, and the policy must allow the user to import (login required).",
+          "data": {
+            "columns": [
+              "Date",
+              "District",
+              "Damage",
+              "Latitude",
+              "Longitude",
+              "Status"
+            ],
+            "filename": "cyclone-assessments.csv"
+          },
+          "class": "CSVController",
+          "method": "store",
+          "start_line": 61,
+          "end_line": 67,
+          "found": "index",
+          "route_info": {
+            "method": "POST",
+            "path": "/v5/csv",
+            "file": "src/Ushahidi/Modules/V5/routes/api.php",
+            "line": 441,
+            "middleware": [
+              "scope:csv",
+              "auth:api",
+              "expiration"
+            ]
+          }
+        },
+        {
+          "layer": "logic",
+          "title": "Match columns to survey fields: PUT /api/v5/csv/{id}",
+          "route": "PUT /v5/csv/{id}",
+          "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+          "symbol": "CSVController::update",
+          "what": "The admin's mapping (maps_to) says which column fills which survey field. Fixed values, the same for every row (the survey, a status, tags, who may see the reports), are saved with it.",
+          "data": {
+            "maps_to": [
+              "<date field>",
+              "<district field>",
+              "<damage field>",
+              "<location field>.lat",
+              "<location field>.lon",
+              null
+            ],
+            "fixed": {
+              "form": 3,
+              "status": "published",
+              "tags": [
+                "cyclone"
+              ],
+              "published_to": [
+                "admin"
+              ]
+            }
+          },
+          "class": "CSVController",
+          "method": "update",
+          "start_line": 77,
+          "end_line": 85,
+          "found": "index",
+          "route_info": {
+            "method": "PUT",
+            "path": "/v5/csv/{id}",
+            "file": "src/Ushahidi/Modules/V5/routes/api.php",
+            "line": 442,
+            "middleware": [
+              "scope:csv",
+              "auth:api",
+              "expiration"
+            ]
+          }
+        },
+        {
+          "layer": "logic",
+          "title": "Start the import: POST /api/v5/csv/{id}/import",
+          "route": "POST /v5/csv/{id}/import",
+          "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+          "symbol": "CSVController::import",
+          "what": "It reads the stored file, sets up a transformer with the columns, the mapping and the fixed values, marks the job PENDING, and hands all rows to the V3 Import listener. A comment in the code says this call into V3 should be retired.",
+          "data": {
+            "result": {
+              "import": "PENDING"
+            }
+          },
+          "class": "CSVController",
+          "method": "import",
+          "start_line": 107,
+          "end_line": 157,
+          "found": "index",
+          "route_info": {
+            "method": "POST",
+            "path": "/v5/csv/{id}/import",
+            "file": "src/Ushahidi/Modules/V5/routes/api.php",
+            "line": 444,
+            "middleware": [
+              "scope:csv",
+              "auth:api",
+              "expiration"
+            ]
+          }
+        },
+        {
+          "layer": "store",
+          "title": "Each row becomes a report in a new collection",
+          "file": "src/Ushahidi/Modules/V3/Listener/Import.php",
+          "symbol": "Import::handle",
+          "what": "A collection named after the file is created. For each row: transform it into a report, turn an empty or “under review” status into draft, save it with the post repository and add it to the collection. At the end the job is marked SUCCESS with the processed and error counts.",
+          "data": {
+            "status": "SUCCESS",
+            "collection_id": 41,
+            "processed": 500,
+            "errors": 0
+          },
+          "watch": "If saving a row fails, the error is counted, but the loop still adds $id to the collection, and $id still holds the previous row's report (nothing at all on the first row). Failed rows are also counted as processed.",
+          "class": "Import",
+          "method": "handle",
+          "start_line": 36,
+          "end_line": 89,
+          "found": "index"
+        },
+        {
+          "layer": "after",
+          "title": "Each saved report queues a webhook",
+          "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+          "symbol": "PostRepository::create",
+          "what": "Rows are saved through the same repository method as SMS reports, so each imported report emits a “create” event and partner systems are told, one webhook job per row.",
+          "class": "PostRepository",
+          "method": "create",
+          "start_line": 1190,
+          "end_line": 1249,
+          "found": "index"
+        }
+      ]
+    }
+  ],
+  "layers": {
+    "entry": "Request arrives",
+    "check": "Checks",
+    "logic": "Logic",
+    "store": "Saved",
+    "after": "Side effects",
+    "reply": "Reply"
+  }
+}

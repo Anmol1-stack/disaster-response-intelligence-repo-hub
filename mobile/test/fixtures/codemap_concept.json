@@ -1,0 +1,329 @@
+{
+  "repo": "ushahidi",
+  "concept": "reports",
+  "total": 194,
+  "nodes": [
+    {
+      "file": "src/Ushahidi/Modules/V5/Models/Post/Post.php",
+      "name": "Post",
+      "area": "V5",
+      "role": "model",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 36,
+      "uses": 28
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+      "name": "PostRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 16,
+      "uses": 30
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+      "name": "PostController",
+      "area": "V5",
+      "role": "controller",
+      "group": "entry",
+      "concept": "reports",
+      "used_by": 2,
+      "uses": 38
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Entity/PostRepository.php",
+      "name": "PostRepository",
+      "area": "Contract",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 15,
+      "uses": 6
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/ExportJobRepository.php",
+      "name": "ExportJobRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 7,
+      "uses": 14
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Post/ExportPost.php",
+      "name": "ExportPost",
+      "area": "Core",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 5,
+      "uses": 14
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/ValueFactory.php",
+      "name": "ValueFactory",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 4,
+      "uses": 15
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/HXL/SendHXLUsecase.php",
+      "name": "SendHXLUsecase",
+      "area": "Core",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 2,
+      "uses": 16
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Models/PostValues/PostValue.php",
+      "name": "PostValue",
+      "area": "V5",
+      "role": "model",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 13,
+      "uses": 5
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+      "name": "CSVController",
+      "area": "V5",
+      "role": "controller",
+      "group": "entry",
+      "concept": "reports",
+      "used_by": 0,
+      "uses": 17
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/HXL/HXLRepository.php",
+      "name": "HXLRepository",
+      "area": "V5",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 9,
+      "uses": 8
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/ValueRepository.php",
+      "name": "ValueRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 11,
+      "uses": 5
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+      "name": "PostPolicy",
+      "area": "V5",
+      "role": "policy",
+      "group": "checks",
+      "concept": "reports",
+      "used_by": 1,
+      "uses": 15
+    },
+    {
+      "file": "src/Ushahidi/Core/Tool/Authorizer/ExportJobAuthorizer.php",
+      "name": "ExportJobAuthorizer",
+      "area": "Core",
+      "role": "policy",
+      "group": "checks",
+      "concept": "reports",
+      "used_by": 6,
+      "uses": 9
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Post/ImportPost.php",
+      "name": "ImportPost",
+      "area": "Core",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 3,
+      "uses": 12
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Controllers/HXLController.php",
+      "name": "HXLController",
+      "area": "V5",
+      "role": "controller",
+      "group": "entry",
+      "concept": "reports",
+      "used_by": 0,
+      "uses": 15
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Resources/Post/PostResource.php",
+      "name": "PostResource",
+      "area": "V5",
+      "role": "resource",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 4,
+      "uses": 10
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Resources/PostResource.php",
+      "name": "PostResource",
+      "area": "V5",
+      "role": "resource",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 4,
+      "uses": 10
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Policies/CollectionPostPolicy.php",
+      "name": "CollectionPostPolicy",
+      "area": "V5",
+      "role": "policy",
+      "group": "checks",
+      "concept": "reports",
+      "used_by": 1,
+      "uses": 13
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Entity/ExportJobRepository.php",
+      "name": "ExportJobRepository",
+      "area": "Contract",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 9,
+      "uses": 4
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/CSVRepository.php",
+      "name": "CSVRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 6,
+      "uses": 7
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/LockRepository.php",
+      "name": "LockRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 5,
+      "uses": 8
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionPostController.php",
+      "name": "CollectionPostController",
+      "area": "V5",
+      "role": "controller",
+      "group": "entry",
+      "concept": "reports",
+      "used_by": 0,
+      "uses": 13
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Policies/CSVPolicy.php",
+      "name": "CSVPolicy",
+      "area": "V5",
+      "role": "policy",
+      "group": "checks",
+      "concept": "reports",
+      "used_by": 1,
+      "uses": 12
+    }
+  ],
+  "edges": [
+    {
+      "source": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+      "target": "src/Ushahidi/Contracts/Repository/Entity/PostRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/Post/LockRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/Post/ValueFactory.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+      "target": "src/Ushahidi/Modules/V5/Http/Resources/Post/PostResource.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+      "target": "src/Ushahidi/Modules/V5/Http/Resources/PostResource.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+      "target": "src/Ushahidi/Modules/V5/Models/Post/Post.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V3/Repository/ExportJobRepository.php",
+      "target": "src/Ushahidi/Contracts/Repository/Entity/ExportJobRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V3/Repository/ExportJobRepository.php",
+      "target": "src/Ushahidi/Contracts/Repository/Entity/PostRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V3/Repository/ExportJobRepository.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/PostRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Core/Usecase/Post/ExportPost.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/ExportJobRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Core/Usecase/HXL/SendHXLUsecase.php",
+      "target": "src/Ushahidi/Contracts/Repository/Entity/ExportJobRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Core/Usecase/HXL/SendHXLUsecase.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/ExportJobRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Models/PostValues/PostValue.php",
+      "target": "src/Ushahidi/Modules/V5/Models/Post/Post.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/CSVRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/PostRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+      "target": "src/Ushahidi/Modules/V5/Models/Post/Post.php"
+    },
+    {
+      "source": "src/Ushahidi/Core/Usecase/Post/ImportPost.php",
+      "target": "src/Ushahidi/Modules/V3/Repository/CSVRepository.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Resources/Post/PostResource.php",
+      "target": "src/Ushahidi/Modules/V5/Models/Post/Post.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Resources/PostResource.php",
+      "target": "src/Ushahidi/Modules/V5/Models/Post/Post.php"
+    },
+    {
+      "source": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionPostController.php",
+      "target": "src/Ushahidi/Modules/V5/Http/Resources/Post/PostResource.php"
+    }
+  ]
+}

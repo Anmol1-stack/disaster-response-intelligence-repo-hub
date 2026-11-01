@@ -1,0 +1,170 @@
+{
+  "repo": "ushahidi",
+  "id": "sms-flood-report",
+  "title": "A citizen texts about a flash flood",
+  "actor": "Citizen with a basic phone",
+  "icon": "ph-chat-text",
+  "story": "Amina texts “Flash flood on Mombasa Road, 3 cars stuck” to the deployment's Twilio number. Moments later it is a message in the inbox and a report waiting for a coordinator.",
+  "versions": [
+    {
+      "id": "shared",
+      "label": "Shared intake code",
+      "note": "Incoming SMS does not go through the V3 or V5 API: every SMS provider uses the same intake code, so there is one path for both.",
+      "steps": [
+        {
+          "layer": "entry",
+          "title": "Twilio forwards the text to the platform",
+          "file": "src/Ushahidi/DataSource/Twilio/Twilio.php",
+          "symbol": "Twilio::registerRoutes",
+          "what": "Each SMS provider registers its own webhook. Twilio's is POST /sms/twilio, and Twilio calls it once for every text that reaches the number.",
+          "data": {
+            "From": "+254712345678",
+            "To": "+254700000123",
+            "Body": "Flash flood on Mombasa Road, 3 cars stuck",
+            "MessageSid": "SM2c1f…",
+            "AccountSid": "AC…"
+          },
+          "class": "Twilio",
+          "method": "registerRoutes",
+          "start_line": 139,
+          "end_line": 143,
+          "found": "index"
+        },
+        {
+          "layer": "check",
+          "title": "The Twilio handler checks the caller and cleans the numbers",
+          "file": "src/Ushahidi/DataSource/Twilio/TwilioController.php",
+          "symbol": "TwilioController::handleRequest",
+          "what": "A wrong AccountSid is refused with 403. It tells WhatsApp apart from plain SMS and removes spaces, dashes and brackets from the phone numbers, because that is how the database stores them.",
+          "data": {
+            "type": "sms",
+            "from": "+254712345678",
+            "to": "+254700000123",
+            "contact_type": "phone",
+            "message": "Flash flood on Mombasa Road, 3 cars stuck",
+            "data_source_message_id": "SM2c1f…"
+          },
+          "class": "TwilioController",
+          "method": "handleRequest",
+          "start_line": 27,
+          "end_line": 83,
+          "found": "index"
+        },
+        {
+          "layer": "logic",
+          "title": "Shared data-source code adds the survey settings",
+          "file": "src/Ushahidi/DataSource/DataSourceController.php",
+          "symbol": "DataSourceController::save",
+          "what": "Every provider's handler ends here. It adds which survey incoming texts should fill (the source's inbound form) and which survey field gets the title, message, date and location, then passes everything to storage.",
+          "data": {
+            "source": "twilio",
+            "inbound_form_id": 2,
+            "inbound_fields": {
+              "Message": "<key of the survey's description field>"
+            }
+          },
+          "class": "DataSourceController",
+          "method": "save",
+          "start_line": 89,
+          "end_line": 113,
+          "found": "index"
+        },
+        {
+          "layer": "logic",
+          "title": "Storage runs the “receive message” use case",
+          "file": "src/Ushahidi/DataSource/DataSourceStorage.php",
+          "symbol": "DataSourceStorage::receive",
+          "what": "It packs the message into a payload and runs ReceiveMessage. Failures become clear replies to the provider: 404 not found, 403 not allowed, 422 invalid, 400 bad request, 500 anything else.",
+          "class": "DataSourceStorage",
+          "method": "receive",
+          "start_line": 50,
+          "end_line": 109,
+          "found": "index"
+        },
+        {
+          "layer": "store",
+          "title": "The sender becomes a contact and the message is saved",
+          "file": "src/Ushahidi/Core/Usecase/Message/ReceiveMessage.php",
+          "symbol": "ReceiveMessage::interact",
+          "what": "The message is validated, then the phone number is looked up: a first-time sender is saved as a new contact. The message is stored in the inbox with that contact, and a “message.receive” event is fired.",
+          "data": {
+            "message_id": 812,
+            "contact_id": 57,
+            "event": "message.receive"
+          },
+          "class": "ReceiveMessage",
+          "method": "interact",
+          "start_line": 64,
+          "end_line": 109,
+          "found": "index"
+        },
+        {
+          "layer": "after",
+          "title": "Two listeners are waiting for that event",
+          "file": "src/Ushahidi/Modules/V3/EventSubscriber.php",
+          "symbol": "EventSubscriber::subscribe",
+          "what": "One handles targeted surveys (questions sent to a list of contacts). The other, CreatePostFromMessage, turns an ordinary message into a report.",
+          "class": "EventSubscriber",
+          "method": "subscribe",
+          "start_line": 18,
+          "end_line": 34,
+          "found": "index"
+        },
+        {
+          "layer": "logic",
+          "title": "The text is turned into a report",
+          "file": "src/Ushahidi/Modules/V3/Listener/CreatePostFromMessage.php",
+          "symbol": "CreatePostFromMessage::createPost",
+          "what": "The message text becomes the report's content. If the source is linked to a survey, the title, message, date and any location point are also copied into that survey's fields.",
+          "data": {
+            "title": null,
+            "content": "Flash flood on Mombasa Road, 3 cars stuck",
+            "form_id": 2,
+            "values": {
+              "<description field key>": [
+                "Flash flood on Mombasa Road, 3 cars stuck"
+              ]
+            }
+          },
+          "class": "CreatePostFromMessage",
+          "method": "createPost",
+          "start_line": 62,
+          "end_line": 104,
+          "found": "index"
+        },
+        {
+          "layer": "store",
+          "title": "The report is saved",
+          "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+          "symbol": "PostRepository::create",
+          "what": "It fills in the creation time and a post date (now, if the message had none), writes the report and its field values, and emits a “create” event that queues webhooks for partner systems.",
+          "class": "PostRepository",
+          "method": "create",
+          "start_line": 1190,
+          "end_line": 1249,
+          "found": "index"
+        },
+        {
+          "layer": "reply",
+          "title": "The message is linked to its report",
+          "file": "src/Ushahidi/Modules/V3/Listener/CreatePostFromMessage.php",
+          "symbol": "CreatePostFromMessage::handle",
+          "what": "The new report's id is stored on the message, so the inbox shows which report each text became. If the contact is in the middle of a targeted survey, no report is made: that listener handles the reply instead.",
+          "class": "CreatePostFromMessage",
+          "method": "handle",
+          "start_line": 36,
+          "end_line": 56,
+          "found": "index"
+        }
+      ]
+    }
+  ],
+  "layers": {
+    "entry": "Request arrives",
+    "check": "Checks",
+    "logic": "Logic",
+    "store": "Saved",
+    "after": "Side effects",
+    "reply": "Reply"
+  }
+}

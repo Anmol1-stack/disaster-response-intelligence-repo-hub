@@ -1,0 +1,22 @@
+{
+  "repo": "ushahidi",
+  "endpoint": {
+    "method": "GET",
+    "path": "/",
+    "controller": "IndexController",
+    "action": "index",
+    "version": ""
+  },
+  "url": "https://your-deployment.example/",
+  "needs_login": false,
+  "request_class": null,
+  "rules": [],
+  "body": null,
+  "body_source": null,
+  "test_example": null,
+  "outcomes": [],
+  "status_counts": {},
+  "curl": "curl -X GET 'https://your-deployment.example/' \\\n  -H 'Accept: application/json'",
+  "resource": null,
+  "source": "tests"
+}

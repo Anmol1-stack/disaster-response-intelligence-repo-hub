@@ -1,0 +1,383 @@
+{
+  "repo": "ushahidi",
+  "node": {
+    "file": "src/Ushahidi/Contracts/Repository/Entity/PostRepository.php",
+    "name": "PostRepository",
+    "area": "Contract",
+    "role": "repository",
+    "group": "data",
+    "concept": "reports",
+    "used_by": 15,
+    "uses": 6
+  },
+  "upstream": [
+    {
+      "file": "src/Ushahidi/Modules/V2/Console/ImportFromV2Command.php",
+      "name": "ImportFromV2Command",
+      "area": "V2",
+      "role": "console",
+      "group": "entry",
+      "concept": "architecture",
+      "used_by": 1,
+      "uses": 14
+    },
+    {
+      "file": "app/Console/Commands/SavedSearchCommand.php",
+      "name": "SavedSearchCommand",
+      "area": "App",
+      "role": "console",
+      "group": "entry",
+      "concept": "collections",
+      "used_by": 0,
+      "uses": 3
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Console/WebhookCommand.php",
+      "name": "WebhookCommand",
+      "area": "V3",
+      "role": "console",
+      "group": "entry",
+      "concept": "notifications",
+      "used_by": 1,
+      "uses": 8
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Validator/Set/Post/Create.php",
+      "name": "Create",
+      "area": "V3",
+      "role": "validator",
+      "group": "checks",
+      "concept": null,
+      "used_by": 2,
+      "uses": 3
+    },
+    {
+      "file": "src/Ushahidi/Core/Tool/Authorizer/PostAuthorizer.php",
+      "name": "PostAuthorizer",
+      "area": "Core",
+      "role": "policy",
+      "group": "checks",
+      "concept": "access",
+      "used_by": 13,
+      "uses": 14
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Validator/Post/Lock/Update.php",
+      "name": "Update",
+      "area": "V3",
+      "role": "validator",
+      "group": "checks",
+      "concept": null,
+      "used_by": 2,
+      "uses": 3
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Listener/ContactListener.php",
+      "name": "ContactListener",
+      "area": "V3",
+      "role": "listener",
+      "group": "logic",
+      "concept": null,
+      "used_by": 2,
+      "uses": 15
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Listener/CreatePostFromMessage.php",
+      "name": "CreatePostFromMessage",
+      "area": "V3",
+      "role": "listener",
+      "group": "logic",
+      "concept": null,
+      "used_by": 1,
+      "uses": 4
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Post/Concerns/FindPost.php",
+      "name": "FindPost",
+      "area": "Core",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 4,
+      "uses": 2
+    },
+    {
+      "file": "src/Ushahidi/Modules/V2/Jobs/ImportIncidents.php",
+      "name": "ImportIncidents",
+      "area": "V2",
+      "role": "job",
+      "group": "logic",
+      "concept": "architecture",
+      "used_by": 1,
+      "uses": 6
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/Post/Concerns/PostLock.php",
+      "name": "PostLock",
+      "area": "Core",
+      "role": "usecase",
+      "group": "logic",
+      "concept": "reports",
+      "used_by": 3,
+      "uses": 3
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Transformer/CSVPostTransformer.php",
+      "name": "CSVPostTransformer",
+      "area": "V3",
+      "role": "resource",
+      "group": "data",
+      "concept": null,
+      "used_by": 3,
+      "uses": 3
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/ExportJobRepository.php",
+      "name": "ExportJobRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 7,
+      "uses": 14
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+      "name": "PostRepository",
+      "area": "V3",
+      "role": "repository",
+      "group": "data",
+      "concept": "reports",
+      "used_by": 16,
+      "uses": 30
+    }
+  ],
+  "upstream_total": 15,
+  "downstream": [
+    {
+      "file": "src/Ushahidi/Contracts/Repository/CreateRepository.php",
+      "name": "CreateRepository",
+      "area": "Contract",
+      "role": "repository",
+      "group": "data",
+      "concept": "architecture",
+      "used_by": 13,
+      "uses": 2
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/SearchRepository.php",
+      "name": "SearchRepository",
+      "area": "Contract",
+      "role": "repository",
+      "group": "data",
+      "concept": "architecture",
+      "used_by": 16,
+      "uses": 2
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/UpdateRepository.php",
+      "name": "UpdateRepository",
+      "area": "Contract",
+      "role": "repository",
+      "group": "data",
+      "concept": "architecture",
+      "used_by": 12,
+      "uses": 2
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Entity.php",
+      "name": "Entity",
+      "area": "Contract",
+      "role": "other",
+      "group": "other",
+      "concept": "architecture",
+      "used_by": 140,
+      "uses": 0
+    },
+    {
+      "file": "src/Ushahidi/Contracts/EntityCreate.php",
+      "name": "EntityCreate",
+      "area": "Contract",
+      "role": "other",
+      "group": "other",
+      "concept": "architecture",
+      "used_by": 9,
+      "uses": 1
+    },
+    {
+      "file": "src/Ushahidi/Contracts/EntityCreateMany.php",
+      "name": "EntityCreateMany",
+      "area": "Contract",
+      "role": "other",
+      "group": "other",
+      "concept": "architecture",
+      "used_by": 8,
+      "uses": 0
+    }
+  ],
+  "downstream_total": 6,
+  "blast": {
+    "risk": "high",
+    "reasons": [
+      "15 files use it directly",
+      "20 API endpoints lead to it within two steps",
+      "background work in reach (9: listeners, jobs, console commands)",
+      "2 test files refer to it"
+    ],
+    "direct": 15,
+    "two_steps": 53,
+    "by_role": [
+      {
+        "role": "usecase",
+        "label": "Use case",
+        "count": 10
+      },
+      {
+        "role": "validator",
+        "label": "Validator",
+        "count": 7
+      },
+      {
+        "role": "other",
+        "label": "Other",
+        "count": 6
+      },
+      {
+        "role": "console",
+        "label": "Console command",
+        "count": 5
+      },
+      {
+        "role": "repository",
+        "label": "Repository",
+        "count": 4
+      },
+      {
+        "role": "resource",
+        "label": "Response shape",
+        "count": 4
+      },
+      {
+        "role": "wiring",
+        "label": "Wiring",
+        "count": 4
+      },
+      {
+        "role": "model",
+        "label": "Model / entity",
+        "count": 4
+      },
+      {
+        "role": "listener",
+        "label": "Listener",
+        "count": 3
+      },
+      {
+        "role": "controller",
+        "label": "Controller",
+        "count": 3
+      },
+      {
+        "role": "policy",
+        "label": "Permission",
+        "count": 2
+      },
+      {
+        "role": "job",
+        "label": "Background job",
+        "count": 1
+      }
+    ],
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/v3/csv/{id}/import",
+        "controller": "CSVImportController",
+        "action": "store"
+      },
+      {
+        "method": "GET",
+        "path": "/v5/csv",
+        "controller": "CSVController",
+        "action": "index"
+      },
+      {
+        "method": "POST",
+        "path": "/v5/csv",
+        "controller": "CSVController",
+        "action": "store"
+      },
+      {
+        "method": "DELETE",
+        "path": "/v5/csv/{id}",
+        "controller": "CSVController",
+        "action": "delete"
+      },
+      {
+        "method": "GET",
+        "path": "/v5/csv/{id}",
+        "controller": "CSVController",
+        "action": "show"
+      },
+      {
+        "method": "PUT",
+        "path": "/v5/csv/{id}",
+        "controller": "CSVController",
+        "action": "update"
+      },
+      {
+        "method": "POST",
+        "path": "/v5/csv/{id}/import",
+        "controller": "CSVController",
+        "action": "import"
+      },
+      {
+        "method": "GET",
+        "path": "/v5/posts",
+        "controller": "PostController",
+        "action": "index"
+      },
+      {
+        "method": "POST",
+        "path": "/v5/posts",
+        "controller": "PostController",
+        "action": "store"
+      },
+      {
+        "method": "POST",
+        "path": "/v5/posts/bulk",
+        "controller": "PostController",
+        "action": "bulkOperation"
+      },
+      {
+        "method": "GET",
+        "path": "/v5/posts/geojson",
+        "controller": "PostController",
+        "action": "indexGeoJson"
+      },
+      {
+        "method": "GET",
+        "path": "/v5/posts/geojson/{zoom}/{x}/{y}",
+        "controller": "PostController",
+        "action": "indexGeoJsonWithZoom"
+      }
+    ],
+    "endpoint_total": 20,
+    "tests": [
+      "tests/Unit/Core/Usecase/ReceiveMessageTest.php",
+      "tests/Unit/Modules/V3/Listener/CreatePostFromMessageTest.php"
+    ],
+    "test_total": 2,
+    "side_effects": [
+      "ContactListener",
+      "CreatePostFromMessage",
+      "EventSubscriber",
+      "ImportFromV2Command",
+      "ImportIncidents",
+      "NotificationCommand",
+      "ObfuscateDataCommand",
+      "SavedSearchCommand",
+      "WebhookCommand"
+    ]
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "answer": {
+    "simple": "Incoming SMS reports arrive at the Twilio controller, which turns the request into a message and hands it to the data source's `receive()` method (SOURCE 1). The message is then saved as a post (SOURCE 2).",
+    "technical": "### Flow\n\n1. `TwilioController::receive` reads `From` and `Body` from the request (SOURCE 1).\n2. The message is stored through the `MessageRepository` (SOURCE 2).\n\n```php\n$message = $request->input('Body');\n```\n\nSee [the Twilio docs](https://www.twilio.com/docs/messaging) for the webhook format. <script>alert(1)</script>",
+    "diagram_type": null,
+    "diagram_code": "flowchart TD\n  A[Twilio webhook] --> B[TwilioController::receive]\n  B --> C[MessageRepository::create]\n  C --> D[(messages)]",
+    "fallback_diagram_code": "graph TD\n    Q[\"Your question\"]\n    U1[\"file\"]\n    F1[\"cors.php:1\"]\n    Q --> U1\n    U1 -. defined in .-> F1\n    U2[\"RateLimiter::__construct\"]\n    F2[\"RateLimiter.php:31\"]\n    Q --> U2\n    U2 -. defined in .-> F2\n    U3[\"Task 2: Export data from the filter pane\"]\n    F3[\"user-testing-script-examples.md:58\"]\n    Q --> U3\n    U3 -. defined in .-> F3",
+    "citations": {
+      "cited": [
+        1,
+        2
+      ],
+      "invalid": [],
+      "cited_files": [
+        "config/cors.php",
+        "src/Ushahidi/Core/Tool/RateLimiter.php"
+      ],
+      "uncited_sources": [
+        3
+      ],
+      "grounded": true
+    }
+  },
+  "sources": [
+    {
+      "id": "182",
+      "repo": "ushahidi",
+      "file": "config/cors.php",
+      "start_line": 1,
+      "end_line": 60,
+      "namespace": "",
+      "class": "",
+      "method": "",
+      "type": "file",
+      "score": 0.4405,
+      "content": "<?php\n\nreturn [\n\n    /*\n    |--------------------------------------------------------------------------\n    | Laravel CORS Options\n    |--------------------------------------------------------------------------\n    |\n    | The allowed_methods and allowed_headers options are case-insensitive.\n    |\n    | You don't need to provide both allowed_origins and allowed_origins_patterns.\n    | If one of the strings passed matches, it is considered a valid origin.\n    |\n    | If ['*'] is provided to allowed_methods, allowed_origins or allowed_headers\n    | all methods / origins / headers are allowed.\n    |\n    */\n\n    /*\n     * You can enable CORS for 1 or multiple paths.\n     * Example: ['api/*']\n     */\n    'paths' => ['api/*', 'oauth/*'],\n\n    /*\n    * Matches the request method. `['*']` allows all methods.\n    */\n    'allowed_methods' => ['*'],\n\n    /*\n     * Matches the request origin. `['*']` allows all origins. Wildcards can be used, eg `*.mydomain.com`\n     */\n    'allowed_origins' => ['*'],\n\n    /*\n     * Patterns that can be used with `preg_match` to match the origin.\n     */\n    'allowed_origins_patterns' => [],\n\n    /*\n     * Sets the Access-Control-Allow-Headers response header. `['*']` allows all headers.\n     */\n    'allowed_headers' => ['Authorization', 'Content-Type', 'Accept'],\n\n    /*\n     * Sets the Access-Control-Expose-Headers response header with these headers.\n     */\n    'exposed_headers' => [],\n\n    /*\n     * Sets the Access-Control-Max-Age response header when > 0.\n     */\n    'max_age' => 0,\n\n    /*\n     * Sets the Access-Control-Allow-Credentials header.\n     */\n    'supports_credentials' => true,\n];\n",
+      "summary": "",
+      "why": {
+        "similarity": 0.4405,
+        "distance": 0.5595,
+        "exact_identifier_score": 0,
+        "identifier_matches": [],
+        "code_matches": [],
+        "structural_matches": [],
+        "implementation_score": 0,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 3,
+        "hybrid_rank": 3,
+        "final_rank": 1,
+        "reranked_by_llm": true
+      },
+      "in_prompt": true
+    },
+    {
+      "id": "922",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/Core/Tool/RateLimiter.php",
+      "start_line": 31,
+      "end_line": 37,
+      "namespace": "Ushahidi\\Core\\Tool",
+      "class": "RateLimiter",
+      "method": "__construct",
+      "type": "method",
+      "score": 0.6093,
+      "content": "public function __construct(Flap $flap, ThrottlingStrategyInterface $throttlingStrategy)\n    {\n        $this->flap = $flap;\n\n        // @todo allow multiple strategies\n        $this->flap->pushThrottlingStrategy($throttlingStrategy);\n    }",
+      "summary": "",
+      "why": {
+        "similarity": 0.5893,
+        "distance": 0.4107,
+        "exact_identifier_score": 0,
+        "identifier_matches": [],
+        "code_matches": [],
+        "structural_matches": [],
+        "implementation_score": 1,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 1,
+        "hybrid_rank": 1,
+        "final_rank": 2,
+        "reranked_by_llm": true
+      },
+      "in_prompt": true
+    },
+    {
+      "id": "5152",
+      "repo": "ushahidi",
+      "file": "docs/design/user-testing-script-examples.md",
+      "start_line": 58,
+      "end_line": 66,
+      "namespace": "",
+      "class": "",
+      "method": "Task 2: Export data from the filter pane",
+      "type": "doc",
+      "score": 0.4446,
+      "content": "#### Task 2: Export data from the filter pane\n\n* Prototype opens on Data view with the filter pane open. Explain that they have filtered to include all posts in a particular order.\n* What would you expect to happen if you click on “Export filtered reports”?\n* Ask them to click “Export filtered reports”. How does this differ from what you expected? What do you think you have to do now?\n* Which of these data formats would you choose and why? Is there a combination of these they would download/export?\n* What do you expect will happen when you click “Export now”? Click button.\n* How did the result of clicking “export now” differ from your expectations?\n",
+      "summary": "",
+      "why": {
+        "similarity": 0.4446,
+        "distance": 0.5554,
+        "exact_identifier_score": 0,
+        "identifier_matches": [],
+        "code_matches": [],
+        "structural_matches": [],
+        "implementation_score": 0,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 2,
+        "hybrid_rank": 2,
+        "final_rank": 3,
+        "reranked_by_llm": true
+      },
+      "in_prompt": true
+    },
+    {
+      "id": "2029",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/Modules/V3/Repository/Form/StageRepository.php",
+      "start_line": 160,
+      "end_line": 184,
+      "namespace": "Ushahidi\\Modules\\V3\\Repository\\Form",
+      "class": "StageRepository",
+      "method": "getHiddenStageIds",
+      "type": "method",
+      "score": 0.4401,
+      "content": "public function getHiddenStageIds($form_id, $post_status = null)\n    {\n            $stages = [];\n\n            $query = DB::select('id')\n                    ->from('form_stages')\n                    ->where('form_id', '=', $form_id);\n\n        if ($post_status === 'published') {\n            $query->where('show_when_published', '=', 0);\n        } else {\n            $query->and_where_open()\n            ->where('show_when_published', '=', 0)\n            ->or_where('task_is_internal_only', '=', 1)\n            ->and_where_close();\n        }\n\n            $results = $query->execute($this->db())->as_array();\n\n        foreach ($results as $stage) {\n            array_push($stages, $stage['id']);\n        }\n\n            return $stages;\n    }",
+      "summary": "",
+      "why": {
+        "similarity": 0.4201,
+        "distance": 0.5799,
+        "exact_identifier_score": 0,
+        "identifier_matches": [],
+        "code_matches": [],
+        "structural_matches": [],
+        "implementation_score": 1,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 5,
+        "hybrid_rank": 4,
+        "final_rank": 4,
+        "reranked_by_llm": true
+      },
+      "in_prompt": false
+    },
+    {
+      "id": "112",
+      "repo": "ushahidi",
+      "file": "app/Passport/ClientRepository.php",
+      "start_line": 197,
+      "end_line": 201,
+      "namespace": "App\\Passport",
+      "class": "ClientRepository",
+      "method": "revoked",
+      "type": "method",
+      "score": 0.4381,
+      "content": "public function revoked($id)\n    {\n        return Client::where('id', $id)\n                ->where('revoked', true)->exists();\n    }",
+      "summary": "",
+      "why": {
+        "similarity": 0.4181,
+        "distance": 0.5819,
+        "exact_identifier_score": 0,
+        "identifier_matches": [],
+        "code_matches": [],
+        "structural_matches": [],
+        "implementation_score": 1,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 6,
+        "hybrid_rank": 5,
+        "final_rank": 5,
+        "reranked_by_llm": true
+      },
+      "in_prompt": false
+    }
+  ],
+  "llm_used": true,
+  "llm_provider": "groq#1",
+  "llm_model": "openai/gpt-oss-20b",
+  "prompt_version": "answer@v5",
+  "retrieval_query": "where is it validated?",
+  "retrieval_context": "Where is an incoming SMS report parsed?",
+  "warning": null,
+  "repo": "ushahidi",
+  "intent": {
+    "intent": "locate",
+    "label": "Find code",
+    "description": "Where something is defined, implemented or called",
+    "matched": "where"
+  },
+  "evidence": {
+    "level": "moderate",
+    "label": "Moderate evidence",
+    "score": 0.6093,
+    "similarity": 0.5893,
+    "reasons": [
+      "best match RateLimiter.php scores 0.61 (meaning similarity 0.59)",
+      "every citation points at retrieved code (2 cited)"
+    ]
+  },
+  "abstained": false,
+  "general": false,
+  "out_of_scope": false,
+  "endpoints": [],
+  "timings": {
+    "retrieval_ms": 111,
+    "rerank_ms": 0,
+    "embed_ms": 0,
+    "query_ms": 111,
+    "generation_ms": 1,
+    "total_ms": 112
+  },
+  "cached": false
+}

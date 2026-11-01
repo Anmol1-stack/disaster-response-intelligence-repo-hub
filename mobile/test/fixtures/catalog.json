@@ -1,0 +1,4266 @@
+{
+  "repo": "ushahidi",
+  "framework": "laravel",
+  "count": 215,
+  "resolved": 214,
+  "route_files": [
+    "routes/api.php",
+    "routes/web.php",
+    "src/Ushahidi/Modules/V3/routes/api.php",
+    "src/Ushahidi/Modules/V3/routes/auth.php",
+    "src/Ushahidi/Modules/V3/routes/collections.php",
+    "src/Ushahidi/Modules/V3/routes/config.php",
+    "src/Ushahidi/Modules/V3/routes/csv.php",
+    "src/Ushahidi/Modules/V3/routes/forms.php",
+    "src/Ushahidi/Modules/V3/routes/hxl.php",
+    "src/Ushahidi/Modules/V3/routes/media.php",
+    "src/Ushahidi/Modules/V3/routes/messages.php",
+    "src/Ushahidi/Modules/V3/routes/migration.php",
+    "src/Ushahidi/Modules/V3/routes/posts.php",
+    "src/Ushahidi/Modules/V3/routes/users.php",
+    "src/Ushahidi/Modules/V3/routes/verifier.php",
+    "src/Ushahidi/Modules/V3/routes/webhooks.php",
+    "src/Ushahidi/Modules/V5/routes/api.php"
+  ],
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/",
+      "controller": "IndexController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [],
+      "route_file": "routes/web.php",
+      "route_line": 16,
+      "handler": {
+        "file": "app/Http/Controllers/IndexController.php",
+        "start_line": 23,
+        "end_line": 28
+      },
+      "version": ""
+    },
+    {
+      "method": "GET",
+      "path": "/user",
+      "controller": "closure",
+      "namespace": "",
+      "action": "",
+      "middleware": [
+        "auth:api"
+      ],
+      "route_file": "routes/api.php",
+      "route_line": 17,
+      "handler": null,
+      "version": ""
+    },
+    {
+      "method": "GET",
+      "path": "/v3",
+      "controller": "IndexController",
+      "namespace": "API",
+      "action": "index",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V3/routes/api.php",
+      "route_line": 8,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/IndexController.php",
+        "start_line": 22,
+        "end_line": 35
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/collections/{set_id}/posts",
+      "controller": "PostsController",
+      "namespace": "API\\Collections",
+      "action": "index",
+      "middleware": [
+        "scope:collections,sets",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/collections.php",
+      "route_line": 28,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Collections/PostsController.php",
+        "start_line": 43,
+        "end_line": 56
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/collections/{set_id}/posts",
+      "controller": "PostsController",
+      "namespace": "API\\Collections",
+      "action": "store",
+      "middleware": [
+        "scope:collections,sets",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/collections.php",
+      "route_line": 30,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Collections/PostsController.php",
+        "start_line": 27,
+        "end_line": 36
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/collections/{set_id}/posts/{id}",
+      "controller": "PostsController",
+      "namespace": "API\\Collections",
+      "action": "destroy",
+      "middleware": [
+        "scope:collections,sets",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/collections.php",
+      "route_line": 32,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 136,
+        "end_line": 143
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/collections/{set_id}/posts/{id}",
+      "controller": "PostsController",
+      "namespace": "API\\Collections",
+      "action": "show",
+      "middleware": [
+        "scope:collections,sets",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/collections.php",
+      "route_line": 29,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 103,
+        "end_line": 110
+      },
+      "version": "v3"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/v3/config",
+      "controller": "ConfigController",
+      "namespace": "API",
+      "action": "indexOptions",
+      "middleware": [
+        "scope:config"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/config.php",
+      "route_line": 12,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 120,
+        "end_line": 126,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/config/{id}",
+      "controller": "ConfigController",
+      "namespace": "API",
+      "action": "update",
+      "middleware": [
+        "scope:config"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/config.php",
+      "route_line": 21,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ConfigController.php",
+        "start_line": 60,
+        "end_line": 70
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/csv/{id}/import",
+      "controller": "CSVImportController",
+      "namespace": "API\\CSV",
+      "action": "store",
+      "middleware": [
+        "auth:api",
+        "scope:csv"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/csv.php",
+      "route_line": 17,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/CSV/CSVImportController.php",
+        "start_line": 22,
+        "end_line": 59
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms",
+      "controller": "FormsController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 16,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 163,
+        "end_line": 172,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/forms",
+      "controller": "FormsController",
+      "namespace": "API\\Forms",
+      "action": "store",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 80,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 147,
+        "end_line": 156,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/attributes",
+      "controller": "AttributesController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 19,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/AttributesController.php",
+        "start_line": 22,
+        "end_line": 33
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/stages",
+      "controller": "StagesController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 20,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/StagesController.php",
+        "start_line": 22,
+        "end_line": 33
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/attributes",
+      "controller": "AttributesController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 30,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/AttributesController.php",
+        "start_line": 22,
+        "end_line": 33
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/forms/{form_id}/attributes",
+      "controller": "AttributesController",
+      "namespace": "API\\Forms",
+      "action": "store",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 95,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/AttributesController.php",
+        "start_line": 35,
+        "end_line": 44
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/forms/{form_id}/attributes/{id}",
+      "controller": "AttributesController",
+      "namespace": "API\\Forms",
+      "action": "destroy",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 97,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 212,
+        "end_line": 221,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/attributes/{id}",
+      "controller": "AttributesController",
+      "namespace": "API\\Forms",
+      "action": "show",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 31,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 179,
+        "end_line": 188,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/forms/{form_id}/attributes/{id}",
+      "controller": "AttributesController",
+      "namespace": "API\\Forms",
+      "action": "update",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 96,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 195,
+        "end_line": 205,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/contacts",
+      "controller": "ContactsController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 39,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/ContactsController.php",
+        "start_line": 22,
+        "end_line": 33
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/forms/{form_id}/contacts",
+      "controller": "ContactsController",
+      "namespace": "API\\Forms",
+      "action": "store",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 41,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/ContactsController.php",
+        "start_line": 35,
+        "end_line": 44
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/forms/{form_id}/contacts/{id}",
+      "controller": "ContactsController",
+      "namespace": "API\\Forms",
+      "action": "destroy",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 43,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 212,
+        "end_line": 221,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/contacts/{id}",
+      "controller": "ContactsController",
+      "namespace": "API\\Forms",
+      "action": "show",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 40,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 179,
+        "end_line": 188,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/forms/{form_id}/contacts/{id}",
+      "controller": "ContactsController",
+      "namespace": "API\\Forms",
+      "action": "update",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 42,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 195,
+        "end_line": 205,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/roles",
+      "controller": "RolesController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 68,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/RolesController.php",
+        "start_line": 22,
+        "end_line": 33
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/forms/{form_id}/roles",
+      "controller": "RolesController",
+      "namespace": "API\\Forms",
+      "action": "replace",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 115,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/RolesController.php",
+        "start_line": 35,
+        "end_line": 43
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/stages",
+      "controller": "StagesController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 51,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/StagesController.php",
+        "start_line": 22,
+        "end_line": 33
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/forms/{form_id}/stages",
+      "controller": "StagesController",
+      "namespace": "API\\Forms",
+      "action": "store",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 105,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/StagesController.php",
+        "start_line": 35,
+        "end_line": 44
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/forms/{form_id}/stages/{id}",
+      "controller": "StagesController",
+      "namespace": "API\\Forms",
+      "action": "destroy",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 107,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 212,
+        "end_line": 221,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/stages/{id}",
+      "controller": "StagesController",
+      "namespace": "API\\Forms",
+      "action": "show",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 52,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 179,
+        "end_line": 188,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/forms/{form_id}/stages/{id}",
+      "controller": "StagesController",
+      "namespace": "API\\Forms",
+      "action": "update",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 106,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 195,
+        "end_line": 205,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{form_id}/stats",
+      "controller": "StatsController",
+      "namespace": "API\\Forms",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 60,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Forms/StatsController.php",
+        "start_line": 22,
+        "end_line": 39
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/forms/{id}",
+      "controller": "FormsController",
+      "namespace": "API\\Forms",
+      "action": "destroy",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 82,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 212,
+        "end_line": 221,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/forms/{id}",
+      "controller": "FormsController",
+      "namespace": "API\\Forms",
+      "action": "show",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 17,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 179,
+        "end_line": 188,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/forms/{id}",
+      "controller": "FormsController",
+      "namespace": "API\\Forms",
+      "action": "update",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/forms.php",
+      "route_line": 81,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 195,
+        "end_line": 205,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/hxl",
+      "controller": "HXLController",
+      "namespace": "API\\HXL",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "feature:hxl"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/hxl.php",
+      "route_line": 13,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/HXL/HXLController.php",
+        "start_line": 26,
+        "end_line": 59
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/hxl/licenses",
+      "controller": "HXLLicensesController",
+      "namespace": "API\\HXL",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "feature:hxl"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/hxl.php",
+      "route_line": 14,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 163,
+        "end_line": 172,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/hxl/metadata",
+      "controller": "HXLMetadataController",
+      "namespace": "API\\HXL",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "feature:hxl"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/hxl.php",
+      "route_line": 17,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 163,
+        "end_line": 172,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/hxl/metadata",
+      "controller": "HXLMetadataController",
+      "namespace": "API\\HXL",
+      "action": "store",
+      "middleware": [
+        "auth:api",
+        "feature:hxl"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/hxl.php",
+      "route_line": 16,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 147,
+        "end_line": 156,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/hxl/organisations",
+      "controller": "HXLOrganisationsController",
+      "namespace": "API\\HXL",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "feature:hxl"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/hxl.php",
+      "route_line": 18,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/HXL/HXLOrganisationsController.php",
+        "start_line": 30,
+        "end_line": 36
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/hxl/tags",
+      "controller": "HXLTagsController",
+      "namespace": "API\\HXL",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "feature:hxl"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/hxl.php",
+      "route_line": 15,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 163,
+        "end_line": 172,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/media",
+      "controller": "MediaController",
+      "namespace": "API",
+      "action": "store",
+      "middleware": [
+        "scope:media",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/media.php",
+      "route_line": 17,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MediaController.php",
+        "start_line": 29,
+        "end_line": 40
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/media/{id}",
+      "controller": "MediaController",
+      "namespace": "API",
+      "action": "destroy",
+      "middleware": [
+        "scope:media",
+        "expiration",
+        "auth:api",
+        "scope:media"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/media.php",
+      "route_line": 24,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 212,
+        "end_line": 221,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/media/{id}",
+      "controller": "MediaController",
+      "namespace": "API",
+      "action": "show",
+      "middleware": [
+        "scope:media",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/media.php",
+      "route_line": 15,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MediaController.php",
+        "start_line": 30,
+        "end_line": 35
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/media/{id}",
+      "controller": "MediaController",
+      "namespace": "API",
+      "action": "update",
+      "middleware": [
+        "scope:media",
+        "expiration",
+        "auth:api",
+        "scope:media"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/media.php",
+      "route_line": 23,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MediaController.php",
+        "start_line": 76,
+        "end_line": 84
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/messages",
+      "controller": "MessagesController",
+      "namespace": "API",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "scope:messages",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/messages.php",
+      "route_line": 12,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 163,
+        "end_line": 172,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/messages",
+      "controller": "MessagesController",
+      "namespace": "API",
+      "action": "store",
+      "middleware": [
+        "auth:api",
+        "scope:messages",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/messages.php",
+      "route_line": 13,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 147,
+        "end_line": 156,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/messages/{id}",
+      "controller": "MessagesController",
+      "namespace": "API",
+      "action": "show",
+      "middleware": [
+        "auth:api",
+        "scope:messages",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/messages.php",
+      "route_line": 14,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 179,
+        "end_line": 188,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/messages/{id}",
+      "controller": "MessagesController",
+      "namespace": "API",
+      "action": "update",
+      "middleware": [
+        "auth:api",
+        "scope:messages",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/messages.php",
+      "route_line": 16,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 195,
+        "end_line": 205,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/messages/{id}/post",
+      "controller": "MessagesController",
+      "namespace": "API",
+      "action": "showPost",
+      "middleware": [
+        "auth:api",
+        "scope:messages",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/messages.php",
+      "route_line": 15,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MessagesController.php",
+        "start_line": 50,
+        "end_line": 67
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/migration",
+      "controller": "MigrationController",
+      "namespace": "API",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "scope:migrate"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/migration.php",
+      "route_line": 12,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MigrationController.php",
+        "start_line": 19,
+        "end_line": 53
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/migration/migrate",
+      "controller": "MigrationController",
+      "namespace": "API",
+      "action": "migrate",
+      "middleware": [
+        "auth:api",
+        "scope:migrate"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/migration.php",
+      "route_line": 15,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MigrationController.php",
+        "start_line": 55,
+        "end_line": 58
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/migration/rollback",
+      "controller": "MigrationController",
+      "namespace": "API",
+      "action": "rollback",
+      "middleware": [
+        "auth:api",
+        "scope:migrate"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/migration.php",
+      "route_line": 14,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MigrationController.php",
+        "start_line": 60,
+        "end_line": 63
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/migration/status",
+      "controller": "MigrationController",
+      "namespace": "API",
+      "action": "status",
+      "middleware": [
+        "auth:api",
+        "scope:migrate"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/migration.php",
+      "route_line": 13,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/MigrationController.php",
+        "start_line": 65,
+        "end_line": 68
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/passwordreset",
+      "controller": "PasswordResetController",
+      "namespace": "API",
+      "action": "store",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V3/routes/auth.php",
+      "route_line": 8,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/PasswordResetController.php",
+        "start_line": 22,
+        "end_line": 29
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/passwordreset/confirm",
+      "controller": "PasswordResetController",
+      "namespace": "API",
+      "action": "confirm",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V3/routes/auth.php",
+      "route_line": 9,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/PasswordResetController.php",
+        "start_line": 36,
+        "end_line": 43
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts",
+      "controller": "PostsController",
+      "namespace": "API\\Posts",
+      "action": "index",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 14,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 84,
+        "end_line": 94
+      },
+      "version": "v3"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/v3/posts",
+      "controller": "PostsController",
+      "namespace": "API\\Posts",
+      "action": "indexOptions",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 16,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/RESTController.php",
+        "start_line": 120,
+        "end_line": 126,
+        "inherited_from": "RESTController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/posts",
+      "controller": "PostsController",
+      "namespace": "API\\Posts",
+      "action": "store",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 56,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 67,
+        "end_line": 75
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/geojson",
+      "controller": "GeoJSONController",
+      "namespace": "API\\Posts",
+      "action": "index",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 20,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/GeoJSONController.php",
+        "start_line": 52,
+        "end_line": 65
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/geojson/{zoom}/{x}/{y}",
+      "controller": "GeoJSONController",
+      "namespace": "API\\Posts",
+      "action": "index",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 24,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/GeoJSONController.php",
+        "start_line": 52,
+        "end_line": 65
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/stats",
+      "controller": "PostsController",
+      "namespace": "API\\Posts",
+      "action": "stats",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 31,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 152,
+        "end_line": 161
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/posts/{id}",
+      "controller": "PostsController",
+      "namespace": "API\\Posts",
+      "action": "destroy",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 58,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 136,
+        "end_line": 143
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/{id}",
+      "controller": "PostsController",
+      "namespace": "API\\Posts",
+      "action": "show",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 17,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 103,
+        "end_line": 110
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/posts/{id}",
+      "controller": "PostsController",
+      "namespace": "API\\Posts",
+      "action": "update",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 57,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 119,
+        "end_line": 127
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/{id}/geojson",
+      "controller": "GeoJSONController",
+      "namespace": "API\\Posts",
+      "action": "show",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 25,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/GeoJSONController.php",
+        "start_line": 74,
+        "end_line": 84
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/{parent_id}/revisions",
+      "controller": "RevisionsController",
+      "namespace": "API\\Posts",
+      "action": "index",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 40,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 84,
+        "end_line": 94,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/{parent_id}/revisions/{id}",
+      "controller": "RevisionsController",
+      "namespace": "API\\Posts",
+      "action": "show",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 41,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 103,
+        "end_line": 110,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/{parent_id}/translations",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "index",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 46,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 84,
+        "end_line": 94,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/posts/{parent_id}/translations",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "store",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 69,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 67,
+        "end_line": 75,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/posts/{parent_id}/translations/{id}",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "destroy",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 71,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 136,
+        "end_line": 143,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/{parent_id}/translations/{id}",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "show",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 47,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 103,
+        "end_line": 110,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/posts/{parent_id}/translations/{id}",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "update",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 70,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 119,
+        "end_line": 127,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/posts/{parent_id}/translations/{locale}",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "destroy",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 73,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 136,
+        "end_line": 143,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/posts/{parent_id}/translations/{locale}",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "show",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 48,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 103,
+        "end_line": 110,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/posts/{parent_id}/translations/{locale}",
+      "controller": "TranslationsController",
+      "namespace": "API\\Posts",
+      "action": "update",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 72,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "start_line": 119,
+        "end_line": 127,
+        "inherited_from": "PostsController"
+      },
+      "version": "v3"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/posts/{post_id}/lock",
+      "controller": "LockController",
+      "namespace": "API\\Posts",
+      "action": "destroy",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 62,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/LockController.php",
+        "start_line": 35,
+        "end_line": 43
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/posts/{post_id}/lock",
+      "controller": "LockController",
+      "namespace": "API\\Posts",
+      "action": "store",
+      "middleware": [
+        "scope:posts",
+        "expiration",
+        "invalidJSON",
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/posts.php",
+      "route_line": 61,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/LockController.php",
+        "start_line": 23,
+        "end_line": 32
+      },
+      "version": "v3"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/register",
+      "controller": "RegisterController",
+      "namespace": "API",
+      "action": "store",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V3/routes/auth.php",
+      "route_line": 12,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/RegisterController.php",
+        "start_line": 31,
+        "end_line": 44
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/users/me",
+      "controller": "UsersController",
+      "namespace": "API\\Users",
+      "action": "showMe",
+      "middleware": [
+        "scope:users",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/users.php",
+      "route_line": 13,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Users/UsersController.php",
+        "start_line": 29,
+        "end_line": 38
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/users/me",
+      "controller": "UsersController",
+      "namespace": "API\\Users",
+      "action": "updateMe",
+      "middleware": [
+        "scope:users",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/users.php",
+      "route_line": 14,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Users/UsersController.php",
+        "start_line": 57,
+        "end_line": 67
+      },
+      "version": "v3"
+    },
+    {
+      "method": "ANY",
+      "path": "/v3/verifier/db",
+      "controller": "VerifyController",
+      "namespace": "API",
+      "action": "db",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V3/routes/verifier.php",
+      "route_line": 13,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/VerifyController.php",
+        "start_line": 37,
+        "end_line": 47
+      },
+      "version": "v3"
+    },
+    {
+      "method": "ANY",
+      "path": "/v3/verifier/env",
+      "controller": "VerifyController",
+      "namespace": "API",
+      "action": "conf",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V3/routes/verifier.php",
+      "route_line": 14,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/VerifyController.php",
+        "start_line": 49,
+        "end_line": 59
+      },
+      "version": "v3"
+    },
+    {
+      "method": "PUT",
+      "path": "/v3/webhooks/posts/{id}",
+      "controller": "WebhookPostsController",
+      "namespace": "API",
+      "action": "update",
+      "middleware": [
+        "signature"
+      ],
+      "route_file": "src/Ushahidi/Modules/V3/routes/webhooks.php",
+      "route_line": 14,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/WebhookPostsController.php",
+        "start_line": 26,
+        "end_line": 34
+      },
+      "version": "v3"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/apikeys",
+      "controller": "ApiKeysController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:apikeys",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 502,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ApiKeysController.php",
+        "start_line": 43,
+        "end_line": 48
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/apikeys",
+      "controller": "ApiKeysController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:apikeys",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 504,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ApiKeysController.php",
+        "start_line": 58,
+        "end_line": 64
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/apikeys/{id}",
+      "controller": "ApiKeysController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:apikeys",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 506,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ApiKeysController.php",
+        "start_line": 91,
+        "end_line": 101
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/apikeys/{id}",
+      "controller": "ApiKeysController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:apikeys",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 503,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ApiKeysController.php",
+        "start_line": 28,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/apikeys/{id}",
+      "controller": "ApiKeysController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:apikeys",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 505,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ApiKeysController.php",
+        "start_line": 74,
+        "end_line": 82
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/apikeys/{id}/import",
+      "controller": "ApiKeysController",
+      "namespace": "",
+      "action": "import",
+      "middleware": [
+        "scope:apikeys",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 507,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ApiKeysController.php",
+        "start_line": 1,
+        "end_line": 33,
+        "class_only": true
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/categories",
+      "controller": "CategoryController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:tags",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 68,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CategoryController.php",
+        "start_line": 49,
+        "end_line": 57
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/categories",
+      "controller": "CategoryController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "auth:api",
+        "scope:tags"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 80,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CategoryController.php",
+        "start_line": 83,
+        "end_line": 92
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/categories/{id}",
+      "controller": "CategoryController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "auth:api",
+        "scope:tags"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 82,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CategoryController.php",
+        "start_line": 144,
+        "end_line": 152
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/categories/{id}",
+      "controller": "CategoryController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:tags",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 69,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CategoryController.php",
+        "start_line": 32,
+        "end_line": 40
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/categories/{id}",
+      "controller": "CategoryController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "auth:api",
+        "scope:tags"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 81,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CategoryController.php",
+        "start_line": 102,
+        "end_line": 109
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/collections",
+      "controller": "CollectionController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:sets"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 314,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionController.php",
+        "start_line": 44,
+        "end_line": 52
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/collections",
+      "controller": "CollectionController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:sets",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 336,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionController.php",
+        "start_line": 80,
+        "end_line": 92
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/collections/{collection_id}/posts",
+      "controller": "CollectionPostController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:sets",
+        "scope:sets",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 323,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionPostController.php",
+        "start_line": 58,
+        "end_line": 66
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/collections/{collection_id}/posts",
+      "controller": "CollectionPostController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:sets",
+        "auth:api",
+        "expiration",
+        "scope:sets",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 346,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionPostController.php",
+        "start_line": 77,
+        "end_line": 93
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/collections/{collection_id}/posts/{id}",
+      "controller": "CollectionPostController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:sets",
+        "auth:api",
+        "expiration",
+        "scope:sets",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 347,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionPostController.php",
+        "start_line": 98,
+        "end_line": 115
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/collections/{collection_id}/posts/{id}",
+      "controller": "CollectionPostController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:sets",
+        "scope:sets",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 324,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionPostController.php",
+        "start_line": 47,
+        "end_line": 56
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/collections/{id}",
+      "controller": "CollectionController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:sets",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 338,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionController.php",
+        "start_line": 105,
+        "end_line": 111
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/collections/{id}",
+      "controller": "CollectionController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:sets"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 315,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionController.php",
+        "start_line": 27,
+        "end_line": 34
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/collections/{id}",
+      "controller": "CollectionController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:sets",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 337,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CollectionController.php",
+        "start_line": 94,
+        "end_line": 103
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/config",
+      "controller": "ConfigController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:config"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 359,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ConfigController.php",
+        "start_line": 54,
+        "end_line": 58
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/config/{group_name}",
+      "controller": "ConfigController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:config"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 360,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ConfigController.php",
+        "start_line": 26,
+        "end_line": 37
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/config/{group_name}",
+      "controller": "ConfigController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "auth:api",
+        "scope:config"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 371,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ConfigController.php",
+        "start_line": 60,
+        "end_line": 70
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/config/{group_name}/{key}",
+      "controller": "ConfigController",
+      "namespace": "",
+      "action": "showKey",
+      "middleware": [
+        "scope:config"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 361,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ConfigController.php",
+        "start_line": 39,
+        "end_line": 45
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/config/{group_name}/{key}",
+      "controller": "ConfigController",
+      "namespace": "",
+      "action": "updateKey",
+      "middleware": [
+        "auth:api",
+        "scope:config"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 372,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ConfigController.php",
+        "start_line": 72,
+        "end_line": 83
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/contacts",
+      "controller": "ContactController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:contacts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 382,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ContactController.php",
+        "start_line": 43,
+        "end_line": 48
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/contacts",
+      "controller": "ContactController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:contacts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 384,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ContactController.php",
+        "start_line": 58,
+        "end_line": 64
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/contacts/{id}",
+      "controller": "ContactController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:contacts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 386,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ContactController.php",
+        "start_line": 91,
+        "end_line": 101
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/contacts/{id}",
+      "controller": "ContactController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:contacts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 383,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ContactController.php",
+        "start_line": 28,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/contacts/{id}",
+      "controller": "ContactController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:contacts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 385,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ContactController.php",
+        "start_line": 74,
+        "end_line": 82
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/country-codes",
+      "controller": "CountryCodeController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "scope:country_codes"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 158,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CountryCodeController.php",
+        "start_line": 16,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/country-codes/{id}",
+      "controller": "CountryCodeController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "auth:api",
+        "scope:country_codes"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 159,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CountryCodeController.php",
+        "start_line": 35,
+        "end_line": 44
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/csv",
+      "controller": "CSVController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:csv",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 439,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+        "start_line": 46,
+        "end_line": 51
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/csv",
+      "controller": "CSVController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:csv",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 441,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+        "start_line": 61,
+        "end_line": 67
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/csv/{id}",
+      "controller": "CSVController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:csv",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 443,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+        "start_line": 94,
+        "end_line": 104
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/csv/{id}",
+      "controller": "CSVController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:csv",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 440,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+        "start_line": 31,
+        "end_line": 36
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/csv/{id}",
+      "controller": "CSVController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:csv",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 442,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+        "start_line": 77,
+        "end_line": 85
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/csv/{id}/import",
+      "controller": "CSVController",
+      "namespace": "",
+      "action": "import",
+      "middleware": [
+        "scope:csv",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 444,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/CSVController.php",
+        "start_line": 107,
+        "end_line": 157
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/dataproviders",
+      "controller": "DataProviderController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "scope:dataproviders"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 166,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/DataProviderController.php",
+        "start_line": 37,
+        "end_line": 42
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/dataproviders/{id}",
+      "controller": "DataProviderController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "auth:api",
+        "scope:dataproviders"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 167,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/DataProviderController.php",
+        "start_line": 22,
+        "end_line": 27
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/exports/jobs",
+      "controller": "ExportJobController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:posts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 456,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ExportJobController.php",
+        "start_line": 43,
+        "end_line": 48
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/exports/jobs",
+      "controller": "ExportJobController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:posts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 458,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ExportJobController.php",
+        "start_line": 58,
+        "end_line": 64
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/exports/jobs/{id}",
+      "controller": "ExportJobController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:posts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 460,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ExportJobController.php",
+        "start_line": 91,
+        "end_line": 101
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/exports/jobs/{id}",
+      "controller": "ExportJobController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:posts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 457,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ExportJobController.php",
+        "start_line": 28,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/exports/jobs/{id}",
+      "controller": "ExportJobController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:posts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 459,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/ExportJobController.php",
+        "start_line": 74,
+        "end_line": 82
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/hxl",
+      "controller": "HXLController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 540,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/HXLController.php",
+        "start_line": 34,
+        "end_line": 38
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/hxl/licenses",
+      "controller": "HXLController",
+      "namespace": "",
+      "action": "indexLicenses",
+      "middleware": [
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 541,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/HXLController.php",
+        "start_line": 40,
+        "end_line": 44
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/hxl/metadata",
+      "controller": "HXLController",
+      "namespace": "",
+      "action": "indexMetadata",
+      "middleware": [
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 543,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/HXLController.php",
+        "start_line": 52,
+        "end_line": 56
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/hxl/metadata",
+      "controller": "HXLController",
+      "namespace": "",
+      "action": "storeMetadata",
+      "middleware": [
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 544,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/HXLController.php",
+        "start_line": 73,
+        "end_line": 81
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/hxl/organisations",
+      "controller": "HXLController",
+      "namespace": "",
+      "action": "indexOrganizations",
+      "middleware": [
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 545,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/HXLController.php",
+        "start_line": 58,
+        "end_line": 62
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/hxl/tags",
+      "controller": "HXLController",
+      "namespace": "",
+      "action": "indexTags",
+      "middleware": [
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 542,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/HXLController.php",
+        "start_line": 46,
+        "end_line": 50
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/languages",
+      "controller": "LanguagesController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 93,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/LanguagesController.php",
+        "start_line": 27,
+        "end_line": 86
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/layers",
+      "controller": "LayerController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:layers",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 424,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/LayerController.php",
+        "start_line": 43,
+        "end_line": 48
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/layers",
+      "controller": "LayerController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:layers",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 426,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/LayerController.php",
+        "start_line": 58,
+        "end_line": 64
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/layers/{id}",
+      "controller": "LayerController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:layers",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 428,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/LayerController.php",
+        "start_line": 91,
+        "end_line": 101
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/layers/{id}",
+      "controller": "LayerController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:layers",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 425,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/LayerController.php",
+        "start_line": 28,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/layers/{id}",
+      "controller": "LayerController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:layers",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 427,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/LayerController.php",
+        "start_line": 74,
+        "end_line": 82
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/media",
+      "controller": "MediaController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:media"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 480,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MediaController.php",
+        "start_line": 60,
+        "end_line": 66
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/media/{id}",
+      "controller": "MediaController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:media",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 491,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MediaController.php",
+        "start_line": 93,
+        "end_line": 103
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/media/{id}",
+      "controller": "MediaController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:media"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 479,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MediaController.php",
+        "start_line": 30,
+        "end_line": 35
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v5/media/{id}",
+      "controller": "MediaController",
+      "namespace": "",
+      "action": "patch",
+      "middleware": [
+        "scope:media",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 492,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MediaController.php",
+        "start_line": 112,
+        "end_line": 119
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/media/{id}",
+      "controller": "MediaController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:media",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 490,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MediaController.php",
+        "start_line": 76,
+        "end_line": 84
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/messages",
+      "controller": "MessageController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:messages",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 396,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MessageController.php",
+        "start_line": 46,
+        "end_line": 51
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/messages",
+      "controller": "MessageController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:messages",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 398,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MessageController.php",
+        "start_line": 61,
+        "end_line": 69
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/messages/{id}",
+      "controller": "MessageController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:messages",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 397,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MessageController.php",
+        "start_line": 31,
+        "end_line": 36
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/messages/{id}",
+      "controller": "MessageController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:messages",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 399,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MessageController.php",
+        "start_line": 79,
+        "end_line": 88
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/messages/{id}/post",
+      "controller": "MessageController",
+      "namespace": "",
+      "action": "showPost",
+      "middleware": [
+        "scope:messages",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 400,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/MessageController.php",
+        "start_line": 115,
+        "end_line": 124
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/notifications",
+      "controller": "NotificationController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:notifications",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 410,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/NotificationController.php",
+        "start_line": 43,
+        "end_line": 48
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/notifications",
+      "controller": "NotificationController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:notifications",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 412,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/NotificationController.php",
+        "start_line": 58,
+        "end_line": 64
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/notifications/{id}",
+      "controller": "NotificationController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:notifications",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 414,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/NotificationController.php",
+        "start_line": 92,
+        "end_line": 102
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/notifications/{id}",
+      "controller": "NotificationController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:notifications",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 411,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/NotificationController.php",
+        "start_line": 28,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/notifications/{id}",
+      "controller": "NotificationController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:notifications",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 413,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/NotificationController.php",
+        "start_line": 74,
+        "end_line": 83
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/passwordreset",
+      "controller": "AuthController",
+      "namespace": "",
+      "action": "reset",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 465,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/AuthController.php",
+        "start_line": 45,
+        "end_line": 49
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/passwordreset/confirm",
+      "controller": "AuthController",
+      "namespace": "",
+      "action": "confirm",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 466,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/AuthController.php",
+        "start_line": 58,
+        "end_line": 67
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/permissions",
+      "controller": "PermissionsController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "scope:tos",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 240,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PermissionsController.php",
+        "start_line": 36,
+        "end_line": 51
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/permissions/{id}",
+      "controller": "PermissionsController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "auth:api",
+        "scope:tos",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 241,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PermissionsController.php",
+        "start_line": 22,
+        "end_line": 27
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/posts",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:posts",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 106,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 83,
+        "end_line": 89
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/posts",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 147,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 166,
+        "end_line": 183
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/posts/_ussd",
+      "controller": "USSDController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 149,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/USSDController.php",
+        "start_line": 28,
+        "end_line": 87
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/posts/_whatsapp",
+      "controller": "WhatsAppController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 150,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/WhatsAppController.php",
+        "start_line": 30,
+        "end_line": 89
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/posts/bulk",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "bulkOperation",
+      "middleware": [
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 122,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 239,
+        "end_line": 256
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/posts/geojson",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "indexGeoJson",
+      "middleware": [
+        "scope:posts",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 108,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 420,
+        "end_line": 434
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/posts/geojson/{zoom}/{x}/{y}",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "indexGeoJsonWithZoom",
+      "middleware": [
+        "scope:posts",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 109,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 436,
+        "end_line": 440
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/posts/stats",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "stats",
+      "middleware": [
+        "scope:posts",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 107,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 404,
+        "end_line": 418
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/posts/{id}",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 125,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 395,
+        "end_line": 401
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/posts/{id}",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:posts",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 110,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 75,
+        "end_line": 81
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v5/posts/{id}",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "patch",
+      "middleware": [
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 124,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 193,
+        "end_line": 224
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/posts/{id}",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "auth:api",
+        "scope:posts"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 123,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 364,
+        "end_line": 372
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/posts/{id}/geojson",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "showPostGeoJson",
+      "middleware": [
+        "scope:posts",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 111,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 473,
+        "end_line": 477
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/posts/{post_id}/lock",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "deleteLock",
+      "middleware": [
+        "auth:api",
+        "scope:posts",
+        "scope:posts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 134,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 491,
+        "end_line": 498
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/posts/{post_id}/lock",
+      "controller": "PostController",
+      "namespace": "",
+      "action": "updateLock",
+      "middleware": [
+        "auth:api",
+        "scope:posts",
+        "scope:posts",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 133,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "start_line": 480,
+        "end_line": 488
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/register",
+      "controller": "AuthController",
+      "namespace": "",
+      "action": "register",
+      "middleware": [],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 469,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/AuthController.php",
+        "start_line": 30,
+        "end_line": 36
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/roles",
+      "controller": "RoleController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:roles",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 252,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/RoleController.php",
+        "start_line": 45,
+        "end_line": 61
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/roles",
+      "controller": "RoleController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "auth:api",
+        "scope:roles"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 264,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/RoleController.php",
+        "start_line": 71,
+        "end_line": 81
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/roles/{id}",
+      "controller": "RoleController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "auth:api",
+        "scope:roles"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 266,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/RoleController.php",
+        "start_line": 128,
+        "end_line": 137
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/roles/{id}",
+      "controller": "RoleController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:roles",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 253,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/RoleController.php",
+        "start_line": 30,
+        "end_line": 36
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/roles/{id}",
+      "controller": "RoleController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "auth:api",
+        "scope:roles"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 265,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/RoleController.php",
+        "start_line": 90,
+        "end_line": 118
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/savedsearches",
+      "controller": "SavedSearchController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:savedsearches"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 291,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SavedSearchController.php",
+        "start_line": 41,
+        "end_line": 47
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/savedsearches",
+      "controller": "SavedSearchController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:savedsearches",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 302,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SavedSearchController.php",
+        "start_line": 75,
+        "end_line": 86
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/savedsearches/{id}",
+      "controller": "SavedSearchController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:savedsearches",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 304,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SavedSearchController.php",
+        "start_line": 99,
+        "end_line": 105
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/savedsearches/{id}",
+      "controller": "SavedSearchController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:savedsearches"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 292,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SavedSearchController.php",
+        "start_line": 27,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/savedsearches/{id}",
+      "controller": "SavedSearchController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:savedsearches",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 303,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SavedSearchController.php",
+        "start_line": 88,
+        "end_line": 97
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/surveys",
+      "controller": "SurveyController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 21,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyController.php",
+        "start_line": 46,
+        "end_line": 54
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/surveys",
+      "controller": "SurveyController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 44,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyController.php",
+        "start_line": 83,
+        "end_line": 105
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/surveys/{id}",
+      "controller": "SurveyController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 46,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyController.php",
+        "start_line": 139,
+        "end_line": 149
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/surveys/{id}",
+      "controller": "SurveyController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 22,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyController.php",
+        "start_line": 29,
+        "end_line": 37
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/surveys/{id}",
+      "controller": "SurveyController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "auth:api",
+        "scope:forms"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 45,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyController.php",
+        "start_line": 116,
+        "end_line": 135
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/surveys/{survey_id}/roles",
+      "controller": "SurveyRoleController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:forms",
+        "expiration",
+        "scope:users",
+        "auth:api",
+        "feature:user-settings",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 31,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyRoleController.php",
+        "start_line": 42,
+        "end_line": 58
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/surveys/{survey_id}/roles",
+      "controller": "SurveyRoleController",
+      "namespace": "",
+      "action": "replace",
+      "middleware": [
+        "auth:api",
+        "scope:forms",
+        "scope:users",
+        "auth:api",
+        "feature:user-settings",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 54,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyRoleController.php",
+        "start_line": 67,
+        "end_line": 77
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/surveys/{survey_id}/stats",
+      "controller": "SurveyController",
+      "namespace": "",
+      "action": "stats",
+      "middleware": [
+        "scope:forms",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 23,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/SurveyController.php",
+        "start_line": 152,
+        "end_line": 158
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/tos",
+      "controller": "TosController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "auth:api",
+        "scope:tos"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 277,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/TosController.php",
+        "start_line": 51,
+        "end_line": 65
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/tos",
+      "controller": "TosController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "auth:api",
+        "scope:tos"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 279,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/TosController.php",
+        "start_line": 75,
+        "end_line": 88
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/tos/{id}",
+      "controller": "TosController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "auth:api",
+        "scope:tos"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 278,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/TosController.php",
+        "start_line": 37,
+        "end_line": 42
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/users",
+      "controller": "UserController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:users",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 191,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserController.php",
+        "start_line": 67,
+        "end_line": 83
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/users",
+      "controller": "UserController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 214,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserController.php",
+        "start_line": 93,
+        "end_line": 102
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/users/me",
+      "controller": "UserController",
+      "namespace": "",
+      "action": "showMe",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 178,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserController.php",
+        "start_line": 51,
+        "end_line": 59
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/users/me",
+      "controller": "UserController",
+      "namespace": "",
+      "action": "updateMe",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 179,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserController.php",
+        "start_line": 133,
+        "end_line": 144
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/users/{id}",
+      "controller": "UserController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 216,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserController.php",
+        "start_line": 154,
+        "end_line": 160
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/users/{id}",
+      "controller": "UserController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:users",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 192,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserController.php",
+        "start_line": 31,
+        "end_line": 41
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/users/{id}",
+      "controller": "UserController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 215,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserController.php",
+        "start_line": 112,
+        "end_line": 124
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/users/{user_id}/settings",
+      "controller": "UserSettingController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:users",
+        "expiration",
+        "scope:users",
+        "feature:user-settings",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 200,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserSettingController.php",
+        "start_line": 48,
+        "end_line": 65
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/users/{user_id}/settings",
+      "controller": "UserSettingController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration",
+        "scope:users",
+        "feature:user-settings",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 224,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserSettingController.php",
+        "start_line": 75,
+        "end_line": 86
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/users/{user_id}/settings/{id}",
+      "controller": "UserSettingController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration",
+        "scope:users",
+        "feature:user-settings",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 226,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserSettingController.php",
+        "start_line": 123,
+        "end_line": 130
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/users/{user_id}/settings/{id}",
+      "controller": "UserSettingController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:users",
+        "expiration",
+        "scope:users",
+        "feature:user-settings",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 201,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserSettingController.php",
+        "start_line": 33,
+        "end_line": 39
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/users/{user_id}/settings/{id}",
+      "controller": "UserSettingController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:users",
+        "auth:api",
+        "expiration",
+        "scope:users",
+        "feature:user-settings",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 225,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/UserSettingController.php",
+        "start_line": 95,
+        "end_line": 113
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/webhooks",
+      "controller": "WebhookController",
+      "namespace": "",
+      "action": "index",
+      "middleware": [
+        "scope:webhooks",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 517,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/WebhookController.php",
+        "start_line": 43,
+        "end_line": 48
+      },
+      "version": "v5"
+    },
+    {
+      "method": "POST",
+      "path": "/v5/webhooks",
+      "controller": "WebhookController",
+      "namespace": "",
+      "action": "store",
+      "middleware": [
+        "scope:webhooks",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 519,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/WebhookController.php",
+        "start_line": 58,
+        "end_line": 64
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/webhooks/posts/{id}",
+      "controller": "WebhookController",
+      "namespace": "",
+      "action": "updatePosts",
+      "middleware": [
+        "scope:webhooks",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 530,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/WebhookController.php",
+        "start_line": 103,
+        "end_line": 111
+      },
+      "version": "v5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v5/webhooks/{id}",
+      "controller": "WebhookController",
+      "namespace": "",
+      "action": "delete",
+      "middleware": [
+        "scope:webhooks",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 521,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/WebhookController.php",
+        "start_line": 91,
+        "end_line": 101
+      },
+      "version": "v5"
+    },
+    {
+      "method": "GET",
+      "path": "/v5/webhooks/{id}",
+      "controller": "WebhookController",
+      "namespace": "",
+      "action": "show",
+      "middleware": [
+        "scope:webhooks",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 518,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/WebhookController.php",
+        "start_line": 28,
+        "end_line": 33
+      },
+      "version": "v5"
+    },
+    {
+      "method": "PUT",
+      "path": "/v5/webhooks/{id}",
+      "controller": "WebhookController",
+      "namespace": "",
+      "action": "update",
+      "middleware": [
+        "scope:webhooks",
+        "auth:api",
+        "expiration"
+      ],
+      "route_file": "src/Ushahidi/Modules/V5/routes/api.php",
+      "route_line": 520,
+      "handler": {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/WebhookController.php",
+        "start_line": 74,
+        "end_line": 82
+      },
+      "version": "v5"
+    }
+  ]
+}

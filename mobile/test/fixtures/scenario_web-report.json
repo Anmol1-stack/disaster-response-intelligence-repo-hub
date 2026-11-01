@@ -1,0 +1,308 @@
+{
+  "repo": "ushahidi",
+  "id": "web-report",
+  "title": "A volunteer submits a report from the app",
+  "actor": "Field volunteer using the web or mobile app",
+  "icon": "ph-note-pencil",
+  "story": "Joseph fills in the “Flood damage” survey and presses Submit. Today's app sends it to the V5 API; older clients used the V3 API for the same job, and both are still in the code.",
+  "versions": [
+    {
+      "id": "v5",
+      "label": "V5 API (current)",
+      "steps": [
+        {
+          "layer": "entry",
+          "title": "The app sends POST /api/v5/posts",
+          "route": "POST /v5/posts",
+          "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+          "symbol": "PostController::store",
+          "what": "The route needs no login: a survey can accept anonymous reports, so whether this person may post is decided a step later, per survey.",
+          "data": {
+            "form_id": 2,
+            "type": "report",
+            "title": "Flooded houses near the river bank",
+            "content": "Water is 1 m deep in 12 houses; families moved to the school.",
+            "status": "draft",
+            "post_content": [
+              {
+                "form_id": 2,
+                "fields": [
+                  "…the survey's answers…"
+                ]
+              }
+            ]
+          },
+          "class": "PostController",
+          "method": "store",
+          "start_line": 166,
+          "end_line": 183,
+          "found": "index",
+          "route_info": {
+            "method": "POST",
+            "path": "/v5/posts",
+            "file": "src/Ushahidi/Modules/V5/routes/api.php",
+            "line": 147,
+            "middleware": [
+              "scope:posts"
+            ]
+          }
+        },
+        {
+          "layer": "check",
+          "title": "Laravel checks the body before the controller runs",
+          "file": "src/Ushahidi/Modules/V5/Requests/PostRequest.php",
+          "symbol": "PostRequest::storeRules",
+          "what": "Required: type (report, update or revision) and a title of at most 255 characters. The status must be draft, published or archived, and post_content carries the survey's answers. Any failing rule returns 422 with the field errors.",
+          "class": "PostRequest",
+          "method": "storeRules",
+          "start_line": 37,
+          "end_line": 96,
+          "found": "index"
+        },
+        {
+          "layer": "check",
+          "title": "May this person post to this survey?",
+          "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+          "symbol": "PostPolicy::store",
+          "what": "The V5 policy reuses the older V3 authorizer: it builds a V3 Post entity and asks the same “create” question, so both APIs follow one set of permission rules.",
+          "class": "PostPolicy",
+          "method": "store",
+          "start_line": 127,
+          "end_line": 132,
+          "found": "index"
+        },
+        {
+          "layer": "logic",
+          "title": "The request becomes a command",
+          "file": "src/Ushahidi/Modules/V5/Actions/Post/Commands/CreatePostCommand.php",
+          "symbol": "CreatePostCommand::createFromRequest",
+          "what": "A plain object holding only what creating a report needs. A missing status becomes draft, so a coordinator reviews the report before the public sees it.",
+          "class": "CreatePostCommand",
+          "method": "createFromRequest",
+          "start_line": 50,
+          "end_line": 94,
+          "found": "index"
+        },
+        {
+          "layer": "store",
+          "title": "One handler saves everything in a transaction",
+          "file": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/CreatePostCommandHandler.php",
+          "symbol": "CreatePostCommandHandler::createPost",
+          "what": "Post::create (an Eloquent model), then the completed survey stages, the field values and the translations. If any part fails, everything is rolled back, so no half-saved report is left behind.",
+          "class": "CreatePostCommandHandler",
+          "method": "createPost",
+          "start_line": 40,
+          "end_line": 84,
+          "found": "index"
+        },
+        {
+          "layer": "after",
+          "title": "An event tells partner systems",
+          "file": "src/Ushahidi/Modules/V5/Listeners/PostCreatedListener.php",
+          "symbol": "PostCreatedListener::handle",
+          "what": "The controller fires PostCreatedEvent; this listener queues a webhook job (event type “create”) so systems subscribed to this deployment hear about the new report.",
+          "class": "PostCreatedListener",
+          "method": "handle",
+          "start_line": 36,
+          "end_line": 48,
+          "found": "index"
+        },
+        {
+          "layer": "reply",
+          "title": "The app gets the new report back",
+          "file": "src/Ushahidi/Modules/V5/Http/Resources/Post/PostResource.php",
+          "symbol": "PostResource::toArray",
+          "what": "HTTP 201 with the saved report as JSON: the report's own fields, its translations, the ids of the collections it is in, and the actions this user may take on it (allowed_privileges).",
+          "class": "PostResource",
+          "method": "toArray",
+          "start_line": 57,
+          "end_line": 75,
+          "found": "index"
+        }
+      ]
+    },
+    {
+      "id": "v3",
+      "label": "V3 API (older)",
+      "steps": [
+        {
+          "layer": "entry",
+          "title": "An older client sends POST /api/v3/posts",
+          "route": "POST /v3/posts",
+          "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+          "symbol": "PostsController::store",
+          "what": "The controller does not create anything itself: it asks a factory for the “posts / create” use case and hands it the request body.",
+          "class": "PostsController",
+          "method": "store",
+          "start_line": 67,
+          "end_line": 75,
+          "found": "index",
+          "route_info": {
+            "method": "POST",
+            "path": "/v3/posts",
+            "file": "src/Ushahidi/Modules/V3/routes/posts.php",
+            "line": 56,
+            "middleware": [
+              "scope:posts",
+              "expiration",
+              "invalidJSON",
+              "auth:api",
+              "scope:posts"
+            ]
+          }
+        },
+        {
+          "layer": "logic",
+          "title": "A container map picks the use case and its helpers",
+          "file": "src/Ushahidi/Modules/V3/ContainerConfig/CoreConfig.php",
+          "symbol": "CoreConfig::define",
+          "what": "Lookup tables say that (posts, create) means the CreatePost use case; similar tables pick the validator, repository and formatter. The wiring lives in configuration, not in the controller.",
+          "class": "CoreConfig",
+          "method": "define",
+          "start_line": 18,
+          "end_line": 77,
+          "found": "index"
+        },
+        {
+          "layer": "check",
+          "title": "One generic use case checks permission and validity",
+          "file": "src/Ushahidi/Core/Usecase/CreateUsecase.php",
+          "symbol": "CreateUsecase::interact",
+          "what": "The same class creates every kind of record: check the user may create it (the authorizer), check it is valid (the validator), save it with the repository, format the reply.",
+          "class": "CreateUsecase",
+          "method": "interact",
+          "start_line": 70,
+          "end_line": 103,
+          "found": "index"
+        },
+        {
+          "layer": "check",
+          "title": "The V3 validator checks the fields",
+          "file": "src/Ushahidi/Modules/V3/Validator/Post/Create.php",
+          "symbol": "Create::getRules",
+          "what": "Rules for each field plus custom checks, such as a limit on published reports and whether the survey requires approval before publishing.",
+          "class": "Create",
+          "method": "getRules",
+          "start_line": 77,
+          "end_line": 136,
+          "found": "index"
+        },
+        {
+          "layer": "store",
+          "title": "The repository writes the report",
+          "file": "src/Ushahidi/Modules/V3/Repository/PostRepository.php",
+          "symbol": "PostRepository::create",
+          "what": "It sets the creation time and post date, writes the post row, then the field values and tags. The same method saves the reports made from SMS.",
+          "class": "PostRepository",
+          "method": "create",
+          "start_line": 1190,
+          "end_line": 1249,
+          "found": "index"
+        },
+        {
+          "layer": "after",
+          "title": "A listener queues the webhooks",
+          "file": "src/Ushahidi/Modules/V3/Listener/PostListener.php",
+          "symbol": "PostListener::handle",
+          "what": "The repository emits a “create” event and this listener queues a webhook job: the same job the V5 listener queues.",
+          "class": "PostListener",
+          "method": "handle",
+          "start_line": 37,
+          "end_line": 47,
+          "found": "index"
+        },
+        {
+          "layer": "reply",
+          "title": "A formatter shapes the JSON",
+          "file": "src/Ushahidi/Modules/V3/Formatter/Post.php",
+          "symbol": "Post::__invoke",
+          "what": "The V3 reply is built by a formatter class, where V5 uses a Laravel resource.",
+          "class": "Post",
+          "method": "__invoke",
+          "start_line": 21,
+          "end_line": 34,
+          "found": "index"
+        }
+      ]
+    }
+  ],
+  "compare": {
+    "title": "Same job, two generations of the code",
+    "intro": "V5 is where new work goes; V3 still answers older clients. Some V5 parts reuse V3 underneath, such as the permission rules. The “V2” folder in this repository is not an older API: it only imports data from old Ushahidi v2 sites.",
+    "rows": [
+      {
+        "layer": "entry",
+        "aspect": "Entry point",
+        "v3": "PostsController::store, POST /api/v3/posts (login required)",
+        "v5": "PostController::store, POST /api/v5/posts (no login needed: the policy decides)"
+      },
+      {
+        "layer": "check",
+        "aspect": "Field checks",
+        "v3": "V3 Validator (Post\\Create), run inside the use case after the permission check",
+        "v5": "PostRequest (Laravel form request), run before the controller starts"
+      },
+      {
+        "layer": "check",
+        "aspect": "Permission",
+        "v3": "The Post authorizer, called by the use case",
+        "v5": "PostPolicy::store, which calls the same V3 authorizer"
+      },
+      {
+        "layer": "logic",
+        "aspect": "Business logic",
+        "v3": "One generic CreateUsecase for every kind of record",
+        "v5": "A command and a handler per action (CreatePostCommand → CreatePostCommandHandler)"
+      },
+      {
+        "layer": "store",
+        "aspect": "Saving",
+        "v3": "PostRepository writing SQL through a query builder",
+        "v5": "Eloquent model Post::create inside one database transaction"
+      },
+      {
+        "layer": "after",
+        "aspect": "Side effects",
+        "v3": "The repository emits an event; PostListener queues a webhook",
+        "v5": "PostCreatedEvent; PostCreatedListener queues the same webhook job"
+      },
+      {
+        "layer": "reply",
+        "aspect": "Reply",
+        "v3": "Formatter class (V3\\Formatter\\Post)",
+        "v5": "PostResource, HTTP 201"
+      }
+    ],
+    "activity": [
+      {
+        "label": "V3 posts controller",
+        "file": "src/Ushahidi/Modules/V3/Http/Controllers/API/Posts/PostsController.php",
+        "commits": 1,
+        "first": "2022-08-25",
+        "last": "2022-08-25"
+      },
+      {
+        "label": "V5 posts controller",
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "commits": 27,
+        "first": "2022-08-25",
+        "last": "2024-09-19"
+      },
+      {
+        "label": "V5 create handler",
+        "file": "src/Ushahidi/Modules/V5/Actions/Post/Handlers/CreatePostCommandHandler.php",
+        "commits": 5,
+        "first": "2023-04-09",
+        "last": "2024-01-08"
+      }
+    ]
+  },
+  "layers": {
+    "entry": "Request arrives",
+    "check": "Checks",
+    "logic": "Logic",
+    "store": "Saved",
+    "after": "Side effects",
+    "reply": "Reply"
+  }
+}

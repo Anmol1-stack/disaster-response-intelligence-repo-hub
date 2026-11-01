@@ -1,0 +1,300 @@
+{
+  "repo": "ushahidi",
+  "concepts": [
+    {
+      "id": "reports",
+      "name": "Reports (posts)",
+      "tagline": "A report is one piece of information from the field. Everything else exists to collect, check, organise and share reports.",
+      "files": 194,
+      "chunks": 905,
+      "has_briefing": true,
+      "children": [
+        {
+          "id": "report-fields",
+          "name": "Report fields and values",
+          "tagline": "The answers inside a report: each survey field has a value of a certain type (text, number, date, location, media).",
+          "files": 23,
+          "chunks": 83,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "report-location",
+          "name": "Map location of a report",
+          "tagline": "How a report gets a point or shape on the map, and how the map tiles and GeoJSON are produced.",
+          "files": 16,
+          "chunks": 49,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "report-locks",
+          "name": "Locks and revisions",
+          "tagline": "A report being edited is locked so two people do not overwrite each other; every change keeps a revision.",
+          "files": 17,
+          "chunks": 65,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "report-export",
+          "name": "Exporting reports",
+          "tagline": "Turning reports into CSV files and HXL humanitarian exports, in batches, in the background.",
+          "files": 66,
+          "chunks": 233,
+          "has_briefing": true,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "surveys",
+      "name": "Surveys (forms)",
+      "tagline": "A survey is the questionnaire a report answers: its fields, the stages a report goes through, and who may fill it in.",
+      "files": 121,
+      "chunks": 472,
+      "has_briefing": true,
+      "children": [
+        {
+          "id": "survey-fields",
+          "name": "Fields and stages",
+          "tagline": "The questions (attributes) of a survey and the stages (sections) they are grouped into.",
+          "files": 25,
+          "chunks": 62,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "survey-roles",
+          "name": "Who may answer a survey",
+          "tagline": "A survey can be limited to certain roles; this is where that is stored and checked.",
+          "files": 22,
+          "chunks": 51,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "targeted-surveys",
+          "name": "Targeted surveys (SMS conversations)",
+          "tagline": "A survey sent question by question to a contact over SMS, with the state of each conversation.",
+          "files": 12,
+          "chunks": 39,
+          "has_briefing": true,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "data-sources",
+      "name": "How reports come in (data sources)",
+      "tagline": "Reports arrive as SMS, email, tweets, WhatsApp messages or through the API; a data source turns each channel into messages, and messages into reports.",
+      "files": 93,
+      "chunks": 446,
+      "has_briefing": true,
+      "children": [
+        {
+          "id": "sms",
+          "name": "SMS gateways",
+          "tagline": "Each SMS provider (SMSSync, Twilio, Nexmo, FrontlineSMS, Sislog, Infobip, Africa's Talking, HttpSMS) has a small adapter that receives and sends text messages.",
+          "files": 25,
+          "chunks": 112,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "email",
+          "name": "Email",
+          "tagline": "Reading reports from a mailbox and sending email replies.",
+          "files": 2,
+          "chunks": 21,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "twitter",
+          "name": "Twitter",
+          "tagline": "Pulling tweets that match a search into the platform as messages.",
+          "files": 1,
+          "chunks": 15,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "messages",
+          "name": "Messages and contacts",
+          "tagline": "The raw incoming and outgoing messages, the contacts (phone numbers, addresses) they belong to, and how a message becomes a report.",
+          "files": 30,
+          "chunks": 144,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "data-source-manager",
+          "name": "The data source manager",
+          "tagline": "The central registry that knows every channel, its settings, and which one handles a message.",
+          "files": 27,
+          "chunks": 95,
+          "has_briefing": true,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "access",
+      "name": "Users, roles and permissions",
+      "tagline": "Who can see and change what: user accounts, roles such as admin or user, the permissions attached to roles, and the checks that enforce them.",
+      "files": 146,
+      "chunks": 570,
+      "has_briefing": true,
+      "children": [
+        {
+          "id": "users-roles",
+          "name": "Users and roles",
+          "tagline": "User accounts and the roles they hold; a role is a named bundle of permissions.",
+          "files": 56,
+          "chunks": 251,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "permissions",
+          "name": "Permission checks",
+          "tagline": "The policies and authorizers that decide, for every action, whether this user may do it to this thing.",
+          "files": 63,
+          "chunks": 238,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "login",
+          "name": "Login, tokens and API keys",
+          "tagline": "Signing in, OAuth tokens, password resets, registration and API keys for other programs.",
+          "files": 33,
+          "chunks": 106,
+          "has_briefing": true,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "collections",
+      "name": "Collections and saved searches",
+      "tagline": "Hand-picked sets of reports (collections) and searches saved to re-run later; both can be shared.",
+      "files": 44,
+      "chunks": 142,
+      "has_briefing": true,
+      "children": []
+    },
+    {
+      "id": "categories",
+      "name": "Categories (tags)",
+      "tagline": "Labels that organise reports, arranged as parents and children, and who may see each one.",
+      "files": 40,
+      "chunks": 184,
+      "has_briefing": true,
+      "children": []
+    },
+    {
+      "id": "notifications",
+      "name": "Notifications and webhooks",
+      "tagline": "Telling people and other systems when something happens: email notifications for collections and surveys, and webhooks that call another server.",
+      "files": 69,
+      "chunks": 220,
+      "has_briefing": true,
+      "children": []
+    },
+    {
+      "id": "media",
+      "name": "Media uploads and map layers",
+      "tagline": "Photos and files attached to reports, where they are stored (local disk, cloud), and extra map layers.",
+      "files": 31,
+      "chunks": 144,
+      "has_briefing": true,
+      "children": []
+    },
+    {
+      "id": "settings",
+      "name": "Site settings and features",
+      "tagline": "The deployment's configuration: site name, map defaults, feature switches, terms of service, languages, and hosting several sites in one installation.",
+      "files": 51,
+      "chunks": 201,
+      "has_briefing": true,
+      "children": [
+        {
+          "id": "multisite",
+          "name": "Several deployments in one installation",
+          "tagline": "How one server hosts many Ushahidi sites, each with its own database.",
+          "files": 11,
+          "chunks": 44,
+          "has_briefing": true,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "architecture",
+      "name": "How the code is organised",
+      "tagline": "The building blocks every feature is made of: use cases, entities and repositories, two API versions, commands and the bus, validation.",
+      "files": 745,
+      "chunks": 2478,
+      "has_briefing": true,
+      "children": [
+        {
+          "id": "usecases",
+          "name": "Use cases: the core pattern",
+          "tagline": "Every action (create, read, update, delete, search) is a use case class that checks permission, validates, runs, and formats the result.",
+          "files": 43,
+          "chunks": 154,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "entities-repositories",
+          "name": "Entities and repositories",
+          "tagline": "An entity is one thing (a post, a user); a repository loads and saves entities, hiding the database.",
+          "files": 182,
+          "chunks": 739,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "api-versions",
+          "name": "Two API versions and routing",
+          "tagline": "The older v3 API and the newer v5 API live side by side; routes map each web address to a controller.",
+          "files": 81,
+          "chunks": 274,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "commands-bus",
+          "name": "Commands, queries and the bus",
+          "tagline": "In the v5 code an action is a command or a query object sent on a bus to its handler.",
+          "files": 292,
+          "chunks": 959,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "app-shell",
+          "name": "The Laravel application shell",
+          "tagline": "The framework plumbing around the features: HTTP middleware, background jobs, event listeners, console commands and service providers.",
+          "files": 71,
+          "chunks": 144,
+          "has_briefing": true,
+          "children": []
+        },
+        {
+          "id": "validation",
+          "name": "Validation and errors",
+          "tagline": "How input is checked before anything is saved, and how errors are reported back.",
+          "files": 39,
+          "chunks": 152,
+          "has_briefing": true,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "briefings": 32
+}

@@ -1,0 +1,191 @@
+{
+  "query": "incoming sms",
+  "repo": "ushahidi",
+  "results": [
+    {
+      "id": "1291",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php",
+      "start_line": 48,
+      "end_line": 51,
+      "namespace": "Ushahidi\\DataSource\\FrontlineSMS",
+      "class": "FrontlineSMS",
+      "method": "getName",
+      "type": "method",
+      "score": 0.6432,
+      "content": "public function getName()\n    {\n        return 'FrontlineSMS';\n    }",
+      "summary": "",
+      "why": {
+        "similarity": 0.5832,
+        "distance": 0.4168,
+        "exact_identifier_score": 0,
+        "identifier_matches": [
+          "sms"
+        ],
+        "code_matches": [
+          "sms"
+        ],
+        "structural_matches": [],
+        "implementation_score": 1,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 2,
+        "hybrid_rank": 1,
+        "final_rank": 1,
+        "reranked_by_llm": false
+      }
+    },
+    {
+      "id": "5580",
+      "repo": "ushahidi",
+      "file": "docs/tech-stack/architecture.md",
+      "start_line": 1,
+      "end_line": 2,
+      "namespace": "",
+      "class": "",
+      "method": "📐 Architecture",
+      "type": "doc",
+      "score": 0.6325,
+      "content": "# 📐 Architecture\n",
+      "summary": "",
+      "why": {
+        "similarity": 0.6325,
+        "distance": 0.3675,
+        "exact_identifier_score": 0,
+        "identifier_matches": [],
+        "code_matches": [],
+        "structural_matches": [],
+        "implementation_score": 0,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 1,
+        "hybrid_rank": 2,
+        "final_rank": 2,
+        "reranked_by_llm": false
+      }
+    },
+    {
+      "id": "1293",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php",
+      "start_line": 58,
+      "end_line": 61,
+      "namespace": "Ushahidi\\DataSource\\FrontlineSMS",
+      "class": "FrontlineSMS",
+      "method": "getServices",
+      "type": "method",
+      "score": 0.6139,
+      "content": "public function getServices()\n    {\n        return [MessageType::SMS];\n    }",
+      "summary": "",
+      "why": {
+        "similarity": 0.5539,
+        "distance": 0.4461,
+        "exact_identifier_score": 0,
+        "identifier_matches": [
+          "sms"
+        ],
+        "code_matches": [
+          "sms"
+        ],
+        "structural_matches": [],
+        "implementation_score": 1,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 3,
+        "hybrid_rank": 3,
+        "final_rank": 3,
+        "reranked_by_llm": false
+      }
+    },
+    {
+      "id": "1296",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php",
+      "start_line": 95,
+      "end_line": 98,
+      "namespace": "Ushahidi\\DataSource\\FrontlineSMS",
+      "class": "FrontlineSMS",
+      "method": "isUserConfigurable",
+      "type": "method",
+      "score": 0.5845,
+      "content": "public function isUserConfigurable()\n    {\n        return true;\n    }",
+      "summary": "",
+      "why": {
+        "similarity": 0.5345,
+        "distance": 0.4655,
+        "exact_identifier_score": 0,
+        "identifier_matches": [
+          "sms"
+        ],
+        "code_matches": [],
+        "structural_matches": [],
+        "implementation_score": 1,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 4,
+        "hybrid_rank": 4,
+        "final_rank": 4,
+        "reranked_by_llm": false
+      }
+    },
+    {
+      "id": "1298",
+      "repo": "ushahidi",
+      "file": "src/Ushahidi/DataSource/FrontlineSMS/FrontlineSMS.php",
+      "start_line": 164,
+      "end_line": 168,
+      "namespace": "Ushahidi\\DataSource\\FrontlineSMS",
+      "class": "FrontlineSMS",
+      "method": "registerRoutes",
+      "type": "method",
+      "score": 0.5825,
+      "content": "public static function registerRoutes(Router $router)\n    {\n        $router->post('sms/frontlinesms', 'Ushahidi\\DataSource\\FrontlineSMS\\FrontlineSMSController@handleRequest');\n        $router->post('frontlinesms', 'Ushahidi\\DataSource\\FrontlineSMS\\FrontlineSMSController@handleRequest');\n    }",
+      "summary": "",
+      "why": {
+        "similarity": 0.5225,
+        "distance": 0.4775,
+        "exact_identifier_score": 0,
+        "identifier_matches": [
+          "sms"
+        ],
+        "code_matches": [
+          "sms"
+        ],
+        "structural_matches": [],
+        "implementation_score": 1,
+        "verbatim_identifiers": [],
+        "defined_identifiers": [],
+        "intent_bonus": 0.0,
+        "semantic_rank": 7,
+        "hybrid_rank": 5,
+        "final_rank": 5,
+        "reranked_by_llm": false
+      }
+    }
+  ],
+  "intent": {
+    "intent": "explain",
+    "label": "Explain",
+    "description": "How something works",
+    "matched": ""
+  },
+  "evidence": {
+    "level": "moderate",
+    "label": "Moderate evidence",
+    "score": 0.6432,
+    "similarity": 0.5832,
+    "reasons": [
+      "best match FrontlineSMS.php scores 0.64 (meaning similarity 0.58)"
+    ]
+  },
+  "timings": {
+    "retrieval_ms": 181,
+    "rerank_ms": 0,
+    "embed_ms": 0,
+    "query_ms": 181
+  }
+}

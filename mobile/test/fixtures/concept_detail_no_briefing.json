@@ -1,0 +1,302 @@
+{
+  "repo": "ushahidi",
+  "id": "reports",
+  "name": "Reports (posts)",
+  "tagline": "A report is one piece of information from the field. Everything else exists to collect, check, organise and share reports.",
+  "files": 194,
+  "chunks": 905,
+  "candidates": [
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/PostRepository.php",
+      "symbol": "PostRepository::findById",
+      "start_line": 13,
+      "end_line": 13,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/PostRepository.php",
+      "symbol": "PostRepository::paginate",
+      "start_line": 15,
+      "end_line": 20,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/PostRepository.php",
+      "symbol": "PostRepository::delete",
+      "start_line": 22,
+      "end_line": 22,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+      "symbol": "EloquentPostRepository::__construct",
+      "start_line": 23,
+      "end_line": 27,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+      "symbol": "EloquentPostRepository::setGuestConditions",
+      "start_line": 29,
+      "end_line": 44,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+      "symbol": "EloquentPostRepository::userHasManagePostPermissions",
+      "start_line": 46,
+      "end_line": 57,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+      "symbol": "PostController::ignoreInput",
+      "start_line": 65,
+      "end_line": 68,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+      "symbol": "PostController::show",
+      "start_line": 75,
+      "end_line": 81,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+      "symbol": "PostController::index",
+      "start_line": 83,
+      "end_line": 89,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Export/ExportJobRepository.php",
+      "symbol": "ExportJobRepository::fetch",
+      "start_line": 25,
+      "end_line": 25,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Contracts/Repository/Entity/ExportJobRepository.php",
+      "symbol": "ExportJobRepository::getJobs",
+      "start_line": 31,
+      "end_line": 31,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Export/ExportJobRepository.php",
+      "symbol": "ExportJobRepository::findById",
+      "start_line": 35,
+      "end_line": 35,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/LockRepository.php",
+      "symbol": "LockRepository::__construct",
+      "start_line": 34,
+      "end_line": 39,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/LockRepository.php",
+      "symbol": "LockRepository::getTable",
+      "start_line": 42,
+      "end_line": 45,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/LockRepository.php",
+      "symbol": "LockRepository::getSearchFields",
+      "start_line": 48,
+      "end_line": 54,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+      "symbol": "PostPolicy::index",
+      "start_line": 52,
+      "end_line": 56,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+      "symbol": "PostPolicy::getPostArray",
+      "start_line": 58,
+      "end_line": 68,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Policies/PostPolicy.php",
+      "symbol": "PostPolicy::show",
+      "start_line": 75,
+      "end_line": 79,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/HXL/SendHXLUsecase.php",
+      "symbol": "SendHXLUsecase::setRepository",
+      "start_line": 41,
+      "end_line": 44,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/HXL/SendHXLUsecase.php",
+      "symbol": "SendHXLUsecase::setExportJobRepository",
+      "start_line": 46,
+      "end_line": 49,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Core/Usecase/HXL/SendHXLUsecase.php",
+      "symbol": "SendHXLUsecase::setUserHXLSettingsRepository",
+      "start_line": 51,
+      "end_line": 54,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/ValueRepository.php",
+      "symbol": "ValueRepository::getEntity",
+      "start_line": 28,
+      "end_line": 31,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/ValueRepository.php",
+      "symbol": "ValueRepository::getSearchFields",
+      "start_line": 34,
+      "end_line": 37,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/Post/ValueRepository.php",
+      "symbol": "ValueRepository::selectQuery",
+      "start_line": 40,
+      "end_line": 54,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/CSV/CSVRepository.php",
+      "symbol": "CSVRepository::fetch",
+      "start_line": 25,
+      "end_line": 25,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V3/Repository/CSVRepository.php",
+      "symbol": "CSVRepository::getJsonProperties",
+      "start_line": 31,
+      "end_line": 34,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/CSV/CSVRepository.php",
+      "symbol": "CSVRepository::findById",
+      "start_line": 35,
+      "end_line": 35,
+      "summary": ""
+    },
+    {
+      "file": "src/Ushahidi/Modules/V5/Repository/Post/PostLockRepository.php",
+      "symbol": "PostLockRepository::findById",
+      "start_line": 11,
+      "end_line": 11,
+      "summary": ""
+    }
+  ],
+  "docs": [
+    {
+      "file": "docs/design/synthesising-user-testing-results-examples/synthesis-recommendations-example-2.md",
+      "title": "Research report",
+      "summary": ""
+    },
+    {
+      "file": "docs/frequently-asked-questions.md",
+      "title": "I have configured the datasources but I'm not getting any posts from them. What could be wrong?",
+      "summary": ""
+    },
+    {
+      "file": "docs/tech-stack/table-details.md",
+      "title": "form\\_stages\\_posts",
+      "summary": ""
+    }
+  ],
+  "children": [
+    {
+      "id": "report-fields",
+      "name": "Report fields and values",
+      "tagline": "The answers inside a report: each survey field has a value of a certain type (text, number, date, location, media).",
+      "files": 23,
+      "chunks": 83
+    },
+    {
+      "id": "report-location",
+      "name": "Map location of a report",
+      "tagline": "How a report gets a point or shape on the map, and how the map tiles and GeoJSON are produced.",
+      "files": 16,
+      "chunks": 49
+    },
+    {
+      "id": "report-locks",
+      "name": "Locks and revisions",
+      "tagline": "A report being edited is locked so two people do not overwrite each other; every change keeps a revision.",
+      "files": 17,
+      "chunks": 65
+    },
+    {
+      "id": "report-export",
+      "name": "Exporting reports",
+      "tagline": "Turning reports into CSV files and HXL humanitarian exports, in batches, in the background.",
+      "files": 66,
+      "chunks": 233
+    }
+  ],
+  "briefing": {
+    "what": "A report is a single piece of information gathered from the field, such as a text message or a form submission. It is the core unit of data in the platform, and all other features exist to collect, verify, organize, and share these reports. In the code, reports are technically referred to as 'posts'.",
+    "how_it_works": [
+      "Reports are stored and retrieved using the PostRepository, which handles finding specific reports by ID or listing many at once.",
+      "The EloquentPostRepository manages access rules, ensuring that guests can only see published reports unless they have special permissions.",
+      "The PostController handles incoming web requests to view or list reports, acting as the entry point for the user interface.",
+      "PostPolicy checks if a specific user is allowed to see or search for reports, protecting sensitive data.",
+      "Locks are used to prevent multiple people from editing the same report at the same time, managed by the LockRepository."
+    ],
+    "start_here": [
+      {
+        "file": "src/Ushahidi/Modules/V5/Repository/Post/PostRepository.php",
+        "symbol": "PostRepository::findById",
+        "start_line": 13,
+        "end_line": 13,
+        "summary": "This method retrieves a post by its ID, optionally fetching specific fields and related entities.",
+        "why": "This is the basic method for fetching a single report, which is the most common operation."
+      },
+      {
+        "file": "src/Ushahidi/Modules/V5/Repository/Post/EloquentPostRepository.php",
+        "symbol": "EloquentPostRepository::setGuestConditions",
+        "start_line": 29,
+        "end_line": 44,
+        "summary": "This method sets conditions for guest users in the Ushahidi platform's post repository, ensuring they can only view published posts unless they have manage permissions.",
+        "why": "Understanding this helps you see how the system hides unpublished reports from the public."
+      },
+      {
+        "file": "src/Ushahidi/Modules/V5/Http/Controllers/PostController.php",
+        "symbol": "PostController::show",
+        "start_line": 75,
+        "end_line": 81,
+        "summary": "This method retrieves a post by its ID and returns it as a resource.",
+        "why": "This shows how a request to view a report is handled and returned to the user."
+      }
+    ],
+    "connects_to": [
+      "report-fields",
+      "report-location",
+      "permissions",
+      "report-locks"
+    ],
+    "questions": [
+      "How do I check if a user is allowed to see a specific report?",
+      "What happens if two people try to edit the same report at the same time?",
+      "How can I list all reports that have been published?"
+    ],
+    "prompt_version": "concept@v1",
+    "written": "2026-10-27"
+  }
+}
