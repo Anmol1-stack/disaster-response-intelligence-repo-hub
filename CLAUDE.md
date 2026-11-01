@@ -77,6 +77,7 @@ rag/                      backend; run every Python command from here
                           test_multi_repo.py (the second repository), generated/ (AI-generated regression tests)
   frontend/               templates/index.html, static/js/script.js, static/css/style.css
 deploy/                   EC2/VM install script, CloudFormation, self-hosted Sourcegraph guide
+mobile/                   Flutter app (iPhone + Android) with every tab of the page, over the same API; mobile/README.md
 scripts/                  coverage.sh, model_evals.sh, smoke_test_compose.sh
 reports/                  every measurement and run log (eval/, ablation, Sourcegraph, live LLM checks)
 docs/                     design notes: sourcegraph, prompt-engineering, rag-architecture-analysis,
