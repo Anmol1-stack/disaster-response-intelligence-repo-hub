@@ -27,7 +27,7 @@ rag/                      backend; run every Python command from here
                           POST /api/explain, POST /api/refactor, GET /api/catalog, GET /api/impact,
                           GET /api/history, GET /api/path, GET /api/concepts[/{id}], POST /api/investigate, POST /api/feedback,
                           GET /api/scenarios[/{id}], GET /api/codemap[/concept/{id}|/file|/search], GET /api/catalog/example,
-                          GET /api/repos, GET /api/questions, GET /api/insights, GET /api/stats, GET /healthz
+                          GET /api/repos, GET /api/questions, GET /api/assistants, GET /api/insights, GET /api/stats, GET /healthz
                           (every repository-bound endpoint takes ?repo=; omitted = config.DEFAULT_REPO)
   config.py               every setting, env-overridable; loads ../.env
   retrieval.py            vector search + hybrid scoring + LLM rerank (shared by API, CLI, evaluation)
@@ -51,6 +51,12 @@ rag/                      backend; run every Python command from here
                           FastAPI repo the handler's Swagger-style docstring (body defaults, status codes)
   depgraph.py             Concept Map "Connections": file dependency graph (PHP imports, namespaces, V3 container
                           wiring; Python imports); concept / class / file views and the blast radius of a file
+  hub_mcp.py              MCP server (stdio, standard library only) that gives Claude Code, Cursor and Gemini CLI
+                          the hub's tools (search, ask, endpoints, impact, concepts, Sourcegraph, repos) over its
+                          HTTP API; `python3 rag/hub_mcp.py --check`. Project configs: .mcp.json, .cursor/mcp.json,
+                          .gemini/settings.json
+  assistants.py           AI Assistants page (GET /api/assistants): the MCP tools and each assistant's config, one
+                          source for the page and the three config files (tests/test_assistants.py keeps them equal)
   data/about_<repo>.json  what the page says about a repository (label, tagline, cards, sample questions,
                           incident examples) and the "facts" the answer prompt may use (rag_api.about)
   generator.py            answer / explain / refactor generation, parsing, citation check

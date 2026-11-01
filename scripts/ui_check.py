@@ -823,7 +823,9 @@ def check_ask(ui):
                  f"cards {marked} | {pills}")
     else:
         ui.check("no 'in prompt' chip without an LLM answer", not marked and not chips and "not sent to a model" in pills, pills)
-    ui.check("last-answer latency shown: " + ui.text("statLatency"), ui.text("statLatency") not in ("–", ""))
+    # the sidebar status box (statLatency) left the page on 2026-10-27: the timings are chips on the answer
+    timings = [chip.text for chip in ui.find("#chatMessages .meta-chip") if chip.text.endswith((" s", " ms"))]
+    ui.check("answer timings shown on the answer", bool(timings), " | ".join(timings[:4]))
 
     ui.js("document.querySelector('#chatMessages').scrollTop = 0")
     time.sleep(0.4)
@@ -889,6 +891,37 @@ def check_ask(ui):
     ui.one(".chat-topbar .icon-btn").click()
     time.sleep(0.4)
     ui.check("New chat resets the view", "chat-mode" not in ui.drv.find_element(By.ID, "home").get_attribute("class"))
+
+
+def check_assistants(ui):
+    """AI Assistants tab: the MCP tools, one pane per assistant with its config, the copy button (no LLM)."""
+
+    ui.tab("assistants")
+    tools = wait_for(lambda: ui.find("#assistantsBody .assist-tool"), 20) or []
+    names = [t.find_element(By.TAG_NAME, "code").text for t in tools]
+    ui.check("AI Assistants lists the hub's MCP tools", len(tools) == 7 and "hub_search" in names, ", ".join(names))
+    clients = ui.find('#assistantsBody [data-action="assistant-client"]')
+    ui.check("one tab per assistant", [c.text.strip() for c in clients] == ["Claude Code", "Cursor", "Gemini CLI"],
+             " | ".join(c.text.strip() for c in clients))
+    first = ui.js("return document.querySelector('#assistantsBody .assist-pane:not(.hidden) .copy-block-text').value")
+    ui.check("the Claude Code pane shows its .mcp.json config", '"drih-hub"' in first and "rag/hub_mcp.py" in first)
+    ui.shot("assistants")
+    if len(clients) == 3:
+        ui.js("arguments[0].click()", clients[2])
+        time.sleep(0.3)
+        ui.scroll_to(ui.one("#assistantsBody .assist-connect"), "start")
+        time.sleep(0.3)
+        pane = ui.js("""const p = document.querySelector('#assistantsBody .assist-pane:not(.hidden)');
+                        return [p.dataset.client, p.textContent]""")
+        ui.check("the Gemini CLI tab switches the pane and lists its commands",
+                 pane[0] == "gemini-cli" and "/hub:search" in pane[1] and ".gemini/settings.json" in pane[1], pane[0])
+        ui.shot("assistants-gemini")
+    button = ui.one('#assistantsBody .assist-pane:not(.hidden) [data-action="copy-block"]')
+    ui.js("arguments[0].click()", button)
+    time.sleep(0.4)
+    toast = ui.js("return (document.getElementById('toast') || {}).textContent || ''")
+    ui.check("Copy config answers (copied, or a clipboard notice in a headless browser)",
+             "Copied" in button.text or "clipboard" in toast, toast.strip()[:60])
 
 
 def check_other_tabs(ui):
@@ -988,8 +1021,14 @@ def check_phone(ui, hidden=()):
     no_hscroll("Concept Map connections")
     shot("mobile-codemap")
 
-    for tab, label in (("chat", "History"), ("questions", "Test Dataset"), ("github", "Repository"), ("about", "About")):
+    for tab, label in (("chat", "History"), ("questions", "Test Dataset"), ("github", "Repository"),
+                       ("assistants", "AI Assistants"), ("about", "About")):
         ui.tab(tab)
+        if tab == "assistants":
+            wait_for(lambda: ui.find("#assistantsBody .assist-tool"), 20)
+            no_hscroll(label)
+            shot("mobile-assistants")
+            continue
         no_hscroll(label)
 
     ui.drv.switch_to.default_content()
@@ -1052,6 +1091,7 @@ def main():
             ui.skip("ask a question, citation badge, diagram, Explain click", "--no-ask")
         else:
             check_ask(ui)
+        check_assistants(ui)
         check_other_tabs(ui)
         check_phone(ui, hidden)
 

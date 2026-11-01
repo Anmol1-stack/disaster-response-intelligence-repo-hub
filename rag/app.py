@@ -1206,6 +1206,18 @@ def repos():
     return run_pipeline(repositories)
 
 
+@app.get("/api/assistants")
+def ai_assistants():
+    """
+    The AI Assistants page: the hub's MCP server (hub_mcp.py), its tools and
+    the project config for Claude Code, Cursor and Gemini CLI. Static, no
+    database or LLM, so it answers even before the index is loaded.
+    """
+    import assistants
+
+    return assistants.describe()
+
+
 @app.get("/api/questions")
 def questions(repo: Optional[str] = Query(default=None, max_length=100)):
     """

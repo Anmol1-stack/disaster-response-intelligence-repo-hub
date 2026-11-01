@@ -140,14 +140,12 @@ a { color: inherit; }
 /* ---------- backdrop: aurora orbs + dot grid ---------- */
 .bg { position: fixed; inset: 0; z-index: -2; background: var(--bg); overflow: hidden; transition: background 0.3s ease; }
 
-.orb { position: absolute; border-radius: 50%; filter: blur(90px); will-change: transform; }
-.orb-a { width: 60vw; height: 60vw; left: -18vw; top: -28vw; background: var(--orb-a); animation: drift-a 38s ease-in-out infinite alternate; }
-.orb-b { width: 50vw; height: 50vw; right: -16vw; top: -8vw; background: var(--orb-b); animation: drift-b 46s ease-in-out infinite alternate; }
-.orb-c { width: 55vw; height: 55vw; left: 25vw; bottom: -34vw; background: var(--orb-c); animation: drift-c 52s ease-in-out infinite alternate; }
-
-@keyframes drift-a { to { transform: translate(8vw, 6vw) scale(1.1); } }
-@keyframes drift-b { to { transform: translate(-7vw, 9vw) scale(0.95); } }
-@keyframes drift-c { to { transform: translate(-9vw, -6vw) scale(1.08); } }
+/* Static on purpose: drifting 90px-blurred orbs are repainted every frame, which stutters ("dances")
+   in browsers without GPU compositing, such as the dev VM's. */
+.orb { position: absolute; border-radius: 50%; filter: blur(90px); }
+.orb-a { width: 60vw; height: 60vw; left: -18vw; top: -28vw; background: var(--orb-a); }
+.orb-b { width: 50vw; height: 50vw; right: -16vw; top: -8vw; background: var(--orb-b); }
+.orb-c { width: 55vw; height: 55vw; left: 25vw; bottom: -34vw; background: var(--orb-c); }
 
 .bg-grid {
     position: fixed; inset: 0; z-index: -1; pointer-events: none;
@@ -1402,3 +1400,33 @@ a.meta-chip.link:hover { background: color-mix(in srgb, var(--violet) 12%, trans
 .cm-area-pill { font-size: 0.68rem; font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 6px; color: var(--text-2); border: 1px solid var(--line-2); font-family: var(--sans); }
 .suggest-item .cm-area-pill { flex: none; }
 .cm-chips code { display: inline-block; margin: 0 0.15rem 0.25rem 0; }
+
+/* ---------- AI Assistants (MCP) ---------- */
+.assist-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.6rem; }
+.assist-flow-step { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 10px; background: var(--surf); border: 1px solid var(--line); font-size: 0.86rem; color: var(--text-2); }
+.assist-flow-step i { color: var(--accent); font-size: 1rem; }
+.assist-flow-arrow { color: var(--text-3); }
+.assist-h3 { font-size: 1.1rem; margin: 1.6rem 0 0.8rem; }
+.assist-h3 .muted { font-weight: 500; color: var(--text-3); font-size: 0.9rem; }
+.assist-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.9rem; }
+.assist-tool { padding: 1rem 1.1rem; --card-accent: var(--accent); }
+.assist-tool-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.5rem; }
+.assist-tool h4 { font-size: 0.98rem; margin-bottom: 0.3rem; }
+.assist-tool p { color: var(--text-2); font-size: 0.86rem; line-height: 1.5; }
+.assist-tool .assist-params { margin-top: 0.5rem; }
+.assist-connect, .assist-settings { padding: 1.1rem 1.2rem; --card-accent: var(--teal); }
+.assist-connect .example-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.9rem; }
+.assist-file, .assist-note { color: var(--text-2); font-size: 0.88rem; margin-bottom: 0.7rem; display: flex; gap: 0.4rem; align-items: baseline; flex-wrap: wrap; }
+.assist-note { margin: 0.8rem 0 0; color: var(--text-3); }
+.assist-steps { margin: 0 0 0.9rem 1.2rem; display: grid; gap: 0.35rem; font-size: 0.9rem; line-height: 1.5; }
+.assist-commands, .assist-env { margin: 0.4rem 0 0.6rem 1.1rem; display: grid; gap: 0.35rem; font-size: 0.88rem; color: var(--text-2); }
+.assist-connect h5 { font-size: 0.9rem; margin-top: 0.9rem; }
+.assist-settings p { color: var(--text-2); font-size: 0.9rem; line-height: 1.5; margin-bottom: 0.5rem; }
+.copy-block { position: relative; }
+.copy-block .copy-block-btn { position: absolute; top: 0.5rem; right: 0.5rem; z-index: 1; }
+.copy-block pre { margin: 0; max-height: 320px; overflow: auto; font-size: 0.8rem; padding-top: 2.6rem; }
+@media (max-width: 520px) {
+    .assist-flow-arrow { display: inline-block; align-self: center; transform: rotate(90deg); }
+    .assist-flow { flex-direction: column; align-items: stretch; }
+    .assist-tools { grid-template-columns: 1fr; }
+}

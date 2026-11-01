@@ -322,6 +322,7 @@ function switchTab(tabId) {
     }
     if (tabId === 'scenarios') loadScenarios();
     else pauseScenarioInPlace();
+    if (tabId === 'assistants') loadAssistants();
     const focus = { home: 'searchInput', codesearch: 'codeSearchInput', catalog: 'catalogFilter', concepts: 'conceptFilter', investigate: 'incidentInput' }[tabId];
     if (focus) setTimeout(() => $(focus).focus(), 50);
 }
@@ -2014,6 +2015,87 @@ function sourceItemHtml(s, rank, options = {}) {
         </details>`;
 }
 
+// ------------------------------------------------------------
+// AI Assistants: the hub's MCP server (rag/hub_mcp.py), its tools and the
+// project config for Claude Code, Cursor and Gemini CLI (GET /api/assistants).
+// Static data, so it is loaded once; nothing here calls an LLM.
+// ------------------------------------------------------------
+let assistantsData = null;
+
+async function loadAssistants() {
+    if (assistantsData) return;
+    try {
+        assistantsData = await readJson(await apiFetch('/api/assistants'));
+        renderAssistants();
+    } catch (error) {
+        $('assistantsBody').innerHTML = renderErrorCard(error.message || 'Could not load the assistant setup.', 'AI Assistants unavailable');
+    }
+}
+
+function copyBlock(text, label) {
+    return `
+        <div class="copy-block">
+            <button type="button" class="icon-btn copy-block-btn" data-action="copy-block" data-label="${escapeHtml(label)}"><i class="ph ph-copy"></i> ${escapeHtml(label)}</button>
+            <pre class="source-code"><code>${escapeHtml(text)}</code></pre>
+            <textarea class="hidden copy-block-text">${escapeHtml(text)}</textarea>
+        </div>`;
+}
+
+function renderAssistants() {
+    const d = assistantsData;
+    const server = d.server || {};
+    const flow = [
+        ['ph-user', 'You ask your assistant'],
+        ['ph-plugs', `${server.name || 'drih-hub'} MCP server`],
+        ['ph-cloud-arrow-down', 'this hub\'s API'],
+        ['ph-database', 'the same code index'],
+    ].map(([icon, text]) => `<span class="assist-flow-step"><i class="ph ${icon}"></i>${escapeHtml(text)}</span>`).join('<i class="ph ph-arrow-right assist-flow-arrow"></i>');
+
+    const tools = (d.tools || []).map(t => `
+        <div class="info-card assist-tool">
+            <div class="assist-tool-head">
+                <code>${escapeHtml(t.name)}</code>
+                <span class="tag ${t.uses_ai ? 'tag-amber' : 'tag-teal'}">${t.uses_ai ? 'uses AI keys' : 'no AI keys'}</span>
+            </div>
+            <h4>${escapeHtml(t.title)}</h4>
+            <p>${escapeHtml(t.description)}</p>
+            ${(t.parameters || []).length ? `<p class="assist-params">${t.parameters.map(p => `<code>${escapeHtml(p)}</code>`).join(' ')}</p>` : ''}
+        </div>`).join('');
+
+    const clients = d.clients || [];
+    const tabs = clients.map((c, k) => `<button type="button" role="tab" class="seg-btn${k ? '' : ' active'}" data-action="assistant-client" data-client="${escapeHtml(c.id)}"><i class="ph ${escapeHtml(c.icon || 'ph-plugs')}"></i> ${escapeHtml(c.name)}</button>`).join('');
+    const panes = clients.map((c, k) => {
+        const commands = (d.commands || []).filter(cmd => cmd.client === c.id);
+        return `
+        <div class="assist-pane${k ? ' hidden' : ''}" data-client="${escapeHtml(c.id)}">
+            <p class="assist-file"><i class="ph ph-file-code"></i> Already in the project: <code>${escapeHtml(c.file)}</code></p>
+            <ol class="assist-steps">${(c.steps || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>
+            ${copyBlock(JSON.stringify(c.config, null, 2), 'Copy config')}
+            ${commands.length ? `<h5>Project commands</h5><ul class="assist-commands">${commands.map(cmd => `<li><code>${escapeHtml(cmd.name)}</code> ${escapeHtml(cmd.description)}</li>`).join('')}</ul>` : ''}
+            ${c.manual ? `<p class="assist-note"><i class="ph ph-info"></i> ${escapeHtml(c.manual)}</p>` : ''}
+        </div>`;
+    }).join('');
+
+    const env = (server.env || []).map(e => `<li><code>${escapeHtml(e.name)}</code> ${escapeHtml(e.description)}</li>`).join('');
+
+    $('assistantsBody').innerHTML = `
+        <div class="assist-flow">${flow}</div>
+        <h3 class="assist-h3">Tools your assistant gets <span class="muted">(${(d.tools || []).length})</span></h3>
+        <div class="assist-tools">${tools}</div>
+        <h3 class="assist-h3">Connect your assistant</h3>
+        <div class="info-card assist-connect">
+            <div class="example-tabs" role="tablist">${tabs}</div>
+            ${panes}
+        </div>
+        <h3 class="assist-h3">Settings</h3>
+        <div class="info-card assist-settings">
+            <p>The server runs on the developer's machine with plain <code>python3</code> (no extra packages) and talks to the hub over HTTP. Set these in the assistant's config when the hub is not on this machine:</p>
+            <ul class="assist-env">${env}</ul>
+            <p>Check the setup from a terminal in the project folder:</p>
+            ${copyBlock(server.check || 'python3 rag/hub_mcp.py --check', 'Copy command')}
+        </div>`;
+}
+
 // One delegated handler for every data-action button and citation link
 document.addEventListener('click', (event) => {
     const cite = event.target.closest('a.cite');
@@ -2164,6 +2246,15 @@ function runAction(button) {
         case 'copy-curl':
             copyText(button.closest('.example-result').querySelector('.example-curl-text').value, button, '<i class="ph ph-copy"></i> Copy cURL');
             break;
+        case 'copy-block':
+            copyText(button.closest('.copy-block').querySelector('.copy-block-text').value, button, `<i class="ph ph-copy"></i> ${escapeHtml(button.dataset.label || 'Copy')}`);
+            break;
+        case 'assistant-client': {
+            const box = button.closest('.assist-connect');
+            box.querySelectorAll('.example-tabs .seg-btn').forEach(b => b.classList.toggle('active', b === button));
+            box.querySelectorAll('.assist-pane').forEach(pane => pane.classList.toggle('hidden', pane.dataset.client !== button.dataset.client));
+            break;
+        }
         case 'map-view':
             setConceptView(button.dataset.view);
             break;

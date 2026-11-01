@@ -10,9 +10,9 @@ command-line programs are not installed there.
 
 | tool | role here | in the repository | status |
 |---|---|---|---|
-| Claude Code | coding agent that built and documented phases 3 to 6 | `CLAUDE.md` | used: from commit `b71b0e0` (2026-10-07) on; this page was written with it too |
-| Cursor | AI editor as an alternative way to work on the code | `.cursor/rules/project.mdc`, `AGENTS.md` | configured, not run (Cursor is not installed on the VM) |
-| Gemini CLI | terminal agent; ask the hub from the command line | `GEMINI.md`, `.gemini/commands/hub/search.toml`, `.gemini/commands/hub/ask.toml` | configured; the commands' shell parts were tested (section 4); not run inside Gemini CLI |
+| Claude Code | coding agent that built and documented phases 3 to 6; since 2026-11-01 also a client of the hub's MCP server | `CLAUDE.md`, `.mcp.json` | used: from commit `b71b0e0` (2026-10-07) on; MCP verified end to end on 2026-11-01 (section 8) |
+| Cursor | AI editor as an alternative way to work on the code | `.cursor/rules/project.mdc`, `AGENTS.md`, `.cursor/mcp.json` | configured, not run (Cursor is not installed on the VM); its MCP server is the same one verified with Claude Code |
+| Gemini CLI | terminal agent; ask the hub from the command line | `GEMINI.md`, `.gemini/commands/hub/search.toml`, `.gemini/commands/hub/ask.toml`, `.gemini/settings.json` | configured; the commands' shell parts were tested (section 4); not run inside Gemini CLI (needs a Google login); its MCP server is the same one verified with Claude Code |
 | V0.dev | UI prototyping from a prompt | nothing | not used; the UI is hand-written (section 6) |
 | Sourcegraph | exact code search and navigation | `rag/sourcegraph.py`, `GET /api/sourcegraph`, Code Search panel, `tools/sourcegraph_eval.py`, `deploy/sourcegraph.md` | used: live benchmark on 2026-10-21 (`docs/sourcegraph.md`) |
 
@@ -203,3 +203,38 @@ text by default, but model Markdown would still need sanitising before
 | test | `tools/generate_tests.py` (48 of 50 generated tests kept on 2026-10-07); coverage with and without them (`scripts/coverage.sh`, not run yet) | `reports/generated-tests-2026-10-07.md` |
 | review | `tools/ai_review.py` on pull requests (16 findings, 7 fixed on 2026-10-07) | `reports/ai-review-2026-10-07.md` |
 | CI/CD | GitHub Actions: lint and unit tests, the AI safety net on pull requests, Docker build and integration tests | `.github/workflows/ci.yml` |
+
+## 8. MCP server: the hub inside every assistant (2026-11-01)
+
+`rag/hub_mcp.py` is an MCP server (Model Context Protocol, the standard way coding assistants call
+outside tools). Claude Code, Cursor and Gemini CLI start it with `python3` (standard library only, no
+virtualenv) and talk to it over stdio; it calls the running hub's HTTP API, so the assistant gets the
+same answers as the web page from the same index.
+
+| tool | hub endpoint | AI keys |
+|---|---|---|
+| `hub_search` | `GET /api/search` | no |
+| `hub_ask` | `POST /api/ask` | yes (Groq) |
+| `hub_endpoints` | `GET /api/catalog` (filtered) | no |
+| `hub_impact` | `GET /api/impact` | no |
+| `hub_concept` | `GET /api/concepts[/{id}]` | no |
+| `hub_sourcegraph` | `GET /api/sourcegraph` | no |
+| `hub_repos` | `GET /api/repos` | no |
+
+Project configs, written from `rag/assistants.py` (a unit test keeps them equal): `.mcp.json`
+(Claude Code, `${VAR:-default}` expansion), `.cursor/mcp.json` (Cursor, `${workspaceFolder}` and
+`${env:HUB_TOKEN}`), `.gemini/settings.json` (Gemini CLI, `$HUB_TOKEN` in the `env` block). Settings:
+`HUB_URL` (default http://localhost:8080), `HUB_TOKEN` (the access code, live site only), `HUB_REPO`.
+The web page and the mobile app show all of this on the **AI Assistants** tab (`GET /api/assistants`).
+
+What was verified on 2026-11-01:
+- 28 unit tests (`rag/tests/test_assistants.py`): protocol (initialize and version negotiation,
+  notifications, tools/list, tools/call, errors, batches, parse errors), every tool against a fake hub,
+  HTTP errors (401 / 429 / 404 hints), unexpanded placeholders, the config files, `/api/assistants`.
+- A scripted MCP session against the running hub (`python3 rag/hub_mcp.py`): all seven tools listed;
+  search, endpoints, impact, concept, repos and a Tasking Manager search returned the expected code.
+- **Claude Code 2.1.314** headless with `--mcp-config .mcp.json`: it started the server, called
+  `hub_search` and answered `TwilioController::handleRequest` (`reports/assistants-claude-code-2026-11-01.log`).
+- Not run: Cursor (not installed) and Gemini CLI (needs a Google login). Both use the same server and
+  standard MCP stdio, so what remains unverified is only how each program reads its config file.
+

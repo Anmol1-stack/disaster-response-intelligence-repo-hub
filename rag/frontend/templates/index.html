@@ -72,6 +72,9 @@
                 <button class="tab-btn" data-tab="github">
                     <span class="nav-icon"><i class="ph ph-github-logo"></i></span> Repository
                 </button>
+                <button class="tab-btn" data-tab="assistants">
+                    <span class="nav-icon"><i class="ph ph-plugs"></i></span> AI Assistants <span class="tag tag-amber">mcp</span>
+                </button>
                 <button class="tab-btn" data-tab="about">
                     <span class="nav-icon"><i class="ph ph-info"></i></span> About
                 </button>
@@ -440,6 +443,17 @@
             </section>
 
             <!-- ABOUT TAB -->
+            <section id="assistants" class="tab-content">
+                <div class="page-container glass-panel">
+                    <div class="page-head">
+                        <h2>AI Assistants</h2>
+                        <span class="pill pill-amber"><i class="ph ph-plugs"></i> MCP · Claude Code · Cursor · Gemini CLI</span>
+                    </div>
+                    <p class="subtitle">Use the hub from inside your AI coding assistant. The project ships an MCP server, the standard way assistants call outside tools, so Claude Code, Cursor and Gemini CLI can search the code, list API endpoints, check the impact of a change and ask grounded questions while you code. Every answer comes from the same index as this page.</p>
+                    <div id="assistantsBody"><div class="empty-state"><i class="ph ph-plugs"></i>Loading the assistant setup…</div></div>
+                </div>
+            </section>
+
             <section id="about" class="tab-content">
                 <div class="page-container glass-panel" style="max-width: 900px; margin: 0 auto;">
 

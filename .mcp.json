@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "drih-hub": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "rag/hub_mcp.py"
+      ],
+      "env": {
+        "HUB_URL": "${HUB_URL:-http://localhost:8080}",
+        "HUB_TOKEN": "${HUB_TOKEN:-}"
+      }
+    }
+  }
+}
