@@ -27,7 +27,7 @@ Everything below was run on the dev VM against the app on http://localhost:8080 
 | MCP server against the real hub | scripted MCP session (`python3 rag/hub_mcp.py`) | all 7 tools answer correctly, Ushahidi and Tasking Manager (`reports/assistants-claude-code-2026-11-01.log`) |
 | A real AI assistant using the hub | Claude Code 2.1.314, `claude -p ... --mcp-config .mcp.json` | it called `hub_search` and answered `TwilioController::handleRequest` (same log) |
 | Mobile app vs the real server | contract check of every non-AI endpoint the app calls | **28 of 28** replies have exactly the fields and types the app's tests expect (`reports/mobile-api-contract-2026-11-01.md`); the refused off-topic answer and the Investigate probe (405) match too |
-| GitHub CI on the pushed commit | `.github/workflows/ci.yml` | see the Actions page for run 41343675731 |
+| GitHub CI on the pushed commit (183db0a) | `.github/workflows/ci.yml` | **green**: lint + unit tests, Docker build + integration tests (run 41343675731; the AI job runs only on pull requests) |
 
 ## Not verified here, and why
 
