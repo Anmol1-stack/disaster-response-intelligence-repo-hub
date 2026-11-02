@@ -349,7 +349,8 @@ FIELD_TM_COMMIT = "438e50ba21c31a1ff0775779d4794fca3cc7580c"
 FIELD_TM_PATH = checkout_path("FIELD_TM_PATH", "field-tm")
 
 # what the src/backend layouts share: tests and generated assets stay out of the index
-_HOT_BACKEND_EXCLUDES = {"__pycache__", "migrations", "tests", "images", "node_modules", ".git", "static", "templates"}
+# ("images" is not in it: Drone TM's app/images is the imagery-upload package)
+_HOT_BACKEND_EXCLUDES = {"__pycache__", "migrations", "tests", "node_modules", ".git", "static", "templates"}
 
 REPOS = {
     "ushahidi": {

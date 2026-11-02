@@ -221,13 +221,17 @@ def parse_python(text, path):
     return {"module": module, "declared": _PY_CLASS.findall(clean), "imported": imported}
 
 
-def build(files):
+def build(files, python_root=""):
     """
     The graph from {repository path: source text}: nodes {path: {name,
     qualified, role}}, uses {path: set(paths)} and used_by (the reverse).
     PHP files link by class name (see the module docstring), Python files by
-    the modules they import.
+    the modules they import. `python_root`: the folder the code's own imports
+    start from ("src/backend" for the Drone / Field Tasking Managers, whose
+    code says `from app.tasks import ...`), so those imports find their files.
     """
+
+    root_prefix = (str(python_root).strip("/") + "/") if python_root else ""
 
     nodes, by_name, by_namespace, parsed, by_module = {}, {}, defaultdict(dict), {}, {}
     python = {}
@@ -240,6 +244,11 @@ def build(files):
             by_module[facts["module"]] = path
             if facts["module"].endswith(".__init__"):
                 by_module[facts["module"][:-len(".__init__")]] = path
+            if root_prefix and path.startswith(root_prefix):
+                rooted = module_name(path[len(root_prefix):])
+                by_module.setdefault(rooted, path)
+                if rooted.endswith(".__init__"):
+                    by_module.setdefault(rooted[:-len(".__init__")], path)
             continue
         facts = parse_php(text)
         parsed[path] = facts
@@ -304,13 +313,13 @@ def read_checkout(root, include_dirs=None, languages=("php",)):
     return files
 
 
-def get_graph(root, concept_of=None, include_dirs=None, languages=("php",)):
+def get_graph(root, concept_of=None, include_dirs=None, languages=("php",), python_root=""):
     """The checkout's graph, built once per process; concept_of(path) -> concept id or None tags each node."""
 
     key = str(root)
     with _LOCK:
         if key not in _GRAPHS:
-            graph = build(read_checkout(root, include_dirs, languages))
+            graph = build(read_checkout(root, include_dirs, languages), python_root)
             for path, node in graph["nodes"].items():
                 node["concept"] = concept_of(path) if concept_of and node["role"] != "test" else None
             _GRAPHS[key] = graph

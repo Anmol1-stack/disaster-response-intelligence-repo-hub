@@ -821,7 +821,8 @@ def code_graph(repo=None):
 
     info = config.REPOS[repo]
 
-    return repo, depgraph.get_graph(checkout_root(repo), concept_of, info.get("include_dirs"), tuple(info.get("languages") or ("php",)))
+    return repo, depgraph.get_graph(checkout_root(repo), concept_of, info.get("include_dirs"), tuple(info.get("languages") or ("php",)),
+                                    info.get("python_root") or "")
 
 
 def code_map(repo=None):

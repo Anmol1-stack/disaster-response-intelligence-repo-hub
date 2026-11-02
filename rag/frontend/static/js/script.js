@@ -1260,6 +1260,10 @@ function exampleHtml(d) {
         request = `<p class="example-source"><i class="ph ph-seal-check"></i> A real request from Ushahidi's own tests: ${testLink(t.file, t.line, `“${escapeHtml(t.scenario)}”`)}, sent as ${escapeHtml(t.as)}, expected ${t.status}.</p>`;
     } else if (d.body_source === 'rules') {
         request = `<p class="example-source"><i class="ph ph-magic-wand"></i> No test sends a body here, so this one is made from the validation rules: required fields only, with example values.</p>`;
+    } else if (d.body_source === 'docs') {
+        request = `<p class="example-source"><i class="ph ph-book-open"></i> Made from the handler's API documentation (its Swagger block): the documented fields with their example values.</p>`;
+    } else if (d.body_source === 'model') {
+        request = `<p class="example-source"><i class="ph ph-brackets-curly"></i> Made from the request model the handler takes${d.request_class ? ` (<code>${escapeHtml(d.request_class.name)}</code>)` : ''}: its fields, with example values for their types.</p>`;
     } else if (['POST', 'PUT', 'PATCH'].includes(e.method)) {
         request = '<p class="example-source"><i class="ph ph-info"></i> No test sends a body to this endpoint and no validation class was found, so there is no example body.</p>';
     } else {

@@ -275,6 +275,15 @@ class _ExampleViewState extends State<ExampleView> {
       ]));
     } else if (source0 == 'rules') {
       request.add(source('magic-wand', [const TextSpan(text: 'No test sends a body here, so this one is made from the validation rules: required fields only, with example values.')]));
+    } else if (source0 == 'docs') {
+      request.add(source('book-open', [const TextSpan(text: 'Made from the handler\'s API documentation (its Swagger block): the documented fields with their example values.')]));
+    } else if (source0 == 'model') {
+      final model = d['request_class'] == null ? '' : str(mp(d['request_class'])['name']);
+      request.add(source('brackets-curly', [
+        const TextSpan(text: 'Made from the request model the handler takes'),
+        if (model.isNotEmpty) ...[const TextSpan(text: ' ('), code(model), const TextSpan(text: ')')],
+        const TextSpan(text: ': its fields, with example values for their types.'),
+      ]));
     } else if (['POST', 'PUT', 'PATCH'].contains(str(e['method']))) {
       request.add(source('info', [const TextSpan(text: 'No test sends a body to this endpoint and no validation class was found, so there is no example body.')]));
     } else {

@@ -350,3 +350,88 @@ def test_scenarios_are_consistent(name):
                 assert step["file"].startswith("src/backend/") and step["what"] and step["symbol"], (s["id"], step["title"])
                 if root.is_dir():
                     assert _defined_at(root, step["file"], step["symbol"], None), (s["id"], step["file"], step["symbol"])
+
+
+def test_head_endpoints_get_an_example_request_and_a_curl_that_returns():
+    # Drone TM declares two HEAD routes; the endpoint refused them with 422 until 2026-11-02
+    import api_examples
+    from fastapi.testclient import TestClient
+
+    import app as app_module
+
+    assert api_examples.curl_command("HEAD", "https://x/api/p", None, False).startswith("curl -I 'https://x/api/p'")
+    reply = TestClient(app_module.app).get("/api/catalog/example", params={"method": "HEAD", "path": "/nowhere"})
+    assert reply.status_code != 422
+
+
+def test_dependency_map_resolves_imports_from_the_package_root(drone_checkout):
+    import depgraph
+
+    files = depgraph.read_checkout(drone_checkout, {"src/backend"}, ("python",))
+    plain = depgraph.build(files)
+    rooted = depgraph.build(files, "src/backend")
+
+    main = "src/backend/app/main.py"
+    assert not plain["uses"].get(main)                      # `from app.projects import ...` names no repo path
+    assert "src/backend/app/projects/project_routes.py" in rooted["uses"][main]
+    assert "src/backend/app/public_routes.py" in rooted["uses"][main]
+
+
+MODELS = '''from enum import Enum
+from typing import Annotated, Optional
+from pydantic import BaseModel, Field
+
+
+class Status(str, Enum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+
+
+class Base(BaseModel):
+    name: str
+    priority: int = 2
+
+
+class ProjectIn(Base):
+    status: Status
+    area: Optional[float] = None
+    tags: list[str] = []
+    contact: Annotated[
+        str, Field(description="split over lines")
+    ] = "x"
+    model_config = {"extra": "forbid"}
+'''
+
+HANDLERS = '''from app.models import ProjectIn
+
+
+@router.post("/projects")
+async def create_project(project: ProjectIn, db=Depends(get_db)):
+    pass
+
+
+@post("/litestar")
+async def create_litestar(data: Annotated[ProjectIn, Body()], current_user: dict) -> None:
+    pass
+'''
+
+
+def test_example_body_comes_from_the_request_model(tmp_path):
+    import api_examples
+
+    write(tmp_path, "src/backend/app/models.py", MODELS)
+    write(tmp_path, "src/backend/app/routes.py", HANDLERS)
+    api_examples._MODELS.pop(str(tmp_path), None)
+    for action, framework in (("create_project", "fastapi"), ("create_litestar", "litestar")):
+        endpoint = {"method": "POST", "path": "/projects", "action": action, "route_file": "src/backend/app/routes.py",
+                    "handler": {"file": "src/backend/app/routes.py", "start_line": 4}}
+
+        example = api_examples.example_for(endpoint, tmp_path, framework)
+
+        assert example["body_source"] == "model" and example["request_class"]["name"] == "ProjectIn", framework
+        # an annotation over several lines is read up to its line break: a plain example value, no endless loop
+        assert example["body"] == {"name": "string", "priority": 2, "status": "draft", "area": 1.0, "tags": ["string"],
+                                   "contact": "string"}
+        fields = {f["field"]: f for f in example["rules"]}
+        assert fields["name"]["required"] and not fields["priority"]["required"]
+        assert fields["status"]["allowed"] == ["draft", "published"]

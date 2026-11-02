@@ -1,0 +1,134 @@
+{
+ "when": "2026-11-02 10:26",
+ "base": "http://localhost:8080",
+ "repos": [
+  {
+   "repo": "drone_tm",
+   "scenarios": [
+    {
+     "id": "create-flood-project",
+     "version": "api",
+     "steps": 10,
+     "index": 10,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "request-and-approve-task",
+     "version": "api",
+     "steps": 9,
+     "index": 9,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "download-flight-plan",
+     "version": "api",
+     "steps": 10,
+     "index": 10,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "upload-and-process-imagery",
+     "version": "api",
+     "steps": 10,
+     "index": 10,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "odm-status-reconciled",
+     "version": "api",
+     "steps": 8,
+     "index": 8,
+     "routes": 1,
+     "routes_found": 1
+    }
+   ],
+   "examples": {
+    "endpoints": 93,
+    "write endpoints": 45,
+    "with a form request / DTO": 17,
+    "with parsed rules": 17,
+    "with a passing test (Ushahidi Behat)": 0,
+    "with expected status codes": 0,
+    "write: body from a test": 0,
+    "write: body from the rules": 0,
+    "write: body from the handler's documentation": 0,
+    "write: no body": 28
+   },
+   "code_map": {
+    "files": 116,
+    "references": 293,
+    "concepts": 11,
+    "concept links": 58,
+    "files in no concept": 0
+   }
+  },
+  {
+   "repo": "field_tm",
+   "scenarios": [
+    {
+     "id": "simple-buildings-project",
+     "version": "htmx",
+     "steps": 10,
+     "index": 10,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "split-into-task-areas",
+     "version": "htmx",
+     "steps": 10,
+     "index": 10,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "publish-to-odk",
+     "version": "htmx",
+     "steps": 10,
+     "index": 10,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "mapper-scans-qr-code",
+     "version": "htmx",
+     "steps": 8,
+     "index": 8,
+     "routes": 1,
+     "routes_found": 1
+    },
+    {
+     "id": "export-qfield-survey-data",
+     "version": "htmx",
+     "steps": 7,
+     "index": 7,
+     "routes": 1,
+     "routes_found": 1
+    }
+   ],
+   "examples": {
+    "endpoints": 71,
+    "write endpoints": 31,
+    "with a form request / DTO": 2,
+    "with parsed rules": 2,
+    "with a passing test (Ushahidi Behat)": 0,
+    "with expected status codes": 0,
+    "write: body from a test": 0,
+    "write: body from the rules": 0,
+    "write: body from the handler's documentation": 0,
+    "write: no body": 29
+   },
+   "code_map": {
+    "files": 134,
+    "references": 427,
+    "concepts": 11,
+    "concept links": 49,
+    "files in no concept": 32
+   }
+  }
+ ]
+}

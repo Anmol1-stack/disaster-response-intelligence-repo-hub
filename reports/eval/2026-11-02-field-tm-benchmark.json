@@ -1,0 +1,255 @@
+{
+  "when": "2026-11-02 10:05",
+  "label": "field_tm benchmark 2026-11-02 (no LLM)",
+  "ushahidi_commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+  "repo": "field_tm",
+  "commit": "438e50ba21c31a1ff0775779d4794fca3cc7580c",
+  "settings": {
+    "store": "chroma",
+    "candidates": null,
+    "rerank_top_k": null,
+    "query_instruction": true,
+    "docs": true,
+    "repo": "field_tm",
+    "questions": "questions_field_tm.json"
+  },
+  "llm_model": null,
+  "summary": {
+    "semantic": {
+      "queries": 24,
+      "mrr": 0.8090277777777778,
+      "hit@1": 75.0,
+      "hit@3": 87.5,
+      "hit@5": 91.66666666666667
+    },
+    "hybrid": {
+      "queries": 24,
+      "mrr": 0.8671296296296296,
+      "hit@1": 83.33333333333333,
+      "hit@3": 87.5,
+      "hit@5": 91.66666666666667
+    }
+  },
+  "latency": {
+    "mean_s": 0.19702368054159555,
+    "max_s": 0.7402474659993459
+  },
+  "questions": [
+    {
+      "number": 1,
+      "question": "Which routers does create_app register, and under which path are the HTMX pages and fragments served?",
+      "category": "API & routes",
+      "seconds": 0.74,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/main.py:372"
+    },
+    {
+      "number": 2,
+      "question": "Which endpoint tests ODK Central credentials, and how does it check that they work?",
+      "category": "API & routes",
+      "seconds": 0.11,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/central/central_crud.py:1294"
+    },
+    {
+      "number": 3,
+      "question": "What does POST /projects/create do with the submitted form, and how are a duplicate project name or a too-large area reported back?",
+      "category": "API & routes",
+      "seconds": 0.18,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/htmx/project_create/project_create_submit_routes.py:91"
+    },
+    {
+      "number": 4,
+      "question": "Which route returns the QR code that mappers scan, and what does the QR code contain for an ODK project?",
+      "category": "API & routes",
+      "seconds": 0.11,
+      "semantic": 3,
+      "hybrid": 2,
+      "top_result": "AGENTS.md:10"
+    },
+    {
+      "number": 5,
+      "question": "How does GET /projects/{project_id}/export/geojson get the collected survey data out of QFieldCloud?",
+      "category": "API & routes",
+      "seconds": 0.18,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/qfield/qfield_crud.py:1482"
+    },
+    {
+      "number": 6,
+      "question": "How can a manager reuse the area of interest of an existing HOT Tasking Manager project when creating a Field-TM project?",
+      "category": "API & routes",
+      "seconds": 0.11,
+      "semantic": null,
+      "hybrid": null,
+      "top_result": "docs/manuals/project-managers.md:1"
+    },
+    {
+      "number": 7,
+      "question": "What is the difference between the project_manager and mapper dependencies, and how does check_access decide?",
+      "category": "Permissions & authentication",
+      "seconds": 0.21,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/auth/roles.py:179"
+    },
+    {
+      "number": 8,
+      "question": "Why does every request act as an admin user when DEBUG is true or AUTH_PROVIDER is disabled?",
+      "category": "Permissions & authentication",
+      "seconds": 0.19,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/auth/auth_deps.py:117"
+    },
+    {
+      "number": 9,
+      "question": "How is a user's sub built from the login provider, and where is the users row created or updated after login?",
+      "category": "Permissions & authentication",
+      "seconds": 0.1,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/auth/user_crud.py:121"
+    },
+    {
+      "number": 10,
+      "question": "Who is allowed to delete a project, and what happens to its ODK Central or QFieldCloud project when it is deleted?",
+      "category": "Permissions & authentication",
+      "seconds": 0.15,
+      "semantic": 4,
+      "hybrid": 5,
+      "top_result": "src/backend/packages/osm-fieldwork/osm_fieldwork/OdkCentral.py:368"
+    },
+    {
+      "number": 11,
+      "question": "How is the OSM data extract for a project downloaded from raw-data-api, and what happens when OSM has no data in the area?",
+      "category": "Project setup flow",
+      "seconds": 0.15,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_crud.py:64"
+    },
+    {
+      "number": 12,
+      "question": "Which splitting algorithms does split_aoi support, and which one is implemented but disabled?",
+      "category": "Project setup flow",
+      "seconds": 0.18,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_services.py:1074"
+    },
+    {
+      "number": 13,
+      "question": "Why does the task split on the setup page run as a background task, and how does the page learn that it has finished or failed?",
+      "category": "Project setup flow",
+      "seconds": 0.13,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py:394"
+    },
+    {
+      "number": 14,
+      "question": "What does finalize_odk_project create in ODK Central, and in which order, when a project is published?",
+      "category": "Project setup flow",
+      "seconds": 0.19,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_services.py:1606"
+    },
+    {
+      "number": 15,
+      "question": "How does the simple project flow choose the splitting algorithm and the number of buildings per task?",
+      "category": "Project setup flow",
+      "seconds": 0.21,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/htmx/project_create/project_create_simple_flow.py:59"
+    },
+    {
+      "number": 16,
+      "question": "How are task assignments saved, and what stops two managers saving at the same time from overwriting each other?",
+      "category": "Project setup flow",
+      "seconds": 0.16,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_services.py:1303"
+    },
+    {
+      "number": 17,
+      "question": "Which columns of the projects table hold GeoJSON, and how does DbProject.update write them?",
+      "category": "Models & data",
+      "seconds": 0.18,
+      "semantic": 2,
+      "hybrid": 1,
+      "top_result": "src/backend/app/db/models.py:659"
+    },
+    {
+      "number": 18,
+      "question": "What are the values of the ProjectStatus, ProjectRole and FieldMappingApp enums?",
+      "category": "Models & data",
+      "seconds": 0.25,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/db/enums.py:23"
+    },
+    {
+      "number": 19,
+      "question": "How does stamp_missing_task_ids give every task area a stable task_id?",
+      "category": "Models & data",
+      "seconds": 0.24,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/helpers/geometry_utils.py:168"
+    },
+    {
+      "number": 20,
+      "question": "How is a project's ODK Central password encrypted before it is stored and decrypted when it is read?",
+      "category": "Models & data",
+      "seconds": 0.11,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/central/central_schemas.py:39"
+    },
+    {
+      "number": 21,
+      "question": "How does create_qfield_project exchange files with the QGIS wrapper service through the qgis_jobs table?",
+      "category": "Services & integrations",
+      "seconds": 0.24,
+      "semantic": 3,
+      "hybrid": 1,
+      "top_result": "src/backend/app/qfield/qfield_crud.py:453"
+    },
+    {
+      "number": 22,
+      "question": "Which fields does append_field_mapping_fields add to an uploaded XLSForm, and how is the form changed for QField?",
+      "category": "Services & integrations",
+      "seconds": 0.23,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/packages/osm-fieldwork/osm_fieldwork/update_xlsform.py:509"
+    },
+    {
+      "number": 23,
+      "question": "How does Field-TM find OpenAerialMap imagery for a project and have it packaged as an MBTiles basemap?",
+      "category": "Services & integrations",
+      "seconds": 0.19,
+      "semantic": null,
+      "hybrid": 9,
+      "top_result": "docs/manuals/qfield-by-hand.md:45"
+    },
+    {
+      "number": 24,
+      "question": "Why is background work started with background_tasks.spawn instead of asyncio.create_task?",
+      "category": "Background work",
+      "seconds": 0.19,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/helpers/background_tasks.py:21"
+    }
+  ]
+}

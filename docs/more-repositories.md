@@ -24,8 +24,9 @@ what differs is the knowledge.
 Limits found while doing it:
 - Languages: JavaScript / TypeScript, Java, Go and C# have no extractor yet, so their code would be
   indexed as plain text at best.
-- Size: this VM (4 CPUs, 5.4 GB RAM) indexes about 3-4K lines a minute. Very large platforms such as
-  Sahana Eden (about 25 MB of Python) are out of reach here.
+- Size: on this VM (4 CPUs, 5.4 GB RAM) a backend of 25-40K lines indexes in roughly 10-15 minutes
+  (the Tasking Manager, 38K lines, took about 12). Very large platforms such as Sahana Eden (about 25 MB of
+  Python) are out of reach here.
 - Sourcegraph (Code Search) only knows repositories that sourcegraph.com indexes; smaller ones may
   return nothing there, while the hub's own search still works.
 
@@ -53,6 +54,28 @@ Limits found while doing it:
 - About page, concept map with briefings, scenarios and a benchmark per repository.
 - Tests: `rag/tests/test_more_repos.py`.
 
-## 4. Measurements
+## 4. Measurements (2026-11-02, dev VM, all from `reports/`)
 
-Filled in from `reports/` once measured.
+| | Drone TM | Field TM |
+|---|---|---|
+| Indexed (files / chunks) | 129 / 1,800 | 145 / 1,713 |
+| API catalog endpoints (all mounted) | 93 | 71 |
+| Write endpoints with an example body (from the request model) | 17 of 45 | 2 of 31 (mostly HTML form posts) |
+| Concept map: concepts / dependency links | 11 / 293 | 11 / 427 |
+| Scenarios (steps found in the index) | 5 (47 of 47) | 5 (45 of 45) |
+| Benchmark, no LLM: hybrid MRR@10 / Hit@1 / Hit@5 | **0.859** / 79.2% / 91.7% | **0.867** / 83.3% / 91.7% |
+| Live AI answer (one question) | grounded, 3 of 3 citations valid, 5.2 s | grounded, 3 of 3 citations valid, 53.1 s |
+| Code Search (sourcegraph.com) | not indexed there: the page says so | not indexed there: the page says so |
+
+For comparison (same no-LLM benchmark): Ushahidi 0.727, Tasking Manager 0.825.
+
+Reports: `reports/eval/2026-11-02-drone-tm-benchmark.json`, `reports/eval/2026-11-02-field-tm-benchmark.json`,
+`reports/feature-coverage-drone-field-2026-11-02.md`, `reports/answer-live-more-repos-2026-11-02.json`,
+`reports/ui-check-2026-11-02.log` (117 of 117, every code base through the picker, one live AI question),
+`reports/mobile-api-contract-2026-11-02.md` (42 of 42 replies match the app's expectations, all four code bases),
+`reports/ingestion-drone-field-2026-11-02.log`, `reports/ingestion-drone-tm-images-2026-11-02.log`.
+
+Found and fixed on the way: Drone TM's `app/images` package was excluded by a shared "images" exclude
+(now indexed); Code Search scoped every repository to Ushahidi's folders (the Tasking Manager's backend was
+invisible to it); the Example request endpoint refused HEAD routes (422); the dependency map could not resolve
+imports written from `src/backend`; the page and the app introduced a documented body as "no example body".

@@ -426,7 +426,8 @@ def parse_json(block):
 def curl_command(method, url, body, needs_login, auth_header="Authorization: Bearer YOUR_ACCESS_TOKEN"):
     """A copy-paste cURL command; single quotes in the JSON are escaped for the shell."""
 
-    parts = [f"curl -X {method} '{url}'"]
+    # HEAD: `curl -I` (with -X HEAD curl waits for a body that never comes)
+    parts = [f"curl -I '{url}'" if method == "HEAD" else f"curl -X {method} '{url}'"]
     if needs_login:
         parts.append(f"-H '{auth_header}'")
     parts.append("-H 'Accept: application/json'")
@@ -650,7 +651,219 @@ def method_span_python(text, function):
     return match.start(), nxt.start() if nxt else len(text)
 
 
-def fastapi_example(endpoint, root):
+# ---- request bodies from the handler's request model (Drone / Field Tasking Managers) -------------
+# They document no Swagger block; the body is a Pydantic (or msgspec) model in the
+# handler's signature: `data: Annotated[ProjectCreate, Body(...)]` (Litestar) or
+# `event: project_schemas.TaskEventIn` (FastAPI). The model's fields, with example
+# values chosen from their types, make the example body; read statically.
+
+_PY_CLASS_LINE = re.compile(r"^class\s+(\w+)\s*(?:\(([^)]*)\))?\s*:", re.MULTILINE)
+MODEL_BASES = {"BaseModel", "Struct", "SQLModel", "TypedDict"}
+ENUM_BASES = {"Enum", "IntEnum", "StrEnum"}
+NOT_A_BODY = re.compile(r"\b(Depends|Provide|Security|Query|Path|Header|Cookie|File|Form|UploadFile|Request|Response|"
+                        r"BackgroundTasks|WebSocket|State)\b")
+_MODELS = {}
+
+
+def model_index(root):
+    """{class name: {file, line, bases, body}} of every class in the checkout's Python code (tests left out), read once."""
+
+    key = str(root)
+    if key in _MODELS:
+        return _MODELS[key]
+    index = {}
+    for path in sorted(Path(root).rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if any(part in ("tests", "migrations", "node_modules", "__pycache__") or part.startswith(".") for part in relative.split("/")[:-1]):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for match in _PY_CLASS_LINE.finditer(text):
+            end = re.compile(r"^\S", re.MULTILINE).search(text, match.end())
+            bases = [b.strip().rsplit(".", 1)[-1] for b in (match.group(2) or "").split(",") if b.strip() and "=" not in b]
+            index.setdefault(match.group(1), {"file": relative, "line": text.count("\n", 0, match.start()) + 1,
+                                              "bases": bases, "body": text[match.end():end.start() if end else len(text)]})
+    _MODELS[key] = index
+    return index
+
+
+def is_model(index, name, depth=0):
+    info = index.get(name)
+    if not info or depth > 5:
+        return False
+    return any(b in MODEL_BASES or is_model(index, b, depth + 1) for b in info["bases"])
+
+
+def is_enum(index, name):
+    info = index.get(name)
+    return bool(info) and any(b in ENUM_BASES for b in info["bases"])
+
+
+def model_fields(index, name, depth=0):
+    """[(field, annotation, default text or None)] of a model, its base models' fields first."""
+
+    info = index.get(name)
+    if not info or depth > 5:
+        return []
+    fields = {}
+    for base in info["bases"]:
+        if is_model(index, base) or base in index and base not in MODEL_BASES:
+            for field in model_fields(index, base, depth + 1):
+                fields[field[0]] = field
+    body = info["body"]
+    indent = re.search(r"^([ \t]+)\S", body, re.MULTILINE)
+    if indent:
+        pattern = re.compile(r"^" + indent.group(1) + r"([a-z_]\w*)\s*:\s*([^=\n]+?)\s*(?:=\s*(.+?))?\s*$", re.MULTILINE)
+        for field, annotation, default in pattern.findall(body):
+            if field.startswith("_") or field == "model_config" or "ClassVar" in annotation:
+                continue
+            fields[field] = (field, annotation.strip(), default or None)
+    return list(fields.values())
+
+
+def enum_first_value(index, name):
+    body = index[name]["body"]
+    member = re.search(r"^[ \t]+([A-Z_][A-Z0-9_]*)\s*=\s*(.+?)\s*$", body, re.MULTILINE)
+    if not member:
+        return name
+    literal = _literal(member.group(2))
+    return member.group(1) if literal is _NO_LITERAL or literal is None else literal
+
+
+_NO_LITERAL = object()
+
+
+def _literal(text):
+    """A Python literal (string, number, True/False/None) as JSON, or _NO_LITERAL."""
+
+    text = (text or "").strip()
+    try:
+        import ast
+        value = ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return _NO_LITERAL
+    return value if isinstance(value, (str, int, float, bool)) or value is None else _NO_LITERAL
+
+
+def _inner(annotation):
+    """The first type argument of X[...] (Annotated keeps its first; Optional / list / ... their element)."""
+
+    start, end = annotation.find("["), annotation.rfind("]")
+    if not 0 <= start < end:
+        return ""       # an annotation cut at a line break ("Annotated[" ...): no element type to read
+    inner = split_args(annotation[start + 1:end])
+    return inner[0] if inner else ""
+
+
+def split_args(text):
+    parts, depth, current = [], 0, ""
+    for c in text:
+        if c in "[(":
+            depth += 1
+        elif c in "])":
+            depth -= 1
+        if c == "," and depth == 0:
+            parts.append(current.strip())
+            current = ""
+        else:
+            current += c
+    return parts + ([current.strip()] if current.strip() else [])
+
+
+def type_sample(index, annotation, depth=0):
+    """(example value, words for the rules pane, allowed values) for a type annotation."""
+
+    a = annotation.strip().strip("'\"")
+    if not a or depth > 6:
+        return "string", "value", []
+    head = a.split("[", 1)[0].rsplit(".", 1)[-1]
+    if head == "Annotated":
+        return type_sample(index, _inner(a), depth)
+    options = [p for p in split_args(a.replace("|", ",")) if p and p != "None"] if "|" in a else None
+    if options:
+        return type_sample(index, options[0], depth)
+    if head == "Optional":
+        return type_sample(index, _inner(a), depth)
+    if head == "Literal":
+        values = [v for v in (_literal(x) for x in split_args(a[a.find("[") + 1:a.rfind("]")])) if v is not _NO_LITERAL]
+        return (values[0] if values else None), "one of the listed values", values
+    if head in ("list", "List", "Sequence", "set", "Set", "tuple", "Tuple", "conlist"):
+        value, words, _ = type_sample(index, _inner(a), depth + 1) if "[" in a else (None, "", [])
+        return ([value] if value is not None else []), f"list of {words or 'values'}", []
+    if head in ("dict", "Dict", "Mapping", "Any", "Json", "object"):
+        return {}, "object", []
+    if "FeatureCollection" in head:
+        return {"type": "FeatureCollection", "features": []}, "GeoJSON FeatureCollection", []
+    if head in ("Feature",):
+        return {"type": "Feature", "geometry": None, "properties": {}}, "GeoJSON Feature", []
+    if head in ("Polygon", "MultiPolygon", "Geometry", "Point", "LineString"):
+        return {"type": head if head != "Geometry" else "Polygon", "coordinates": []}, f"GeoJSON {head}", []
+    simple = {
+        "str": ("string", "text"), "constr": ("string", "text"), "EmailStr": ("user@example.org", "e-mail address"),
+        "HttpUrl": ("https://example.org", "URL"), "AnyUrl": ("https://example.org", "URL"), "AnyHttpUrl": ("https://example.org", "URL"),
+        "int": (1, "whole number"), "conint": (1, "whole number"), "PositiveInt": (1, "positive whole number"),
+        "float": (1.0, "number"), "Decimal": (1.0, "number"), "confloat": (1.0, "number"), "bool": (True, "true / false"),
+        "UUID": ("3fa85f64-5717-4562-b3fc-2c963f66afa6", "UUID"), "datetime": ("2026-11-02T09:00:00Z", "date and time"),
+        "date": ("2026-11-02", "date"), "bytes": ("", "bytes"),
+    }
+    if head in simple:
+        value, words = simple[head]
+        return value, words, []
+    if is_enum(index, head):
+        members = re.findall(r"^[ \t]+[A-Z_][A-Z0-9_]*\s*=\s*(.+?)\s*$", index[head]["body"], re.MULTILINE)
+        allowed = [v for v in (_literal(m) for m in members) if v is not _NO_LITERAL and v is not None][:12]
+        return enum_first_value(index, head), f"one of {head}", allowed
+    if is_model(index, head) and depth < 2:
+        return model_body(index, head, depth + 1)[0], f"object ({head})", []
+    return "string", head or "value", []
+
+
+def model_body(index, name, depth=0):
+    """(example body, rules-pane fields) of a request model."""
+
+    body, fields = {}, []
+    for field, annotation, default in model_fields(index, name)[:30]:
+        value, words, allowed = type_sample(index, annotation, depth)
+        required = default is None or default.startswith("Field(...") or default.startswith("Field(default=...")
+        literal = _literal(default) if default and not default.startswith("Field(") else _NO_LITERAL
+        if literal is not _NO_LITERAL and literal is not None:
+            value = literal
+        body[field] = value
+        fields.append({"field": field, "rules": [words] if words else [], "required": required, "allowed": allowed,
+                       "custom": [], "default": None if literal is _NO_LITERAL else literal})
+    return body, fields
+
+
+def body_model(root, text, function, framework):
+    """{name, file, line} of the request model a handler takes as its body, or None."""
+
+    match = re.search(r"^(?:async\s+)?def\s+" + re.escape(function) + r"\s*\(", text or "", re.MULTILINE)
+    if not match:
+        return None
+    depth, i = 1, match.end()
+    while i < len(text) and depth:
+        depth += {"(": 1, ")": -1}.get(text[i], 0)
+        i += 1
+    index = model_index(root)
+    for parameter in split_args(text[match.end():i - 1]):
+        name, _, rest = parameter.partition(":")
+        name = name.strip().lstrip("*")
+        if not rest or name in ("self", "cls", "request", "db", "current_user", "auth_user", "user", "state"):
+            continue
+        if framework == "litestar" and name != "data":     # Litestar: the body is always the `data` parameter
+            continue
+        if NOT_A_BODY.search(rest):
+            continue
+        for candidate in re.findall(r"\b([A-Z]\w*)\b", rest.split("=", 1)[0]):
+            if is_model(index, candidate):
+                info = index[candidate]
+                return {"name": candidate, "file": info["file"], "line": info["line"]}
+    return None
+
+
+def fastapi_example(endpoint, root, framework="fastapi"):
     """The example panel for a FastAPI endpoint, from the handler's documentation block (see above)."""
 
     method = endpoint.get("method", "GET")
@@ -670,14 +883,21 @@ def fastapi_example(endpoint, root):
     outcomes = swagger_outcomes(block, file, line)
     per_status = {o["status"]: 1 for o in outcomes}
     request = dto_class(root, file, text, endpoint.get("action") or "") if text else None
+    source = "docs" if body is not None else None
+    if body is None and method in ("POST", "PUT", "PATCH") and text and root:
+        model = body_model(root, text, endpoint.get("action") or "", framework)
+        if model:
+            body, fields = model_body(model_index(root), model["name"])
+            request, source = {"name": model["name"], "file": model["file"], "line_hint": model["line"]}, "model"
 
     return {
         "endpoint": {k: endpoint.get(k) for k in ("method", "path", "controller", "action", "version")},
         "url": BASE_URL + url_path, "needs_login": needs_login,
         "as": next((AUTH_LABELS[m] for m in middleware if m in AUTH_LABELS), "anyone"),
-        "request_class": {**request, "rules_method": None, "line": None} if request else None,
+        "request_class": ({"name": request["name"], "file": request["file"], "rules_method": None,
+                           "line": request.get("line_hint")} if request else None),
         "rules": fields,
-        "body": body, "body_source": "docs" if body is not None else None,
+        "body": body, "body_source": source,
         "test_example": None,
         "outcomes": outcomes[:10],
         "status_counts": per_status,
@@ -697,8 +917,8 @@ def example_for(endpoint, root, framework="laravel"):
     documentation block, fastapi_example).
     """
 
-    if framework in ("fastapi", "litestar"):     # a Python handler: its documentation block
-        return fastapi_example(endpoint, root)
+    if framework in ("fastapi", "litestar"):     # a Python handler: its documentation block or its request model
+        return fastapi_example(endpoint, root, framework)
 
     method = endpoint.get("method", "GET")
     handler, action = endpoint.get("handler") or {}, endpoint.get("action")

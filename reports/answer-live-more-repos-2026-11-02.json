@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-02",
+  "server": "http://localhost:8080",
+  "answers": [
+    {
+      "repo": "drone_tm",
+      "question": "How does a drone pilot request a task, and when does the project creator have to approve it?",
+      "seconds": 5.2,
+      "model": "qwen/qwen3.8-27b",
+      "evidence": "moderate",
+      "grounded": true,
+      "cited": [
+        1,
+        2,
+        3
+      ],
+      "invalid": [],
+      "sources": [
+        "docs/manuals/dronetm-operators.md:3",
+        "CHANGELOG.md:1228",
+        "CHANGELOG.md:1332"
+      ],
+      "warning": null,
+      "simple": "Here is how a drone pilot requests a task and when approval is needed:\n\n*   **Register as an Operator:** First, you must sign up and select \"I am a drone operator\" on your profile. (SOURCE 1)\n*   **Find a Project:** Browse the list of projects to find one that matches your location and equipment. (SOURCE 1)\n*   **Request the Task:** Select a specific task area within the project. You are making a ",
+      "diagram": true
+    },
+    {
+      "repo": "field_tm",
+      "question": "How does POST /projects/create-simple create a QField project in the background, and how does the page know when it is ready?",
+      "seconds": 53.1,
+      "model": "qwen/qwen3.8-27b",
+      "evidence": "strong",
+      "grounded": true,
+      "cited": [
+        1,
+        2,
+        3
+      ],
+      "invalid": [],
+      "sources": [
+        "src/backend/app/htmx/project_create/project_create_simple_flow.py:290",
+        "src/backend/app/htmx/setup_steps/setup_step_finalize_routes.py:169",
+        "src/backend/app/projects/project_services.py:1724"
+      ],
+      "warning": null,
+      "simple": "Here is how the system creates a QField project and lets the page know it is done:\n\n*   **The Request:** When you click the button to create the project, your browser sends a request to the server at the path `/create-project-qfield-htmx` (SOURCE 2).\n*   **The Work:** The server checks if you have the right to do this and if the project has the necessary data (like the map area and the survey form",
+      "diagram": true
+    }
+  ]
+}

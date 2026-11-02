@@ -1,0 +1,255 @@
+{
+  "when": "2026-11-02 10:26",
+  "label": "drone_tm benchmark 2026-11-02 (no LLM, imagery package indexed)",
+  "ushahidi_commit": "78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382",
+  "repo": "drone_tm",
+  "commit": "ad728fa12a523a96a7500e078a7357e8b0be5730",
+  "settings": {
+    "store": "chroma",
+    "candidates": null,
+    "rerank_top_k": null,
+    "query_instruction": true,
+    "docs": true,
+    "repo": "drone_tm",
+    "questions": "questions_drone_tm.json"
+  },
+  "llm_model": null,
+  "summary": {
+    "semantic": {
+      "queries": 24,
+      "mrr": 0.7666666666666666,
+      "hit@1": 70.83333333333333,
+      "hit@3": 79.16666666666667,
+      "hit@5": 87.5
+    },
+    "hybrid": {
+      "queries": 24,
+      "mrr": 0.8587962962962963,
+      "hit@1": 79.16666666666667,
+      "hit@3": 91.66666666666667,
+      "hit@5": 91.66666666666667
+    }
+  },
+  "latency": {
+    "mean_s": 0.20731100166676697,
+    "max_s": 0.9867125740001939
+  },
+  "questions": [
+    {
+      "number": 1,
+      "question": "Under which URL prefix are all the API routers mounted, and which function in main.py includes them?",
+      "category": "API & routes",
+      "seconds": 0.74,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/main.py:183"
+    },
+    {
+      "number": 2,
+      "question": "Which endpoint does the frontend call to move a task through its workflow (request, approve, mark as flown, unlock), and how does the backend pick what to do from the request body?",
+      "category": "API & routes",
+      "seconds": 0.23,
+      "semantic": null,
+      "hybrid": 2,
+      "top_result": "src/backend/app/arq/tasks.py:851"
+    },
+    {
+      "number": 3,
+      "question": "What does the upload-task-boundaries endpoint do with the uploaded GeoJSON, and what is queued in the background afterwards?",
+      "category": "API & routes",
+      "seconds": 0.99,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_deps.py:68"
+    },
+    {
+      "number": 4,
+      "question": "Which endpoint returns the flight plan file for one task, and what does it answer when a terrain-following project has no DEM yet?",
+      "category": "API & routes",
+      "seconds": 0.13,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/waypoints/waypoint_routes.py:149"
+    },
+    {
+      "number": 5,
+      "question": "How can an API call name a project by its slug instead of its UUID?",
+      "category": "API & routes",
+      "seconds": 0.13,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_schemas.py:185"
+    },
+    {
+      "number": 6,
+      "question": "How does the browser upload a large photo in parts, and which endpoints start, sign, complete and resume a multipart upload?",
+      "category": "API & routes",
+      "seconds": 0.1,
+      "semantic": 5,
+      "hybrid": 1,
+      "top_result": "src/backend/app/s3.py:725"
+    },
+    {
+      "number": 7,
+      "question": "What is the difference between the login_required and login_dependency dependencies, and how do they change when AUTH_PROVIDER is hanko?",
+      "category": "Permissions & authentication",
+      "seconds": 0.25,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/users/user_deps.py:51"
+    },
+    {
+      "number": 8,
+      "question": "How are the access and refresh tokens created and verified when a user signs in with Google?",
+      "category": "Permissions & authentication",
+      "seconds": 0.09,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/users/user_logic.py:13"
+    },
+    {
+      "number": 9,
+      "question": "Who is allowed to delete a project, and how does check_permissions combine IsSuperUser and IsProjectCreator?",
+      "category": "Permissions & authentication",
+      "seconds": 0.23,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_routes.py:286"
+    },
+    {
+      "number": 10,
+      "question": "How is a regulator invited to review a project, and how does the regulator approve or reject it?",
+      "category": "Permissions & authentication",
+      "seconds": 0.09,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_routes.py:773"
+    },
+    {
+      "number": 11,
+      "question": "When a pilot requests a task, when is it locked straight away and when does it wait for the project creator's approval?",
+      "category": "Task & flight flow",
+      "seconds": 0.1,
+      "semantic": 5,
+      "hybrid": 2,
+      "top_result": "docs/manuals/creating-projects.md:66"
+    },
+    {
+      "number": 12,
+      "question": "How is a task's current state worked out when the tasks table has no state column?",
+      "category": "Task & flight flow",
+      "seconds": 0.09,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/tasks/task_logic.py:493"
+    },
+    {
+      "number": 13,
+      "question": "What happens when a task is unlocked or reverted, and how do several reverts in a row walk back through the event history?",
+      "category": "Task & flight flow",
+      "seconds": 0.1,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/tasks/task_logic.py:240"
+    },
+    {
+      "number": 14,
+      "question": "How does the flight plan generator turn overlap, altitude and ground sampling distance into photo spacing and drone speed?",
+      "category": "Task & flight flow",
+      "seconds": 0.1,
+      "semantic": null,
+      "hybrid": 9,
+      "top_result": "src/backend/packages/drone-flightplan/drone_flightplan/output/qgroundcontrol.py:353"
+    },
+    {
+      "number": 15,
+      "question": "How does terrain following set waypoint altitudes from an elevation model and then thin the waypoints into waylines?",
+      "category": "Task & flight flow",
+      "seconds": 0.11,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/packages/drone-flightplan/drone_flightplan/terrain_following_waylines.py:253"
+    },
+    {
+      "number": 16,
+      "question": "What are the values of the State enum for tasks, and which of them mean that imagery is present?",
+      "category": "Models & data",
+      "seconds": 0.09,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/db/enums.py:137"
+    },
+    {
+      "number": 17,
+      "question": "Which statuses can an uploaded photo have in project_images, and where does a photo become invalid_exif or duplicate?",
+      "category": "Models & data",
+      "seconds": 0.22,
+      "semantic": 2,
+      "hybrid": 2,
+      "top_result": "docs/dev/imagery-upload.md:30"
+    },
+    {
+      "number": 18,
+      "question": "How is a new project row inserted, and what happens when a project with the same name already exists?",
+      "category": "Models & data",
+      "seconds": 0.11,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_schemas.py:636"
+    },
+    {
+      "number": 19,
+      "question": "Which quality checks does ImageClassifier.classify_single_image apply, and which thresholds decide that a photo is blurry or not pointing down?",
+      "category": "Imagery & integrations",
+      "seconds": 0.21,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/images/image_classification.py:530"
+    },
+    {
+      "number": 20,
+      "question": "How are photos taken during takeoff and landing detected and rejected after classification?",
+      "category": "Imagery & integrations",
+      "seconds": 0.09,
+      "semantic": null,
+      "hybrid": null,
+      "top_result": "docs/dev/imagery-upload.md:100"
+    },
+    {
+      "number": 21,
+      "question": "How is a project's terrain model fetched from Copernicus GLO-30 or JAXA when a terrain-following project is created?",
+      "category": "Imagery & integrations",
+      "seconds": 0.16,
+      "semantic": 2,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/project_routes.py:404"
+    },
+    {
+      "number": 22,
+      "question": "Which functions and cron jobs does the ARQ WorkerSettings register, and how often does the ODM status sweep run?",
+      "category": "Background jobs & processing",
+      "seconds": 0.16,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/arq/tasks.py:2107"
+    },
+    {
+      "number": 23,
+      "question": "How does the backend find out that a ScaleODM job finished or failed, and what does the webhook contribute?",
+      "category": "Background jobs & processing",
+      "seconds": 0.35,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/public_routes.py:19"
+    },
+    {
+      "number": 24,
+      "question": "What happens when a task is marked as verified, and how are its photos moved into the folder that ODM reads?",
+      "category": "Background jobs & processing",
+      "seconds": 0.12,
+      "semantic": 1,
+      "hybrid": 1,
+      "top_result": "src/backend/app/projects/classification_routes.py:729"
+    }
+  ]
+}

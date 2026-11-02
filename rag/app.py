@@ -1172,7 +1172,7 @@ def codemap_search(q: str = Query(min_length=2, max_length=100), repo: Optional[
 
 @app.get("/api/catalog/example")
 def catalog_example(
-    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "ANY"],
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "ANY"],
     path: str = Query(min_length=1, max_length=300),
     repo: Optional[str] = Query(default=None, max_length=100),
 ):
