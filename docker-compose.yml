@@ -14,6 +14,9 @@
 #   BIND_ADDRESS=127.0.0.1                   publish the port on this machine only (TLS reverse proxy in front)
 #   FORWARDED_ALLOW_IPS=<proxy address>      with BIND_ADDRESS=127.0.0.1 behind that proxy: take the client IP (see deploy/README.md before using *)
 #                                            from X-Forwarded-For, so the rate limit is per real client
+#   UI_REPO_PICKER=1                         show the page's code-base picker (default 0: Ushahidi only)
+#   UI_HIDDEN_FEATURES=none                  show every tab; default hides investigate,scenarios,concept-explanations
+#                                            ("none", not empty: an empty value falls back to the default here)
 # Exposing the port to a network: read deploy/README.md ("Security") first.
 services:
   rag:
@@ -42,6 +45,9 @@ services:
       SOURCEGRAPH_REV:
       SOURCEGRAPH_MAX_ATTEMPTS:
       FORWARDED_ALLOW_IPS:
+      # explicit defaults: an unset value must keep the page as it was, never show hidden tabs
+      UI_REPO_PICKER: ${UI_REPO_PICKER:-0}
+      UI_HIDDEN_FEATURES: ${UI_HIDDEN_FEATURES:-investigate,scenarios,concept-explanations}
     volumes:
       - rag-data:/data
     restart: unless-stopped

@@ -1,0 +1,6 @@
+}
+Ripgrep is not available. Falling back to GrepTool.
+An unexpected critical error occurred:IneligibleTierError: Your current account is not eligible for Gemini Code Assist for individuals, the free version of Gemini Code Assist.
+    at throwIneligibleOrProjectIdError (file:///home/vboxuser/.local/lib/node_modules/@google/gemini-cli/bundle/chunk-RZ3ZVTZB.js:312524:11)
+    at _doSetupUser (file:///home/vboxuser/.local/lib/node_modules/@google/gemini-cli/bundle/chunk-RZ3ZVTZB.js:312513:5)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
