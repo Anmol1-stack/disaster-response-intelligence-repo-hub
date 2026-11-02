@@ -11,8 +11,8 @@ command-line programs are not installed there.
 | tool | role here | in the repository | status |
 |---|---|---|---|
 | Claude Code | coding agent that built and documented phases 3 to 6; since 2026-11-01 also a client of the hub's MCP server | `CLAUDE.md`, `.mcp.json` | used: from commit `b71b0e0` (2026-10-07) on; MCP verified end to end on 2026-11-01 (section 8) |
-| Cursor | AI editor as an alternative way to work on the code | `.cursor/rules/project.mdc`, `AGENTS.md`, `.cursor/mcp.json` | configured, not run (Cursor is not installed on the VM); its MCP server is the same one verified with Claude Code |
-| Gemini CLI | terminal agent; ask the hub from the command line | `GEMINI.md`, `.gemini/commands/hub/search.toml`, `.gemini/commands/hub/ask.toml`, `.gemini/settings.json` | configured; the commands' shell parts were tested (section 4); not run inside Gemini CLI (needs a Google login); its MCP server is the same one verified with Claude Code |
+| Cursor | AI editor as an alternative way to work on the code | `.cursor/rules/project.mdc`, `AGENTS.md`, `.cursor/mcp.json` | Cursor's agent CLI installed on 2026-11-02: MCP server `ready`, and its AI answered a question through the hub (section 8) |
+| Gemini CLI | terminal agent; ask the hub from the command line | `GEMINI.md`, `.gemini/commands/hub/search.toml`, `.gemini/commands/hub/ask.toml`, `.gemini/settings.json` | installed and logged in on 2026-11-02: MCP server `Connected`; its AI needs an eligible Google account or API key (section 8) |
 | V0.dev | UI prototyping from a prompt | nothing | not used; the UI is hand-written (section 6) |
 | Sourcegraph | exact code search and navigation | `rag/sourcegraph.py`, `GET /api/sourcegraph`, Code Search panel, `tools/sourcegraph_eval.py`, `deploy/sourcegraph.md` | used: live benchmark on 2026-10-21 (`docs/sourcegraph.md`) |
 
@@ -240,5 +240,15 @@ What was verified on 2026-11-01:
   `cursor-agent mcp list-tools drih-hub` lists all seven tools. The first try failed because the agent
   does not expand `${workspaceFolder}`; the config now uses the relative path (it starts project servers in
   the project folder).
-- Gemini CLI 0.66.0 installed on the VM on 2026-11-02 (`npm install -g --prefix ~/.local @google/gemini-cli`).
+- **Cursor's AI through the hub** (2026-11-02, logged in): `cursor-agent -p "...use ONLY hub_search..."
+  --approve-mcps --trust` answered `src/Ushahidi/DataSource/Twilio/Twilio.php Twilio::registerRoutes`
+  (`reports/assistants-cursor-2026-11-02.log`). In script mode the agent rejects tool calls unless they are
+  allowed: only `Mcp(drih-hub:hub_search)` was added to `~/.cursor/cli-config.json` ("permissions.allow"),
+  never the blanket `--force`.
+- **Gemini CLI** 0.66.0 installed on the VM on 2026-11-02 (`npm install -g --prefix ~/.local @google/gemini-cli`),
+  logged in with Google, project folder trusted: `gemini mcp list` shows
+  `✓ drih-hub: python3 rag/hub_mcp.py (stdio) - Connected`. Its AI did not answer: Google replied
+  `IneligibleTierError` ("not eligible for Gemini Code Assist for individuals", typical for a school or work
+  Google account), so the end-to-end question needs a personal Google account or a `GEMINI_API_KEY`
+  (`reports/assistants-gemini-2026-11-02.log`).
 
