@@ -222,8 +222,8 @@ same answers as the web page from the same index.
 | `hub_repos` | `GET /api/repos` | no |
 
 Project configs, written from `rag/assistants.py` (a unit test keeps them equal): `.mcp.json`
-(Claude Code, `${VAR:-default}` expansion), `.cursor/mcp.json` (Cursor, `${workspaceFolder}` and
-`${env:HUB_TOKEN}`), `.gemini/settings.json` (Gemini CLI, `$HUB_TOKEN` in the `env` block). Settings:
+(Claude Code, `${VAR:-default}` expansion), `.cursor/mcp.json` (Cursor, `${env:HUB_TOKEN}`; a relative
+script path, because Cursor's agent does not expand `${workspaceFolder}`), `.gemini/settings.json` (Gemini CLI, `$HUB_TOKEN` in the `env` block). Settings:
 `HUB_URL` (default http://localhost:8080), `HUB_TOKEN` (the access code, live site only), `HUB_REPO`.
 The web page and the mobile app show all of this on the **AI Assistants** tab (`GET /api/assistants`).
 
@@ -235,6 +235,10 @@ What was verified on 2026-11-01:
   search, endpoints, impact, concept, repos and a Tasking Manager search returned the expected code.
 - **Claude Code 2.1.314** headless with `--mcp-config .mcp.json`: it started the server, called
   `hub_search` and answered `TwilioController::handleRequest` (`reports/assistants-claude-code-2026-11-01.log`).
-- Not run: Cursor (not installed) and Gemini CLI (needs a Google login). Both use the same server and
-  standard MCP stdio, so what remains unverified is only how each program reads its config file.
+- **Cursor** (`cursor-agent` 2026.10.22, Cursor's official command-line agent, installed on the VM on
+  2026-11-02): `cursor-agent mcp list` reads `.cursor/mcp.json` and reports `drih-hub: ready`;
+  `cursor-agent mcp list-tools drih-hub` lists all seven tools. The first try failed because the agent
+  does not expand `${workspaceFolder}`; the config now uses the relative path (it starts project servers in
+  the project folder).
+- Gemini CLI 0.66.0 installed on the VM on 2026-11-02 (`npm install -g --prefix ~/.local @google/gemini-cli`).
 

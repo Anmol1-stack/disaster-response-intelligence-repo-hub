@@ -42,9 +42,11 @@ CLIENTS = [
         "name": "Cursor",
         "icon": "ph-cursor-click",
         "file": ".cursor/mcp.json",
+        # A relative path: Cursor starts project servers in the project folder, and its agent CLI does not
+        # expand ${workspaceFolder} (checked with cursor-agent 2026.10.22 on 2026-11-02)
         "server": {
             "command": "python3",
-            "args": ["${workspaceFolder}/" + SCRIPT],
+            "args": [SCRIPT],
             "env": {"HUB_URL": LOCAL_URL, "HUB_TOKEN": "${env:HUB_TOKEN}"},
         },
         "steps": [
@@ -52,7 +54,9 @@ CLIENTS = [
             "Settings → MCP: switch on \"drih-hub\" (a green dot means it is connected).",
             "In Agent chat ask, for example: \"Which API endpoint updates a post? Use the hub.\"",
         ],
-        "manual": "If Cursor shows the script path as unresolved, replace ${workspaceFolder} with the project's full path.",
+        "manual": "Cursor's command-line agent works the same way: `cursor-agent mcp enable drih-hub`, then "
+                  "`cursor-agent mcp list-tools drih-hub`. If Cursor cannot find the script, put the project's full "
+                  "path in args.",
     },
     {
         "id": "gemini-cli",
