@@ -282,8 +282,12 @@ _PY_PREFIX = re.compile(r"\bprefix\s*=\s*(['\"])([^'\"]*)\1")
 _PY_DECORATOR = re.compile(r"^\s*@(\w+)\.(" + "|".join(PY_HTTP_METHODS) + r"|api_route)\(", re.MULTILINE)
 _PY_METHODS_KW = re.compile(r"\bmethods\s*=\s*\[([^\]]*)\]")
 _PY_DEF = re.compile(r"(?:async\s+)?def\s+(\w+)\s*\(")
-_PY_INCLUDE = re.compile(r"(\w+)\.include_router\(\s*(\w+)\.(\w+)\s*(?:,([^)]*))?\)")
-_PY_IMPORT = re.compile(r"^from\s+([\w.]+)\s+import\s+(\w+)(?:\s+as\s+(\w+))?\s*$", re.MULTILINE)
+# `parent.include_router(alias.router, ...)` (Tasking Manager) or `app.include_router(public_router, ...)`
+# (Drone TM imports some router objects directly)
+_PY_INCLUDE = re.compile(r"(\w+)\.include_router\(\s*(\w+)(?:\.(\w+))?\s*(?:,([^)]*))?\)")
+# `from pkg import a, b as c`, also parenthesised over several lines
+_PY_FROM_IMPORT = re.compile(r"^from\s+([\w.]+)\s+import\s+(\([^)]*\)|[^\n]+)", re.MULTILINE)
+_PY_PREFIX_NAME = re.compile(r"\bprefix\s*=\s*([A-Za-z_]\w*)")
 _PY_DEPENDS = re.compile(r"Depends\(\s*(\w+)\s*\)")
 _PY_STRING = re.compile(r"\"\"\"|'''")
 
@@ -326,6 +330,52 @@ def module_name(relative):
     return path.replace("/", ".")
 
 
+def controller_name(relative, python_root=""):
+    """
+    What the catalog shows as a Python route's "controller": the module,
+    written as its own imports write it (relative to the package root) and
+    without the framework's routing package ("tasks.actions",
+    "projects.project_routes").
+    """
+
+    root = str(python_root or "").strip("/")
+    path = str(relative)
+    if root and path.startswith(root + "/"):
+        path = path[len(root) + 1:]
+    return module_name(path).removeprefix("backend.api.").removeprefix("app.")
+
+
+def python_imports(text):
+    """{local name: (module, imported name)} of every `from module import a, b as c` (parenthesised too)."""
+
+    found = {}
+    for module, names in _PY_FROM_IMPORT.findall(text):
+        for item in names.strip().strip("()").replace("\n", " ").split(","):
+            parts = item.split()
+            if not parts or parts[0] in ("*", "\\"):
+                continue
+            alias = parts[2] if len(parts) == 3 and parts[1] == "as" else parts[0]
+            found[alias] = (module, parts[0])
+    return found
+
+
+def import_target(root, python_root, module, name):
+    """
+    (repo-relative file, attribute) that `from module import name` refers to:
+    the module file <module>/<name>.py (attribute None), or <module>.py when
+    `name` is something defined inside that module (a router, a handler, a list).
+    """
+
+    prefix = (str(python_root).strip("/") + "/") if python_root else ""
+    base = prefix + module.replace(".", "/")
+    as_module = f"{base}/{name}.py"
+    if (Path(root) / as_module).is_file():
+        return as_module, None
+    if (Path(root) / f"{base}.py").is_file():
+        return f"{base}.py", name
+    return as_module, None      # not on disk (a partial checkout): the module reading, as before
+
+
 def python_routers(text):
     """{variable: prefix} of every `name = APIRouter(...)` in a module."""
 
@@ -338,7 +388,7 @@ def python_routers(text):
     return routers
 
 
-def python_routes_in(root, relative, prefix_of_router):
+def python_routes_in(root, relative, prefix_of_router, python_root=""):
     """
     Routes declared in one Python module: method, path (parent prefix +
     router prefix + decorator path), the handling function and the auth
@@ -384,7 +434,7 @@ def python_routes_in(root, relative, prefix_of_router):
             routes.append({
                 "method": v.upper(),
                 "path": full,
-                "controller": module_name(relative).removeprefix("backend.api."),
+                "controller": controller_name(relative, python_root),
                 "namespace": module_name(relative),
                 "action": definition.group(1),
                 "middleware": auth,
@@ -395,12 +445,25 @@ def python_routes_in(root, relative, prefix_of_router):
     return routes
 
 
-def python_registry(root, relative):
+def include_prefix(arguments, prefix_vars=None):
+    """The prefix= of an include_router call: a string, or a variable the repository's config names ("api_prefix")."""
+
+    literal = _PY_PREFIX.search(arguments or "")
+    if literal:
+        return literal.group(2)
+    named = _PY_PREFIX_NAME.search(arguments or "")
+    return str((prefix_vars or {}).get(named.group(1), "")) if named else ""
+
+
+def python_registry(root, relative, python_root="", prefix_vars=None):
     """
     {module file: prefix} from a FastAPI registry file: the prefix of the
     router each `parent.include_router(alias.router)` call adds (the parent's
     own APIRouter prefix plus an include_router prefix= argument), with
-    `from pkg import module as alias` imports resolving the aliases.
+    `from pkg import module as alias` imports resolving the aliases. Imports
+    are resolved against `python_root` (the folder the code's own imports
+    start from); a router imported directly (`include_router(public_router)`)
+    registers the module that defines it.
     """
 
     path = Path(root) / relative
@@ -408,16 +471,13 @@ def python_registry(root, relative):
         return {}
     text = blank_python_comments(path.read_text(encoding="utf-8", errors="replace"))
     routers = python_routers(text)
-    modules = {}
-    for package, name, alias in _PY_IMPORT.findall(text):
-        modules[alias or name] = package.replace(".", "/") + "/" + name + ".py"
+    imports = python_imports(text)
     registry = {}
     for parent, alias, _attribute, extra in _PY_INCLUDE.findall(text):
-        module_file = modules.get(alias)
-        if not module_file:
+        if alias not in imports:
             continue
-        extra_prefix = _PY_PREFIX.search(extra or "")
-        registry[module_file] = join_path(routers.get(parent, ""), extra_prefix.group(2) if extra_prefix else "")
+        module_file, _name = import_target(root, python_root, *imports[alias])
+        registry[module_file] = join_path(routers.get(parent, ""), include_prefix(extra, prefix_vars))
     return registry
 
 
@@ -431,13 +491,13 @@ def python_files(root, include_dirs):
             continue
         for path in sorted(base.rglob("*.py")):
             relative = path.relative_to(root).as_posix()
-            if "/migrations/" in "/" + relative or "__pycache__" in relative:
+            if "/migrations/" in "/" + relative or "/tests/" in "/" + relative or "__pycache__" in relative:
                 continue
             found.append(relative)
     return found
 
 
-def parse_fastapi_routes(root, route_files, include_dirs):
+def parse_fastapi_routes(root, route_files, include_dirs, python_root="", prefix_vars=None):
     """
     Every FastAPI route of a checkout: the registry files say which module
     routers are mounted where; modules with a decorated router that no
@@ -447,12 +507,204 @@ def parse_fastapi_routes(root, route_files, include_dirs):
 
     registry = {}
     for relative in route_files:
-        registry.update(python_registry(root, relative))
+        registry.update(python_registry(root, relative, python_root, prefix_vars))
     routes = []
     for relative in python_files(root, include_dirs):
         mounted = registry.get(relative)
-        found = python_routes_in(root, relative, lambda _variable, mounted=mounted: mounted)
+        found = python_routes_in(root, relative, lambda _variable, mounted=mounted: mounted, python_root)
         routes += found
+    return routes
+
+
+# ---- Litestar (Python) route modules ------------------------------------------------------
+# The Field Tasking Manager declares handlers as decorated module-level functions,
+# `@get(path="/projects/{project_id:int}")` above `async def project_details(...)`,
+# and collects them in `Router(path="/api/v1/central", route_handlers=[...])` objects,
+# sometimes through module-level lists (`ROUTE_HANDLERS = [...]`, spread with
+# `*BASEMAP_HANDLERS` after `import ROUTE_HANDLERS as BASEMAP_HANDLERS`). main.py
+# hands the routers to `Litestar(route_handlers=[...])`. A handler is served at
+# its routers' paths + its own path. Read statically, like the other readers.
+
+LITESTAR_VERBS = ("get", "post", "put", "patch", "delete", "head")
+_LS_DECORATOR = re.compile(r"^@(?:litestar\.)?(get|post|put|patch|delete|head|route)\(", re.MULTILINE)
+_LS_ROUTER = re.compile(r"\bRouter\(")
+_LS_LIST = re.compile(r"^([A-Za-z_]\w*)\s*(?::[^=\n]+)?=\s*\[", re.MULTILINE)
+_LS_ASSIGNED = re.compile(r"([A-Za-z_]\w*)\s*(?::[^=\n]+)?=\s*$")
+_LS_KEYWORD = re.compile(r"^\s*(\w+)\s*=\s*(.*)$", re.DOTALL)
+_LS_PROVIDE = re.compile(r"Provide\(\s*([\w.]+)")
+_LS_GUARDS = re.compile(r"\bguards\s*=\s*\[([^\]]*)\]")
+_LS_TYPED_PARAMETER = re.compile(r"\{(\w+):[^}]+\}")
+
+# the auth dependencies / guards the Field TM puts on a handler; shown as the route's middleware
+LS_AUTH_DEPENDENCIES = PY_AUTH_DEPENDENCIES + ("project_manager", "mapper", "get_optional_auth_user", "super_admin")
+
+
+def litestar_path(path):
+    """"/projects/{project_id:int}" -> "/projects/{project_id}": the parameter, as the other repositories show it."""
+
+    return _LS_TYPED_PARAMETER.sub(r"{\1}", path)
+
+
+def call_arguments(text, start):
+    """(positional arguments, {keyword: expression}) of the call whose "(" is at text[start - 1]."""
+
+    close = matching(text, start - 1)
+    if close < 0:
+        return [], {}, start
+    positional, keywords = [], {}
+    for argument in split_top_level(text[start:close]):
+        keyword = _LS_KEYWORD.match(argument)
+        if keyword and not argument.lstrip().startswith(("'", '"')):
+            keywords[keyword.group(1)] = keyword.group(2).strip()
+        else:
+            positional.append(argument)
+    return positional, keywords, close
+
+
+def strings_in(expression):
+    return [m.group(1) if m.group(1) is not None else m.group(2) for m in _STRING.finditer(expression or "")]
+
+
+def list_items(expression):
+    """The items of a `[a, *B, c]` expression (empty for anything that is not a list literal)."""
+
+    expression = (expression or "").strip()
+    if not (expression.startswith("[") and expression.endswith("]")):
+        return []
+    return [item for item in split_top_level(expression[1:-1]) if item]
+
+
+def litestar_module(root, relative):
+    """Handlers, routers, handler lists and imports of one module (an empty record when unreadable)."""
+
+    record = {"handlers": {}, "routers": [], "lists": {}, "imports": {}}
+    path = Path(root) / relative
+    if not path.is_file():
+        return record
+    text = blank_python_comments(path.read_text(encoding="utf-8", errors="replace"))
+    record["imports"] = python_imports(text)
+    for match in _LS_DECORATOR.finditer(text):
+        positional, keywords, close = call_arguments(text, match.end())
+        definition = _PY_DEF.search(text, close + 1)
+        if not definition:
+            continue
+        paths = strings_in(keywords.get("path") or (positional[0] if positional else "")) or ["/"]
+        if match.group(1) == "route":
+            verbs = [v.lower() for v in re.findall(r"\b(GET|POST|PUT|PATCH|DELETE|HEAD)\b",
+                                                   keywords.get("http_method") or (positional[1] if len(positional) > 1 else ""))]
+        else:
+            verbs = [match.group(1)]
+        decorator = text[match.end():close]
+        auth = [name.rsplit(".", 1)[-1] for name in _LS_PROVIDE.findall(decorator)]
+        for guards in _LS_GUARDS.findall(decorator):
+            auth += [g.strip().rsplit(".", 1)[-1] for g in guards.split(",") if g.strip()]
+        record["handlers"][definition.group(1)] = {
+            "verbs": verbs, "paths": paths, "line": line_of(text, match.start()),
+            "auth": [a for a in dict.fromkeys(auth) if a in LS_AUTH_DEPENDENCIES],
+        }
+    for match in _LS_ROUTER.finditer(text):
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        before = text[line_start:match.start()]
+        if before.lstrip().startswith(("class ", "def ", "from ", "import ")):
+            continue
+        positional, keywords, _close = call_arguments(text, match.end())
+        assigned = _LS_ASSIGNED.search(before.removesuffix("litestar."))
+        handlers = keywords.get("route_handlers") or (positional[1] if len(positional) > 1 else "")
+        record["routers"].append({
+            "variable": assigned.group(1) if assigned else None,
+            "path": (strings_in(keywords.get("path") or (positional[0] if positional else "")) or ["/"])[0],
+            # a list written out, or the name of one (route_handlers=ROUTE_HANDLERS)
+            "items": ["*" + handlers] if re.fullmatch(r"[A-Za-z_][\w.]*", handlers.strip()) else list_items(handlers),
+            "line": line_of(text, match.start()),
+        })
+    for match in _LS_LIST.finditer(text):
+        close = matching(text, match.end() - 1, "[", "]")
+        if close > 0:
+            record["lists"][match.group(1)] = list_items(text[match.end() - 1:close + 1])
+    return record
+
+
+def parse_litestar_routes(root, include_dirs, python_root=""):
+    """
+    Every Litestar route of a checkout: routers are followed through their
+    route_handlers (handler functions, lists of them, nested routers, across
+    imports); a router no other router contains is mounted at the app's root.
+    Handlers no router reaches are still listed (registered: false) under
+    their own path, so nothing declared is hidden.
+    """
+
+    modules = {relative: litestar_module(root, relative) for relative in python_files(root, include_dirs)}
+    routers = [(relative, index) for relative, record in modules.items() for index in range(len(record["routers"]))]
+
+    def resolve(relative, item, seen):
+        """[("handler", (file, name)) | ("router", (file, index))] that one route_handlers item stands for."""
+
+        item = item.strip()
+        spread = item.startswith("*")
+        name = item.lstrip("*").strip()
+        if not re.fullmatch(r"[A-Za-z_][\w.]*", name) or (relative, name) in seen or relative not in modules:
+            return []
+        seen = seen | {(relative, name)}
+        record = modules[relative]
+        if "." in name:                                    # module.attribute after `from pkg import module`
+            alias, attribute = name.split(".", 1)
+            if alias in record["imports"]:
+                target, _ = import_target(root, python_root, *record["imports"][alias])
+                return resolve(target, attribute, seen)
+            return []
+        if name in record["handlers"] and not spread:
+            return [("handler", (relative, name))]
+        if name in record["lists"]:
+            found = []
+            for entry in record["lists"][name]:
+                found += resolve(relative, entry, seen)
+            return found
+        for index, router in enumerate(record["routers"]):
+            if router["variable"] == name:
+                return [("router", (relative, index))]
+        if name in record["imports"]:
+            target, attribute = import_target(root, python_root, *record["imports"][name])
+            return resolve(target, attribute or name, seen)
+        return []
+
+    children = {}
+    for relative, index in routers:
+        found = []
+        for item in modules[relative]["routers"][index]["items"]:
+            found += resolve(relative, item, frozenset())
+        children[(relative, index)] = found
+    nested = {target for found in children.values() for kind, target in found if kind == "router"}
+
+    routes, reached = [], set()
+
+    def add(relative, name, prefix, registered):
+        handler = modules[relative]["handlers"][name]
+        for verb in handler["verbs"]:
+            for path in handler["paths"]:
+                full = join_path(prefix, litestar_path(path))
+                routes.append({
+                    "method": verb.upper(), "path": full, "controller": controller_name(relative, python_root),
+                    "namespace": module_name(relative), "action": name, "middleware": handler["auth"],
+                    "route_file": relative, "route_line": handler["line"], "registered": registered,
+                })
+
+    def mount(router, prefix, depth=0):
+        relative, index = router
+        prefix = join_path(prefix, modules[relative]["routers"][index]["path"])
+        for kind, target in children[router]:
+            if kind == "handler":
+                reached.add(target)
+                add(*target, prefix, True)
+            elif depth < 8:
+                mount(target, prefix, depth + 1)
+
+    for router in routers:
+        if router not in nested:
+            mount(router, "")
+    for relative, record in modules.items():
+        for name in record["handlers"]:
+            if (relative, name) not in reached:
+                add(relative, name, "", False)
     return routes
 
 
@@ -579,8 +831,12 @@ def build_catalog(root, chunks, info=None):
     info = info or {}
     framework = str(info.get("framework") or "laravel")
     route_files = tuple(info.get("route_files") or ())
+    python_root = info.get("python_root") or ""
     if framework == "fastapi":
-        routes = parse_fastapi_routes(root, route_files, info.get("include_dirs") or ())
+        routes = parse_fastapi_routes(root, route_files, info.get("include_dirs") or (), python_root, info.get("route_prefixes"))
+        return resolve_python_handlers(unique_routes(routes), chunks)
+    if framework == "litestar":
+        routes = parse_litestar_routes(root, info.get("include_dirs") or (), python_root)
         return resolve_python_handlers(unique_routes(routes), chunks)
     routes = []
     for relative in route_files or ROUTE_FILES:

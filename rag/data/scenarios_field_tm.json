@@ -1,0 +1,715 @@
+{
+  "repo": "field_tm",
+  "commit": "438e50ba21c31a1ff0775779d4794fca3cc7580c",
+  "note": "Written by hand from the code at the pinned commit (2026-11-02). Every step names a real file under src/backend/ and a symbol: \"Class::method\" for a method, a bare snake_case name for a module-level function (Litestar route handlers and most services are module-level functions), a bare class name for a class. scenarios.py looks up its lines in the index; tests check each one exists. Only the first (entry) step of a version carries a route: the Litestar Router path plus the decorator path (most pages hang off htmx_router at '/'), with a {name:type} parameter written as {name}; query parameters such as project_id are not part of the route. Data blocks are example values, not live data.",
+  "scenarios": [
+    {
+      "id": "simple-buildings-project",
+      "title": "A coordinator sets up a buildings survey in one step",
+      "actor": "Field coordinator",
+      "icon": "ph-polygon",
+      "story": "An earthquake has damaged houses around Khalanga in western Nepal. Sita, who coordinates a local mapping team, needs every building in the town checked on the ground. She opens New project, chooses the simple option, draws the town on the map and clicks Create. Field-TM must name the project, fetch the existing OSM buildings, split the town into task areas and publish a QField project her team can open on their phones.",
+      "versions": [
+        {
+          "id": "htmx",
+          "label": "HTMX manager (Litestar)",
+          "note": "One POST returns almost at once with a redirect to a 'creating' page; the slow work runs in an asyncio background task on its own database connection, and the page polls GET /projects/{project_id}/creation-status until creation_status is 'ready'.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "The drawn area is posted",
+              "file": "src/backend/app/htmx/project_create/project_create_submit_routes.py",
+              "symbol": "create_simple_project_htmx",
+              "route": "POST /projects/create-simple",
+              "what": "Litestar serves this module-level handler from htmx_router (path '/') at POST /projects/create-simple. The URL-encoded body carries only the outline. parse_outline_payload turns it into GeoJSON (a bad payload gives an inline form error with status 200, not a 4xx). After the metadata and the project row exist, the handler sets creation_status 'in_progress', commits, spawns run_simple_project_creation_background with background_tasks.spawn and answers with an HX-Redirect to /projects/{id}/creating.",
+              "data": {
+                "method": "POST",
+                "path": "/projects/create-simple",
+                "HX-Request": "true",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "body": {
+                  "outline": "{\"type\":\"Polygon\",\"coordinates\":[[[82.168,28.689],[82.196,28.689],[82.196,28.712],[82.168,28.712],[82.168,28.689]]]}"
+                }
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Sita must be signed in",
+              "file": "src/backend/app/auth/auth_deps.py",
+              "symbol": "login_required",
+              "what": "The route declares auth_user=Provide(login_required). With DEBUG on or AUTH_PROVIDER 'disabled' it returns the built-in local admin (sub 'custom|1', is_admin True) without looking at the request; otherwise the hotosm-auth library resolves the signed-in user from the request. The handler later turns that principal into a 'provider|id' sub with get_user_sub.",
+              "data": {
+                "AUTH_PROVIDER": "bundled",
+                "auth_user": {
+                  "sub": "fieldtm|5f2c",
+                  "username": "sita.k"
+                },
+                "user_sub": "fieldtm|5f2c"
+              },
+              "watch": "In a development setup with DEBUG=true every request is the local admin, so permission bugs do not show up until auth is switched on."
+            },
+            {
+              "layer": "logic",
+              "title": "A name is derived from the nearest city",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "derive_simple_project_metadata",
+              "what": "The outline is normalised to one geometry with parse_aoi and merge_featcol_polygons_sync, its centroid is looked up with pg-nearest-city (AsyncNearestCity) and the project is named '<city> OSM Buildings' with the tags osm, buildings and simple. If the lookup fails, the name falls back to a label built from the centroid ('Area <lat>_<lon> OSM Buildings') instead of failing the request.",
+              "data": {
+                "centroid": [
+                  82.182,
+                  28.7
+                ],
+                "nearest_city": "Khalanga",
+                "project_name": "Khalanga OSM Buildings",
+                "hashtags": [
+                  "osm",
+                  "buildings",
+                  "simple"
+                ]
+              }
+            },
+            {
+              "layer": "check",
+              "title": "The project stub is validated",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "create_project_stub",
+              "what": "create_simple_project_stub calls this with field mapping app QField. It requires name, description, app and outline, rejects an existing name with ConflictError (the simple flow then retries once with a unique name), builds a DRAFT StubProjectIn, refuses an area above AREA_LIMIT_KM2 (1000 km2) measured with PostGIS ST_Area on geography, and reverse-geocodes location_str.",
+              "data": {
+                "field_mapping_app": "QField",
+                "status": "DRAFT",
+                "area_km2": 7.4,
+                "limit_km2": 1000,
+                "location_str": "Khalanga, Nepal"
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The project row is inserted",
+              "file": "src/backend/app/db/models.py",
+              "symbol": "DbProject::create",
+              "what": "One INSERT INTO projects with the outline through ST_GeomFromGeoJSON, then an UPDATE that appends the trackable hashtag '#<FTM_DOMAIN>-<id>' to the hashtags (StubProjectIn already added '#Field-TM'). The row is returned with the outline as GeoJSON.",
+              "data": {
+                "id": 412,
+                "project_name": "Khalanga OSM Buildings",
+                "status": "DRAFT",
+                "field_mapping_app": "QField",
+                "hashtags": [
+                  "osm",
+                  "buildings",
+                  "simple",
+                  "#Field-TM",
+                  "#field.hotosm.org-412"
+                ],
+                "creation_status": "in_progress"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The background task takes over",
+              "file": "src/backend/app/htmx/project_create/project_create_simple_flow.py",
+              "symbol": "run_simple_project_creation_background",
+              "what": "Runs after the response on a brand-new database connection. On success it writes creation_status 'ready'; on a ValidationError, ConflictError or ServiceError it stores that message, on anything else a generic one, both as creation_status 'failed' through a second fresh connection so a broken transaction cannot block the update.",
+              "data": {
+                "task_name": "simple-project-create:412",
+                "creation_status": "in_progress",
+                "ui_locale": "ne"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Form, OSM buildings and the split",
+              "file": "src/backend/app/htmx/project_create/project_create_simple_flow.py",
+              "symbol": "finalize_simple_project_creation",
+              "what": "Loads the default OSM Buildings template and runs process_xlsform with verification fields and optional photos in the user's language, downloads the OSM buildings for the outline (no buildings or a failed download falls back to an empty extract, collect-new-data mode), then picks the splitter: straight-skeleton up to 5000 buildings, Voronoi above, with buildings per task from _simple_buildings_per_task (10 x sqrt(features / 1000), clamped to 5..100).",
+              "data": {
+                "form": "OSM Buildings",
+                "extract_features": 2140,
+                "algorithm": "AVG_BUILDING_SKELETON",
+                "buildings_per_task": 15
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "The town is cut into task areas",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "split_aoi",
+              "what": "split_aoi validates the algorithm, wraps the outline as a FeatureCollection, commits so the request connection is not idle in a transaction, and runs split_by_sql in a worker thread with num_buildings and roads, rivers, railways and aeroways as boundaries; statement_timeout_ms=0 lifts the splitter's 270-second cap. save_task_areas then stamps a task_id on every feature and stores task_areas_geojson.",
+              "data": {
+                "task_areas": {
+                  "type": "FeatureCollection",
+                  "features": "[143 polygons, task_id 1..143]"
+                }
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The QField project is generated and uploaded",
+              "file": "src/backend/app/qfield/qfield_crud.py",
+              "symbol": "create_qfield_project",
+              "what": "Called through finalize_qfield_project. The form is rewritten for QField (modify_form_for_qfield), features and task areas are cleaned for QGIS, the inputs go into a qgis_jobs row and the QGIS wrapper is called with the job id, the bounding box and open_in_edit_mode. The .qgz it writes back is uploaded to a new public QFieldCloud project, process_projectfile is triggered and polled, and the service accounts ftm_manager_412 and ftm_mapper_412 are added. finalize_qfield_project then sets the status to PUBLISHED and claim_simple_project_basemap_generation reserves an automatic basemap.",
+              "data": {
+                "qgis_job": {
+                  "job_id": "0b6c2f8e-...",
+                  "operation": "field",
+                  "extent": "82.168,28.689,82.196,28.712"
+                },
+                "qfield_project": "FieldTM-Khalanga-OSM-Buildings-2861734401",
+                "mapper_account": "ftm_mapper_412",
+                "status": "PUBLISHED"
+              },
+              "watch": "If the wrapper does not answer with status 'success', the whole creation fails with 'QGIS project generation failed: ...' and creation_status becomes 'failed'."
+            },
+            {
+              "layer": "reply",
+              "title": "The waiting page learns the project is ready",
+              "file": "src/backend/app/htmx/project_create/project_create_submit_routes.py",
+              "symbol": "project_creation_status",
+              "what": "The creating page polls GET /projects/{project_id}/creation-status. While creation_status is not 'ready' it gets the creating fragment again; once it is 'ready' the answer is an empty body with HX-Redirect: /projects/412, and Sita lands on the published project with its QR code.",
+              "data": {
+                "creation_status": "ready",
+                "headers": {
+                  "HX-Redirect": "/projects/412"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "split-into-task-areas",
+      "title": "A project manager splits the flooded area into task areas",
+      "actor": "Project manager",
+      "icon": "ph-scissors",
+      "story": "Monsoon floods have hit villages east of Sylhet, Bangladesh. Rafiq has set up an ODK project for the area and accepted an OSM extract with about 3,400 buildings. On the project page he chooses 'Average Buildings v2', asks for about 40 buildings per task, keeps roads and rivers as boundaries and clicks Split. The split is too slow to run inside the request.",
+      "versions": [
+        {
+          "id": "htmx",
+          "label": "HTMX manager (Litestar)",
+          "note": "The split request returns a polling fragment immediately; the result is written to split_result_geojson by a background task and becomes the project's task areas only when Rafiq accepts it with POST /accept-split-htmx.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "The split form is posted",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+              "symbol": "split_aoi_htmx",
+              "route": "POST /split-aoi-htmx",
+              "what": "POST /split-aoi-htmx with project_id in the query string and the split options URL-encoded in the body. The handler checks that the project from the role dependency is the one asked for (authorized_project_or_response), then _split_aoi_response parses the options with parse_split_form_options and refuses a request without an algorithm.",
+              "data": {
+                "method": "POST",
+                "path": "/split-aoi-htmx?project_id=377&mode=fragment",
+                "body": {
+                  "algorithm": "AVG_BUILDING_SKELETON",
+                  "no_of_buildings": "40",
+                  "include_roads": "on",
+                  "include_rivers": "on"
+                }
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Rafiq's access to the project",
+              "file": "src/backend/app/auth/roles.py",
+              "symbol": "mapper",
+              "what": "The split routes declare current_user=Provide(mapper), not project_manager. mapper loads the project; on a PUBLIC project every signed-in user passes, on a private one check_access needs a MAPPER row in user_roles (global admins always pass). The result is {'user', 'project'}.",
+              "data": {
+                "project_id": 377,
+                "visibility": "PUBLIC",
+                "result": {
+                  "user": "rafiq.h",
+                  "project": 377
+                }
+              },
+              "watch": "Because the setup steps use the mapper dependency, any signed-in user can call them on a public project; only publication, assignments, export and basemaps require project_manager."
+            },
+            {
+              "layer": "check",
+              "title": "Straight-skeleton is refused for very large extracts",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+              "symbol": "_skeleton_limit_response",
+              "what": "Only for AVG_BUILDING_SKELETON: the project's data extract is counted and more than 5000 features gives a 400 'Cleaner shapes is unavailable for this area (too many features)'. The UI greys the option out; this is the server-side safety net for stale forms.",
+              "data": {
+                "algorithm": "AVG_BUILDING_SKELETON",
+                "extract_features": 3412,
+                "limit": 5000,
+                "allowed": true
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The project is marked as 'split running'",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+              "symbol": "_start_background_split",
+              "what": "Writes split_error = '' and split_result_geojson = {} (the 'running' marker; '' and {} are used because ProjectUpdate drops None values), commits, spawns run_split_aoi_background as 'split-aoi:377' and returns the split_running.html polling fragment.",
+              "data": {
+                "split_error": "",
+                "split_result_geojson": {},
+                "task_name": "split-aoi:377"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The background task runs the split",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_split_background.py",
+              "symbol": "run_split_aoi_background",
+              "what": "Sets statement_timeout_ms to 0 (no database cap, since no proxy is waiting), opens a new connection and calls split_aoi. The FeatureCollection is stored in split_result_geojson; a service error's message, or a generic one, goes to split_error through another fresh connection.",
+              "data": {
+                "statement_timeout_ms": 0,
+                "outcome": "split_result_geojson set"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "split_aoi picks the algorithm",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "split_aoi",
+              "what": "Validates the algorithm (SPLIT_BY_ROADS is disabled), saves {} for NO_SPLITTING or an empty extract, commits, then for AVG_BUILDING_SKELETON calls _split_with_sql_algorithm with {'num_buildings': 40} and include_roads / rivers / railways / aeroways as 'TRUE' or 'FALSE' strings, run in a worker thread. An empty result raises 'No task areas generated'.",
+              "data": {
+                "algorithm": "AVG_BUILDING_SKELETON",
+                "algorithm_params": {
+                  "num_buildings": 40,
+                  "include_roads": "TRUE",
+                  "include_rivers": "TRUE",
+                  "include_railways": "TRUE",
+                  "include_aeroways": "TRUE"
+                }
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "The SQL pipeline cuts the polygons",
+              "file": "src/backend/packages/area-splitter/area_splitter/splitter.py",
+              "symbol": "AreaSplitter::splitBySQL",
+              "what": "Sets the statement timeout (skipped for 0), takes a transaction advisory lock so concurrent splits queue, sets a 10-second lock timeout, creates temp tables, loads the AOI and the buildings, makes a temp view of linear features crossing the AOI and runs linear features, group buildings, cluster buildings, the straight-skeleton file, alignment and extract SQL in order.",
+              "data": {
+                "sql_files": [
+                  "common/1-linear-features.sql",
+                  "common/2-group-buildings.sql",
+                  "common/3-cluster-buildings.sql",
+                  "avg_building_straight_skeleton.sql",
+                  "common/5-alignment.sql",
+                  "common/6-extract.sql"
+                ],
+                "features_returned": 86
+              }
+            },
+            {
+              "layer": "reply",
+              "title": "The page polls until the preview appears",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+              "symbol": "split_aoi_status_htmx",
+              "what": "GET /split-aoi-htmx/status reads the two columns: split_error set gives a danger callout, features in split_result_geojson give the preview map with tasks and extract, {} keeps returning the polling fragment, and both empty returns nothing.",
+              "data": {
+                "split_error": "",
+                "split_result_geojson": {
+                  "type": "FeatureCollection",
+                  "features": "[86 task polygons]"
+                }
+              }
+            },
+            {
+              "layer": "entry",
+              "title": "Rafiq accepts the proposed split",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+              "symbol": "accept_split_htmx",
+              "what": "A second request, POST /accept-split-htmx, sends the previewed task areas back as tasks_geojson. The handler parses the JSON, calls save_task_areas and then resets split_error and split_result_geojson so the column does not keep stale GeoJSON.",
+              "data": {
+                "method": "POST",
+                "path": "/accept-split-htmx?project_id=377",
+                "body": {
+                  "tasks_geojson": "{\"type\":\"FeatureCollection\",\"features\":[...86]}"
+                }
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The task areas are saved with stable ids",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "save_task_areas",
+              "what": "Checks the CRS, stamps a unique positive task_id on every feature that lacks one (stamp_missing_task_ids) and writes task_areas_geojson. These ids are what the ODK 'tasks' entity list, the QField tasks layer and the assignment panel all use.",
+              "data": {
+                "task_count": 86,
+                "task_areas_geojson.features[0].properties": {
+                  "task_id": 1,
+                  "building_count": 41
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "publish-to-odk",
+      "title": "A project manager publishes the project to ODK Central",
+      "actor": "Project manager",
+      "icon": "ph-plugs-connected",
+      "story": "After Cyclone Freddy, a damage-assessment project around Quelimane, Mozambique has an outline, a health-facility extract, the OSM Healthcare form and 24 task areas. Ana, the project manager, leaves the custom ODK fields empty to use the server's ODK Central and clicks Publish. Field-TM must build the whole ODK Central project before her enumerators go out.",
+      "versions": [
+        {
+          "id": "htmx",
+          "label": "HTMX manager (Litestar)",
+          "note": "Unlike the QField simple flow, ODK publication runs inside the request: every ODK Central call happens before the response, and a failure part-way leaves the project in DRAFT with whatever was already created in Central.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "The publish request arrives",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_finalize_routes.py",
+              "symbol": "create_project_odk_htmx",
+              "route": "POST /create-project-odk-htmx",
+              "what": "POST /create-project-odk-htmx?project_id=..., body URL-encoded. The three custom fields (external_project_instance_url, username, password) must be all filled or all empty; a partial set returns a 400 warning callout. With all three, an ODKCentral object is built; otherwise None means the server defaults. Any ServiceError becomes a finalize error fragment (400 for validation, 500 otherwise).",
+              "data": {
+                "method": "POST",
+                "path": "/create-project-odk-htmx?project_id=208",
+                "body": {
+                  "external_project_instance_url": "",
+                  "external_project_username": "",
+                  "external_project_password": ""
+                }
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Only a project manager may publish",
+              "file": "src/backend/app/auth/roles.py",
+              "symbol": "project_manager",
+              "what": "The route declares current_user=Provide(project_manager): the project is loaded with DbProject.one and wrap_check_access requires the PROJECT_ADMIN role, returning 403 'User does not have permission to access the project.' (401 for the svcftm service account) when check_access finds nothing.",
+              "data": {
+                "project_id": 208,
+                "required_role": "PROJECT_ADMIN"
+              }
+            },
+            {
+              "layer": "check",
+              "title": "The role is looked up",
+              "file": "src/backend/app/auth/roles.py",
+              "symbol": "check_access",
+              "what": "Selects the user by sub; a global admin (is_admin) is returned at once. Otherwise it looks for a user_roles row with this project and role. No row means no access.",
+              "data": {
+                "user_sub": "hotosm|88213",
+                "is_admin": false,
+                "user_roles_row": {
+                  "project_id": 208,
+                  "role": "PROJECT_ADMIN"
+                }
+              },
+              "watch": "Nothing in the backend inserts user_roles rows when a project is created, so a creator who is not a global admin needs the role granted separately before publishing."
+            },
+            {
+              "layer": "check",
+              "title": "The project is ready to publish",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "_validate_odk_finalization_prereqs",
+              "what": "finalize_odk_project loads the project and checks: a form (xlsform_content), a data extract (data_extract_geojson may be empty but not missing), and either custom credentials or ODK_CENTRAL_URL and ODK_CENTRAL_USER on the server. Each gap is a ValidationError with a message for the manager.",
+              "data": {
+                "xlsform_content": "<38 KB>",
+                "data_extract_features": 57,
+                "ODK_CENTRAL_URL": "http://central:8383"
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The ODK Central project is created once",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "_ensure_odk_project",
+              "what": "If external_project_id is already set (a retried publish) it is reused; otherwise central_crud.create_odk_project posts 'Field-TM <name>' to Central and the returned id is saved and committed. _persist_project_odk_details then stores the public Central URL.",
+              "data": {
+                "odk_request": {
+                  "name": "Field-TM Quelimane health facilities"
+                },
+                "external_project_id": 31
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Task areas become task entities",
+              "file": "src/backend/app/projects/project_services.py",
+              "symbol": "_build_task_entities",
+              "what": "Each stored task area is converted with feature_geojson_to_entity_dict and restyled by _task_entity_style: label 'Task <task_id>', data with the JavaRosa geometry, task_id, status 'ready' and blue fill and stroke. Without task areas the project outline becomes the single 'Task 1'.",
+              "data": {
+                "label": "Task 7",
+                "data": {
+                  "geometry": "-17.879 36.888 0.0 0.0;-17.879 36.895 0.0 0.0;...",
+                  "task_id": "7",
+                  "status": "ready",
+                  "fill": "#3388ff33",
+                  "stroke": "#3388ff",
+                  "stroke-width": "3"
+                }
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The entity lists are written to Central",
+              "file": "src/backend/app/central/central_crud.py",
+              "symbol": "create_entity_list",
+              "what": "Called twice: dataset 'features' with the extract's properties plus created_by and style fields, and dataset 'tasks' with geometry, task_id, status and style. Each call creates the dataset if it is missing, adds missing properties, creates new entities with create_many and updates existing ones matched by label.",
+              "data": {
+                "datasets": {
+                  "features": "57 entities",
+                  "tasks": "24 entities"
+                }
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The form is uploaded",
+              "file": "src/backend/app/central/central_crud.py",
+              "symbol": "create_odk_xform",
+              "what": "The stored XLSForm is converted to XForm XML with read_and_test_xform (pyxform) and created in the Central project; a 'form already exists' conflict counts as success, so a retried publish does not fail here. generate_project_files then repeats the entity and form upload and creates the 'fieldtm_user' app user used by the QR code.",
+              "data": {
+                "form_id": "FTM_Project_208",
+                "app_user": "fieldtm_user"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "A manager account for Ana's team",
+              "file": "src/backend/app/central/central_crud.py",
+              "symbol": "create_project_manager_user",
+              "what": "Finds Central's 'Project Manager' role, creates a web user field-tm-manager-31@fieldtm.org with a generated password, sets its display name and assigns the role on this project only. The password is returned once and not stored. Only after this does finalize_odk_project set the project to PUBLISHED.",
+              "data": {
+                "manager_username": "field-tm-manager-31@fieldtm.org",
+                "manager_password": "(shown once)",
+                "status": "PUBLISHED"
+              },
+              "watch": "ODK Central sends a welcome e-mail when the user is created, and the function's docstring warns that a mail server must be reachable; any failure here stops publication with 'Failed to create ODK Central manager user.' after the Central project, entities and form already exist."
+            },
+            {
+              "layer": "reply",
+              "title": "The success panel",
+              "file": "src/backend/app/htmx/setup_steps/setup_step_responses.py",
+              "symbol": "build_odk_finalize_success_html",
+              "what": "Renders finalize_success_odk.html with the Central project URL (<public URL>/#/projects/31) and the manager credentials, and sets HX-Trigger 'project-setup:finalize-complete' with provider 'ODK' and the project id so the page moves on to the published view.",
+              "data": {
+                "odk_url": "https://odk.example.org/#/projects/31",
+                "headers": {
+                  "HX-Trigger": "{\"project-setup:finalize-complete\": {\"provider\": \"ODK\", \"projectId\": 208}}"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mapper-scans-qr-code",
+      "title": "An enumerator loads the survey onto a phone with a QR code",
+      "actor": "Field enumerator",
+      "icon": "ph-map-pin",
+      "story": "Joao is one of Ana's enumerators in Quelimane. At the morning briefing he opens the published project on his phone and taps 'Show QR code'. He scans it with ODK Collect, which then downloads the health-facility form and the 'features' and 'tasks' entity lists so he can start visiting facilities.",
+      "versions": [
+        {
+          "id": "htmx",
+          "label": "HTMX manager (Litestar)",
+          "note": "The QR code is generated on request from ODK Central's app user; nothing is cached in Field-TM, so every view of the panel calls Central.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "The QR panel is requested",
+              "file": "src/backend/app/htmx/project_detail_routes.py",
+              "symbol": "project_qrcode_htmx",
+              "route": "GET /project-qrcode-htmx",
+              "what": "GET /project-qrcode-htmx?project_id=...&username=..., loaded by HTMX into the project page. The project is read with DbProject.one; an unknown id gives a 404 callout. HTTP errors from the QR code generation are shown as an error callout with their status code.",
+              "data": {
+                "method": "GET",
+                "path": "/project-qrcode-htmx?project_id=208&username=joao.m"
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Login is optional here",
+              "file": "src/backend/app/auth/auth_deps.py",
+              "symbol": "get_optional_auth_user",
+              "what": "The route uses Provide(get_optional_auth_user): the signed-in user when there is one, None for a guest, and the local admin in DEBUG or with auth disabled.",
+              "data": {
+                "auth_user": null
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Public projects are open, private ones need a role",
+              "file": "src/backend/app/htmx/project_detail_routes.py",
+              "symbol": "_ensure_project_viewable",
+              "what": "The same rule as the project page: a PUBLIC project passes; a private one returns 401 'You must be logged in to view this project.' for guests and otherwise runs wrap_check_access with the MAPPER role.",
+              "data": {
+                "visibility": "PUBLIC",
+                "allowed": true
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "The QR code is built for the project's app",
+              "file": "src/backend/app/projects/project_crud.py",
+              "symbol": "get_project_qrcode",
+              "what": "Reloads the project, insists on a project name, and for ODK on an external_project_id; it then gets credentials, an app user token and the QR image. A QField project gets a qfield://cloud?project=<id> code instead.",
+              "data": {
+                "field_mapping_app": "ODK",
+                "external_project_id": 31
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Which ODK Central to talk to",
+              "file": "src/backend/app/projects/project_crud.py",
+              "symbol": "_project_odk_qr_credentials",
+              "what": "Uses the project's own credentials when URL, username and encrypted password are all stored (DbProject.get_odk_credentials decrypts the password with Fernet); otherwise the project's instance URL or the server's public / internal Central URL with the server's ODK user and password.",
+              "data": {
+                "external_project_instance_url": "https://odk.example.org",
+                "credentials": "server defaults"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "An app user token from Central",
+              "file": "src/backend/app/projects/project_crud.py",
+              "symbol": "_get_or_create_appuser_token",
+              "what": "Lists the Central project's app users and reuses the first one with a token; if there is none it creates 'fieldtm_user'. The token is what lets ODK Collect submit without a personal account.",
+              "data": {
+                "GET": "projects/31/app-users",
+                "token": "kq3Vb...Zt"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "The ODK Collect settings become a QR image",
+              "file": "src/backend/app/projects/project_crud.py",
+              "symbol": "_odk_qrcode_data_url",
+              "what": "Builds ODK Collect's settings JSON: server_url <central>/v1/key/<token>/projects/31, form_update_mode 'match_exactly', autosend 'wifi_and_cellular', metadata_username from the query, and the project name; it is zlib-compressed, base64-encoded and drawn as a PNG data URL with segno.",
+              "data": {
+                "general": {
+                  "server_url": "https://odk.example.org/v1/key/kq3Vb...Zt/projects/31",
+                  "form_update_mode": "match_exactly",
+                  "basemap_source": "osm",
+                  "autosend": "wifi_and_cellular",
+                  "metadata_username": "joao.m"
+                },
+                "project": {
+                  "name": "Quelimane health facilities"
+                }
+              }
+            },
+            {
+              "layer": "reply",
+              "title": "The panel Joao scans",
+              "file": "src/backend/app/htmx/project_detail_routes.py",
+              "symbol": "_qrcode_panel_html",
+              "what": "Returns an HTML fragment with the QR image, a download button (file name '<project>_<app>_<id>') and, for QField projects only, an 'Open in QField' link and the mapper account's username and password.",
+              "data": {
+                "status": 200,
+                "content_type": "text/html",
+                "download_name": "Quelimane health facilities_ODK_208"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "export-qfield-survey-data",
+      "title": "A coordinator downloads the collected survey data",
+      "actor": "Field coordinator",
+      "icon": "ph-map-trifold",
+      "story": "Three days after the Khalanga survey began, the field team has checked most buildings in QField and synchronised with QFieldCloud. Sita needs the results for the shelter cluster's damage map, so she clicks 'Export GeoJSON' on the project page.",
+      "versions": [
+        {
+          "id": "htmx",
+          "label": "HTMX manager (Litestar)",
+          "note": "The export is synchronous: the request waits for QFieldCloud to package the project (up to 5 minutes) and for the QGIS wrapper to convert each GeoPackage, then returns the file.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "The export is requested",
+              "file": "src/backend/app/htmx/project_detail_routes.py",
+              "symbol": "export_project_geojson_htmx",
+              "route": "GET /projects/{project_id}/export/geojson",
+              "what": "GET /projects/{project_id}/export/geojson. Only QField projects can be exported (400 otherwise) and the project must already have a QFieldCloud id. HTTP errors from the export are returned as error callouts with their status; anything else becomes a 500 'Failed to export GeoJSON'.",
+              "data": {
+                "method": "GET",
+                "path": "/projects/412/export/geojson"
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Only the project manager may export",
+              "file": "src/backend/app/auth/roles.py",
+              "symbol": "project_manager",
+              "what": "current_user=Provide(project_manager) requires PROJECT_ADMIN on the project through check_access (or a global admin); otherwise 403.",
+              "data": {
+                "project_id": 412,
+                "required_role": "PROJECT_ADMIN"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Export from QFieldCloud",
+              "file": "src/backend/app/qfield/qfield_crud.py",
+              "symbol": "export_qfield_project_geojson",
+              "what": "Requires QFIELDCLOUD_QGIS_URL, opens an authenticated QFieldCloud client, packages the project, downloads every *.gpkg file of the package to a temp directory, converts each one and keeps only the features of the 'survey' layer, which holds the submissions in every Field-TM QGIS project. No survey features gives a 404 'Mappers may not have submitted any responses yet.'",
+              "data": {
+                "api_project_id": "a5d1c0e2-...",
+                "gpkg_files": [
+                  "data.gpkg"
+                ],
+                "layer_kept": "survey"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Which QFieldCloud account to use",
+              "file": "src/backend/app/qfield/qfield_crud.py",
+              "symbol": "_resolve_project_qfield_credentials",
+              "what": "Uses the project's stored URL, username and decrypted password (the ftm_mapper account saved at publication) when all three exist; otherwise None, and qfield_client falls back to the server's QFIELDCLOUD_URL / USER / PASSWORD.",
+              "data": {
+                "qfield_cloud_user": "ftm_mapper_412",
+                "qfield_cloud_url": "http://qfieldcloud:8000/api/v1/"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "QFieldCloud packages the latest data",
+              "file": "src/backend/app/qfield/qfield_crud.py",
+              "symbol": "_wait_for_package_job",
+              "what": "Triggers a 'package' job with force=True so the newest synchronised changes are included, then polls job_status every 2 seconds for up to 300 seconds: 'finished' continues, 'failed' is a 500, and running out of time is a 504.",
+              "data": {
+                "job_type": "package",
+                "poll_interval_s": 2.0,
+                "timeout_s": 300.0,
+                "status": "finished"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The QGIS wrapper converts the GeoPackage",
+              "file": "src/backend/app/qfield/qfield_crud.py",
+              "symbol": "_convert_gpkg_via_wrapper",
+              "what": "POSTs the .gpkg bytes to <QFIELDCLOUD_QGIS_URL>/export (600-second timeout) and returns the 'layers' object of the answer: one FeatureCollection per layer, reprojected to EPSG:4326.",
+              "data": {
+                "POST": "http://qfield-qgis:8080/export",
+                "layers": {
+                  "survey": {
+                    "type": "FeatureCollection",
+                    "features": "[1874 submissions]"
+                  },
+                  "tasks": "..."
+                }
+              }
+            },
+            {
+              "layer": "reply",
+              "title": "The GeoJSON file is downloaded",
+              "file": "src/backend/app/htmx/project_detail_routes.py",
+              "symbol": "_safe_export_filename",
+              "what": "The handler returns the merged FeatureCollection as application/geo+json with Content-Disposition attachment; the file name is the project name with unsafe characters replaced by '_' plus '_export.geojson'.",
+              "data": {
+                "status": 200,
+                "content_type": "application/geo+json",
+                "Content-Disposition": "attachment; filename=\"Khalanga_OSM_Buildings_export.geojson\""
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -697,7 +697,7 @@ def example_for(endpoint, root, framework="laravel"):
     documentation block, fastapi_example).
     """
 
-    if framework == "fastapi":
+    if framework in ("fastapi", "litestar"):     # a Python handler: its documentation block
         return fastapi_example(endpoint, root)
 
     method = endpoint.get("method", "GET")

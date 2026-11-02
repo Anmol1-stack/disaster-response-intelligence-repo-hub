@@ -234,16 +234,34 @@ SNAKE_PATTERN = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
 WORD_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9]+")
 
 
-def scope_filter():
+def scope_dirs(repo=None):
+    """
+    The folders the hub indexes for a Sourcegraph repository name
+    ("github.com/hotosm/drone-tm"): that repository's include_dirs and
+    doc_dirs from config.REPOS ("." left out: a path regex cannot name the
+    root's own files). Ushahidi's folders for the default (repo None) or a
+    name config.REPOS does not know.
+    """
+
+    for info in config.REPOS.values() if repo else ():
+        name = re.sub(r"^https?://", "", str(info.get("url") or "")).rstrip("/").removesuffix(".git")
+        if name and name == repo:
+            dirs = (set(info.get("include_dirs") or ()) | set(info.get("doc_dirs") or ())) - {"."}
+            if dirs:
+                return sorted(dirs)
+    return sorted(set(config.INCLUDE_DIRS) | set(config.DOC_DIRS))
+
+
+def scope_filter(repo=None):
     """
     `file:^(app|...|src)/` - the same directories the vector database
-    indexes, so Sourcegraph and the RAG retrieval search the same corpus
-    (and vendor files, lock files and tests stay out of the way).
+    indexes for that repository, so Sourcegraph and the RAG retrieval search
+    the same corpus (and vendor files, lock files and tests stay out of the
+    way). Before 2026-11-02 every repository got Ushahidi's folders, which
+    left the Tasking Manager's backend/ out.
     """
 
-    dirs = sorted(set(config.INCLUDE_DIRS) | set(config.DOC_DIRS))
-
-    return "file:^(" + "|".join(re.escape(d) for d in dirs) + ")/"
+    return "file:^(" + "|".join(re.escape(d) for d in scope_dirs(repo)) + ")/"
 
 
 def extract_phrases(question):
@@ -387,7 +405,7 @@ def _query(parts, repo=None, rev=None, scoped=True):
 
     if scoped:
 
-        filters.append(scope_filter())
+        filters.append(scope_filter(repo))
 
     return " ".join(filters + [p for p in parts if p])
 
@@ -999,7 +1017,14 @@ def search_question(question, k=10, client=None, repo=None, rev=None, llm_comple
 
     warning = None
 
-    if not last["results"] and untried:
+    unknown_repo = any("no repositories found" in str(alert).lower() for alert in last.get("alerts") or [])
+
+    if not last["results"] and unknown_repo:
+
+        warning = (f"sourcegraph.com does not index {repo or 'this repository'} (it answered \"No repositories found\"), "
+                   "so Code Search cannot cover this code base there; Ask and the hub's own search still do.")
+
+    elif not last["results"] and untried:
 
         warning = (f"Sourcegraph found nothing for the first {len(attempts)} queries "
                    f"({untried} more were not tried, SOURCEGRAPH_MAX_ATTEMPTS={limit}); try different identifiers.")

@@ -1,0 +1,869 @@
+{
+  "repo": "drone_tm",
+  "commit": "ad728fa12a523a96a7500e078a7357e8b0be5730",
+  "note": "Written by hand from the code at the pinned commit (2026-11-02). Every step names a real file under src/backend/ and a symbol: \"Class::method\" for a method, a bare snake_case name for a module-level function (FastAPI route handlers, ARQ jobs), a bare class name for a class. scenarios.py looks up its lines in the index; tests check each one exists. Only the first (entry) step of a version carries a route: \"METHOD /api\" (settings.API_PREFIX, the prefix main.py mounts every router with) + the router prefix + the decorator path. Data blocks are example values, not live data.",
+  "scenarios": [
+    {
+      "id": "create-flood-project",
+      "title": "A project creator sets up a drone mapping project after a flood",
+      "actor": "Project creator at a local mapping organisation",
+      "icon": "ph-polygon",
+      "story": "Flash floods have cut off villages in Sunamganj district, north-east Bangladesh. Farhana, who coordinates a volunteer drone team for a local mapping organisation, draws the flooded union in the \"Create project\" form, asks for 3.5 cm/px imagery with terrain following, names the district's aviation officer as regulator and clicks Create. Right after, the form uploads the 100 m task squares it previewed.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI)",
+          "note": "Two requests: POST /api/projects/ creates the project, then POST /api/projects/{project_id}/upload-task-boundaries creates the tasks. Slow work (regulator e-mail, DEM download, task metrics) is handed to background tasks and the ARQ worker.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "The create request arrives",
+              "file": "src/backend/app/projects/project_routes.py",
+              "symbol": "create_project",
+              "route": "POST /api/projects/",
+              "what": "The form is sent as multipart: the project_info field carries the project as JSON (ProjectIn accepts a JSON string), with an optional DEM GeoTIFF and a map screenshot as files. The handler resolves the DEM source, inserts the project, uploads the files to S3, fixes the DEM source if the upload failed, commits, then queues the regulator e-mail and the terrain DEM download and replies with the new id.",
+              "data": {
+                "method": "POST",
+                "path": "/api/projects/",
+                "content_type": "multipart/form-data",
+                "project_info": {
+                  "name": "Sunamganj flood 2026",
+                  "gsd_cm_px": 3.5,
+                  "front_overlap": 75,
+                  "side_overlap": 70,
+                  "is_terrain_follow": true,
+                  "dem_source": "GLO30",
+                  "final_output": [
+                    "ORTHOPHOTO_2D",
+                    "DIGITAL_TERRAIN_MODEL"
+                  ],
+                  "requires_approval_from_manager_for_locking": true,
+                  "requires_approval_from_regulator": true,
+                  "regulator_emails": [
+                    "aviation.officer@example.gov.bd"
+                  ],
+                  "outline": {
+                    "type": "FeatureCollection",
+                    "features": [
+                      "... one Polygon ..."
+                    ]
+                  }
+                },
+                "files": {
+                  "dem": null,
+                  "image": "map_screenshot.png"
+                }
+              },
+              "watch": "The project is committed before the reply on purpose: the frontend immediately sends upload-task-boundaries in a new transaction. A failed S3 upload of the DEM or screenshot is only logged, so the project exists even when its files do not."
+            },
+            {
+              "layer": "check",
+              "title": "The access token is verified and Farhana gets a user row",
+              "file": "src/backend/app/users/user_deps.py",
+              "symbol": "login_dependency",
+              "what": "FastAPI first reads the access-token header and decodes the JWT with verify_token (HS256 with settings.SECRET_KEY); an invalid or expired token is a 401. login_dependency then calls DbUser.get_or_create_user, so the first request of a new user creates their users row.",
+              "data": {
+                "header": "access-token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                "claims": {
+                  "id": "112907345518260934771",
+                  "email": "farhana@example.org",
+                  "name": "Farhana Rahman",
+                  "role": "PROJECT_CREATOR",
+                  "exp": 1793750400
+                }
+              },
+              "watch": "With AUTH_PROVIDER=hanko the module defines login_dependency a second time at import, which maps the Hanko SSO user to a Drone TM user (created on the fly) instead of reading a JWT."
+            },
+            {
+              "layer": "check",
+              "title": "The outline is normalised",
+              "file": "src/backend/app/projects/project_schemas.py",
+              "symbol": "validate_geojson",
+              "what": "ProjectIn runs validate_geojson on the outline and the no-fly zones: whatever GeoJSON was drawn (Polygon, Feature or FeatureCollection) becomes one standard FeatureCollection with the parts merged. The model also derives the slug from the name.",
+              "data": {
+                "outline_in": {
+                  "type": "Polygon",
+                  "coordinates": [
+                    [
+                      [
+                        91.3912,
+                        25.0731
+                      ],
+                      [
+                        91.4467,
+                        25.0731
+                      ],
+                      [
+                        91.4467,
+                        25.1102
+                      ],
+                      [
+                        91.3912,
+                        25.1102
+                      ],
+                      [
+                        91.3912,
+                        25.0731
+                      ]
+                    ]
+                  ]
+                },
+                "outline_out": {
+                  "type": "FeatureCollection",
+                  "features": [
+                    {
+                      "type": "Feature",
+                      "geometry": {
+                        "type": "Polygon"
+                      }
+                    }
+                  ]
+                },
+                "slug": "sunamganj-flood-2026"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "The terrain model source is decided",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "resolve_dem_source",
+              "what": "Terrain following is on and no DEM file was attached, so the requested GLO30 stays the source (an uploaded file that reached S3 would make it UPLOAD; JAXA is kept when asked for). create_project calls this again after the upload attempt and stores the corrected source with update_dem_source if it changed.",
+              "data": {
+                "requested": "GLO30",
+                "is_terrain_follow": true,
+                "dem_stored": false,
+                "result": "GLO30"
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The projects row is inserted",
+              "file": "src/backend/app/projects/project_schemas.py",
+              "symbol": "DbProject::create",
+              "what": "A case-insensitive name check comes first: an existing name is a 409. Then every field that is set is inserted with the author, the outline as PostGIS geometry and its centroid; because regulator e-mails are present, regulator_approval_status starts as PENDING.",
+              "data": {
+                "sql": "INSERT INTO projects (id, author_id, outline, centroid, created_at, name, gsd_cm_px, ...) VALUES (gen_random_uuid(), ...) RETURNING id",
+                "author_id": "112907345518260934771",
+                "regulator_approval_status": "PENDING",
+                "returned_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10"
+              },
+              "watch": "The no-fly zones are stored as the geometry of their first feature only (a FIXME in the code says they are merged to a single geometry)."
+            },
+            {
+              "layer": "store",
+              "title": "The map screenshot goes to S3",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "upload_file_to_s3",
+              "what": "Each attached file is read into memory and written to projects/{project_id}/{file_name} in the bucket; the function returns a browser-usable (possibly presigned) URL. For a DEM the URL is then saved on the project with update_url.",
+              "data": {
+                "s3_key": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/map_screenshot.png",
+                "content_type": "image/png"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The regulator is asked to review",
+              "file": "src/backend/app/utils.py",
+              "symbol": "send_project_approval_email_to_regulator",
+              "what": "Queued as a FastAPI background task after the commit. For each regulator address it builds a review link carrying the address base64-encoded as a token and sends the approval_request e-mail template.",
+              "data": {
+                "to": "aviation.officer@example.gov.bd",
+                "subject": "Project Review Request for Drone Operations Approval",
+                "link": "https://drone.example.org/projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/approval/?token=YXZpYXRpb24ub2ZmaWNlckBleGFtcGxlLmdvdi5iZA=="
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The GLO-30 terrain model is queued",
+              "file": "src/backend/app/dem/glo30.py",
+              "symbol": "enqueue_glo30_dem_download",
+              "what": "Because the project follows the terrain with source GLO30, _enqueue_terrain_dem queues download_and_upload_glo30_dem with the outline's bounding box. The worker fetches a GeoTIFF crop of Copernicus GLO-30 through the OpenAerialMap raster API, stores it as projects/{project_id}/dem.tif and records its URL, retrying transient failures.",
+              "data": {
+                "job": "download_and_upload_glo30_dem",
+                "queue": "default_queue",
+                "args": [
+                  "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10",
+                  [
+                    91.3912,
+                    25.0731,
+                    91.4467,
+                    25.1102
+                  ]
+                ]
+              },
+              "watch": "If Dragonfly is unreachable the project is still created; the DEM job is skipped with a warning and terrain-following flight plans will answer 409 until a DEM exists."
+            },
+            {
+              "layer": "store",
+              "title": "The task squares become tasks",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "create_tasks_from_geojson",
+              "what": "The follow-up request POST /api/projects/{project_id}/upload-task-boundaries sends the split GeoJSON (MultiPolygons are exploded by geojson_upload). One task row per polygon is bulk-inserted with a 1-based project_task_index, and process_project_task_metrics is queued to compute each task's area, flight time and distance.",
+              "data": {
+                "path": "/api/projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/upload-task-boundaries",
+                "polygons": 212,
+                "insert": "INSERT INTO tasks (id, project_id, outline, project_task_index) VALUES (%s, %s, %s, %s)",
+                "queued": "process_project_task_metrics"
+              }
+            },
+            {
+              "layer": "reply",
+              "title": "Farhana's form opens the new project",
+              "file": "src/backend/app/projects/project_routes.py",
+              "symbol": "create_project",
+              "what": "The create request answered with a message and the project id; the boundaries request answers with its own message. The project page then loads GET /api/projects/{project_id}, which returns the project with its tasks.",
+              "data": {
+                "create_reply": {
+                  "message": "Project successfully created",
+                  "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10"
+                },
+                "boundaries_reply": {
+                  "message": "Project Boundary Upload Initiated",
+                  "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-and-approve-task",
+      "title": "A pilot requests a task and the project creator approves it",
+      "actor": "Local drone pilot",
+      "icon": "ph-lock-key",
+      "story": "Two days after the floods, Rahim, a drone pilot from Sylhet with a DJI Mini 4 Pro, opens the Sunamganj project and asks to fly task 37, which covers a flooded market. The project requires approval, so Farhana receives an e-mail, checks Rahim's profile and approves the request; the task is locked for him.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI)",
+          "note": "Both requests are POST /api/tasks/event/{project_id}/{task_id} with a different event in the body: request from Rahim, fly from Farhana. Every state change is an INSERT into task_events guarded by the latest event.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "Rahim's request arrives",
+              "file": "src/backend/app/tasks/task_routes.py",
+              "symbol": "new_event",
+              "route": "POST /api/tasks/event/{project_id}/{task_id}",
+              "what": "The body is a NewEvent: the event type, an optional comment and the client's updated_at. The handler resolves the project id (a slug also works), loads the project with its tasks through project_deps.get_project_by_id and passes everything to task_logic.handle_event.",
+              "data": {
+                "method": "POST",
+                "path": "/api/tasks/event/sunamganj-flood-2026/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548",
+                "body": {
+                  "event": "request",
+                  "comment": null,
+                  "updated_at": "2026-11-04T06:12:40Z"
+                }
+              }
+            },
+            {
+              "layer": "check",
+              "title": "The token is checked",
+              "file": "src/backend/app/users/user_deps.py",
+              "symbol": "login_required",
+              "what": "login_required only decodes the access-token JWT into an AuthUser; it does not read the database. The user's id, name and role come from the token claims.",
+              "data": {
+                "AuthUser": {
+                  "id": "108236581940273615542",
+                  "email": "rahim.pilot@example.com",
+                  "name": "Rahim Uddin",
+                  "role": "DRONE_PILOT"
+                }
+              }
+            },
+            {
+              "layer": "check",
+              "title": "The project is loaded by id or slug",
+              "file": "src/backend/app/projects/project_deps.py",
+              "symbol": "get_project_by_id",
+              "what": "The path parameter is tried as a UUID first and then as a slug (DbProject.one_by_slug). An unknown project is answered with 403, not 404.",
+              "data": {
+                "project_id": "sunamganj-flood-2026",
+                "resolved": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10",
+                "requires_approval_from_manager_for_locking": true,
+                "author_id": "112907345518260934771"
+              },
+              "watch": "The lookup error is a 403 with 'Project with ID or slug ... not found', which looks like a permission problem in client logs."
+            },
+            {
+              "layer": "logic",
+              "title": "handle_event decides the request needs approval",
+              "file": "src/backend/app/tasks/task_logic.py",
+              "symbol": "handle_event",
+              "what": "For the request event: if the caller is the project author or the project does not require approval, the task goes straight to LOCKED; otherwise to AWAITING_APPROVAL with the comment 'Request for flight'. Rahim is not the author and approval is required.",
+              "data": {
+                "event": "request",
+                "is_author": false,
+                "requires_approval": true,
+                "state_after": "AWAITING_APPROVAL"
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The request is written only if the task is free",
+              "file": "src/backend/app/tasks/task_logic.py",
+              "symbol": "request_mapping",
+              "what": "One INSERT ... SELECT adds the AWAITING_APPROVAL event only when the latest event is UNLOCKED or the task has never been unlocked before. If someone else got there first, nothing is inserted and the reply is empty.",
+              "data": {
+                "task_events_row": {
+                  "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10",
+                  "task_id": "b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548",
+                  "user_id": "108236581940273615542",
+                  "state": "AWAITING_APPROVAL",
+                  "comment": "Request for flight"
+                }
+              },
+              "watch": "When the guard fails the function returns None and the route replies 200 with null instead of an error, so the frontend has to check the body."
+            },
+            {
+              "layer": "after",
+              "title": "Farhana is e-mailed about the request",
+              "file": "src/backend/app/utils.py",
+              "symbol": "send_notification_email",
+              "what": "handle_event fetches the author, renders the mapping/requests.html template with the pilot's name, task and project, and queues send_notification_email as a background task, so the reply does not wait for SMTP.",
+              "data": {
+                "to": "farhana@example.org",
+                "subject": "Request for flight",
+                "template": "mapping/requests.html"
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Farhana approves: only the creator may",
+              "file": "src/backend/app/tasks/task_logic.py",
+              "symbol": "handle_event",
+              "what": "Farhana sends the same route with event fly. Anyone but the project author gets 403 'Only the project creator can approve the flight request.' The requesting pilot is the user of the latest AWAITING_APPROVAL event (DbUser.get_requested_user_id); he is e-mailed that the request was approved.",
+              "data": {
+                "body": {
+                  "event": "fly",
+                  "updated_at": "2026-11-04T07:03:11Z"
+                },
+                "caller": "112907345518260934771",
+                "requested_user_id": "108236581940273615542"
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The task is locked for Rahim",
+              "file": "src/backend/app/tasks/task_logic.py",
+              "symbol": "update_task_state",
+              "what": "update_task_state inserts the LOCKED event only if the latest state is still AWAITING_APPROVAL and the caller is the task's user or the project author. The new event carries Rahim's id and an @mention so the map highlights the task as locked for him.",
+              "data": {
+                "initial_state": "AWAITING_APPROVAL",
+                "final_state": "LOCKED",
+                "user_id": "108236581940273615542",
+                "comment": "Request accepted for flying. @[Rahim Uddin](108236581940273615542)"
+              },
+              "watch": "If the latest state has moved on, the function raises ValueError, which is not turned into an HTTP error here and surfaces as a 500."
+            },
+            {
+              "layer": "reply",
+              "title": "The new event is returned",
+              "file": "src/backend/app/tasks/task_logic.py",
+              "symbol": "update_task_state",
+              "what": "The reply is the inserted row (project, task, state, comment). The project page reads all states with GET /api/tasks/states/{project_id}, where task 37 is now LOCKED by Rahim.",
+              "data": {
+                "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10",
+                "task_id": "b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548",
+                "state": "LOCKED",
+                "comment": "Request accepted for flying. @[Rahim Uddin](108236581940273615542)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "download-flight-plan",
+      "title": "A pilot downloads the flight plan for a task",
+      "actor": "Local drone pilot",
+      "icon": "ph-path",
+      "story": "Rahim drives to the edge of the flooded market at dawn. On his phone he sets his take-off point on a dry rooftop next to task 37, picks DJI Mini 4 Pro and taps Download flight plan. He needs a KMZ his controller can fly, following the terrain at the project's altitude.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI)",
+          "note": "One request, POST /api/waypoint/task/{task_id}/ with the project id and options as query parameters and the take-off point as the body. The heavy lifting is done by the drone-flightplan package under src/backend/packages.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "The flight plan request arrives",
+              "file": "src/backend/app/waypoints/waypoint_routes.py",
+              "symbol": "get_task_flightplan",
+              "route": "POST /api/waypoint/task/{task_id}/",
+              "what": "Query parameters: project_id, download (default true), mode (waylines or waypoints), rotation_angle, drone_type, gimbal_angle and allow_missing_dem; the optional take-off point comes in the body. The handler loads the task GeoJSON and the project, settles the take-off point, fetches the DEM for terrain following, builds the placemarks and returns a file or GeoJSON.",
+              "data": {
+                "method": "POST",
+                "path": "/api/waypoint/task/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548/",
+                "query": {
+                  "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10",
+                  "download": true,
+                  "mode": "waylines",
+                  "drone_type": "DJI_MINI_4_PRO",
+                  "gimbal_angle": "-80"
+                },
+                "body": {
+                  "longitude": 91.4189,
+                  "latitude": 25.0897
+                }
+              },
+              "watch": "The endpoint declares no login dependency, so anyone who knows a task id and its project id can download its flight plan."
+            },
+            {
+              "layer": "logic",
+              "title": "The task polygon is read",
+              "file": "src/backend/app/tasks/task_logic.py",
+              "symbol": "get_task_geojson",
+              "what": "PostGIS builds a FeatureCollection with the task outline and its project_task_id (the index shown to users), which also names the downloaded file.",
+              "data": {
+                "type": "FeatureCollection",
+                "features": [
+                  {
+                    "type": "Feature",
+                    "geometry": {
+                      "type": "Polygon",
+                      "coordinates": [
+                        "..."
+                      ]
+                    },
+                    "properties": {
+                      "id": "b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548",
+                      "project_task_id": 37
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "layer": "check",
+              "title": "The take-off point must be near the task",
+              "file": "src/backend/app/waypoints/waypoint_logic.py",
+              "symbol": "check_point_within_buffer",
+              "what": "The task polygon and the point are projected to metres (EPSG:3857) and the polygon is buffered by 1000 m; a point outside is a 400 'Take off point should be within 1km of the boundary'. A valid point is saved on the task (update_take_off_point_in_db) and reused next time; without one, the saved point or the task centroid is used.",
+              "data": {
+                "take_off_point": [
+                  91.4189,
+                  25.0897
+                ],
+                "buffer_m": 1000,
+                "inside": true
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Terrain following needs the DEM",
+              "file": "src/backend/app/s3.py",
+              "symbol": "check_file_exists",
+              "what": "The project follows the terrain, so projects/{project_id}/dem.tif must exist in S3. If it does not, the reply is 409 with code MISSING_TERRAIN_DEM unless allow_missing_dem=true; if it does, it is downloaded to a temporary file that is deleted after generation.",
+              "data": {
+                "s3_key": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/dem.tif",
+                "exists": true
+              },
+              "watch": "Right after project creation the GLO-30 download may still be queued, so early downloads fail with 409 until the worker has stored the DEM."
+            },
+            {
+              "layer": "logic",
+              "title": "build_placemarks runs the generator",
+              "file": "src/backend/packages/drone-flightplan/drone_flightplan/create_flightplan.py",
+              "symbol": "build_placemarks",
+              "what": "The project's front and side overlap (70 percent when unset), GSD and altitude, the take-off point, drone type and gimbal angle go in. With a DEM and waylines mode it asks create_waypoint for full waypoints, samples elevations with add_elevation_from_dem, makes placemarks and trims them back to waylines.",
+              "data": {
+                "forward_overlap": 75,
+                "side_overlap": 70,
+                "gsd": 3.5,
+                "image_interval": 2,
+                "dem": "/tmp/dem_k3j9.tif",
+                "flight_mode": "WAYLINES"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Spacing and speed are calculated",
+              "file": "src/backend/packages/drone-flightplan/drone_flightplan/calculate_parameters.py",
+              "symbol": "calculate_parameters",
+              "what": "With a GSD of 3.5 cm/px the altitude is 3.5 x 27.95 (the Mini 4 Pro's GSD_TO_AGL_CONST), about 97.8 m. The photo footprint follows from the field of view, the spacing from the overlaps, and the ground speed is forward spacing / 2 s, capped at 11.5 m/s for DJI drones.",
+              "data": {
+                "altitude_above_ground_level": 97.825,
+                "forward_photo_height": 97.0,
+                "side_photo_width": 122.0,
+                "forward_spacing": 24.21,
+                "side_spacing": 36.68,
+                "uncapped_ground_speed": 12.11,
+                "ground_speed": 11.5
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "The waypoint grid is laid over the task",
+              "file": "src/backend/packages/drone-flightplan/drone_flightplan/waypoints.py",
+              "symbol": "create_waypoint",
+              "what": "The polygon is projected to metres, the grid is rotated to the longest edge of the task (calculate_optimal_rotation_angle) unless a rotation is given, joined into a back-and-forth path starting at the end nearest the take-off point, and the flight time and a battery warning (over 80 percent of the drone's tested battery life) are estimated.",
+              "data": {
+                "rotation_angle": 12.4,
+                "waypoints": 148,
+                "estimated_flight_time_minutes": 9.6,
+                "battery_warning": false
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Waypoints are thinned into terrain-following waylines",
+              "file": "src/backend/packages/drone-flightplan/drone_flightplan/terrain_following_waylines.py",
+              "symbol": "waypoints2waylines",
+              "what": "Each flight line keeps its first and last point plus only the intermediate points needed to keep the height above ground within 5 m of the target, so the controller flies smooth lines that still follow the ground.",
+              "data": {
+                "threshold_m": 5,
+                "points_before": 148,
+                "points_after": 41
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The DJI mission file is written",
+              "file": "src/backend/packages/drone-flightplan/drone_flightplan/create_flightplan.py",
+              "symbol": "write_flightplan_file",
+              "what": "DJI_MINI_4_PRO has OUTPUT_FORMAT DJI_WMPL, so create_wpml writes a KMZ containing wpmz/waylines.wpml into a per-request temporary folder.",
+              "data": {
+                "output_format": "DJI_WMPL",
+                "file": "/tmp/flightplan_x81q/flightplan.kmz"
+              }
+            },
+            {
+              "layer": "reply",
+              "title": "The KMZ is downloaded",
+              "file": "src/backend/app/waypoints/flightplan_output.py",
+              "symbol": "flightplan_download_response",
+              "what": "The file is returned with the suffix and media type for the format and a name built from the task index, mode and project; the temporary folder is deleted after the response is sent. With download=false the reply would instead be the placemarks GeoJSON with flight data, rotation angle and battery warning.",
+              "data": {
+                "status": 200,
+                "media_type": "application/vnd.google-earth.kmz",
+                "filename": "task-37-WAYLINES-project-7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10.kmz"
+              },
+              "watch": "DroneType.MAVLINK has OUTPUT_FORMAT MAVLINK_PLAN, which has no entry in FLIGHTPLAN_OUTPUTS, so a MAVLink download is answered 400 Unsupported output format after the file was generated."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "upload-and-process-imagery",
+      "title": "Photos are uploaded, checked, verified and sent to OpenDroneMap",
+      "actor": "Drone pilot and project creator",
+      "icon": "ph-check-square",
+      "story": "Back on dry land, Rahim uploads the 312 photos of task 37 over a patchy mobile connection. The platform registers every photo, Farhana starts classification, reviews the result on the map and marks the task as verified, and the imagery is sent to ScaleODM to be stitched into an orthophoto of the flooded market.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI) + ARQ worker",
+          "note": "The browser uploads straight to S3; the API only completes uploads and queues jobs. Classification (POST /api/projects/{project_id}/classify/), verification (POST /api/projects/{project_id}/tasks/{task_id}/mark-verified/) and processing (POST /api/projects/process_imagery/{project_id}/{task_id}/) are later requests whose work runs in the ARQ worker.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "One photo's multipart upload is completed",
+              "file": "src/backend/app/projects/project_routes.py",
+              "symbol": "complete_upload",
+              "route": "POST /api/projects/complete-multipart-upload/",
+              "what": "Before this, the browser called initiate-multipart-upload (staging key under user-uploads/) and sign-part-upload for each chunk, and PUT the chunks directly to S3. This request lists the uploaded parts; the handler completes the upload in S3 and queues process_uploaded_image for this one file, deferred by 2 seconds for S3 consistency.",
+              "data": {
+                "method": "POST",
+                "path": "/api/projects/complete-multipart-upload/",
+                "body": {
+                  "upload_id": "2~kq9XbT...",
+                  "file_key": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/user-uploads/DJI_20261104071522_0042_D.JPG",
+                  "parts": [
+                    {
+                      "PartNumber": 1,
+                      "ETag": "\"9b2cf535f27731c974343645a3985328\""
+                    }
+                  ],
+                  "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10",
+                  "filename": "DJI_20261104071522_0042_D.JPG",
+                  "batch_id": "e0a1c3d5-7f92-4b18-8c6d-3a5e9f1b2c47"
+                }
+              },
+              "watch": "sign-part-upload signs whatever file_key the client sends; it does not check that the key belongs to a project the user works on."
+            },
+            {
+              "layer": "after",
+              "title": "The worker registers the photo",
+              "file": "src/backend/app/arq/tasks.py",
+              "symbol": "process_uploaded_image",
+              "what": "The worker downloads the file, computes the MD5 of its content and checks the project for the same hash: a duplicate is recorded with status duplicate and stops there. Otherwise EXIF and GPS are extracted, a thumbnail is uploaded next to the original, and a project_images row is always written.",
+              "data": {
+                "hash_md5": "9b2cf535f27731c974343645a3985328",
+                "duplicate_of": null,
+                "thumbnail": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/user-uploads/thumb_DJI_20261104071522_0042_D.JPG"
+              },
+              "watch": "The hash is computed from the content, not the S3 ETag, because multipart ETags differ for identical files uploaded with different chunk sizes."
+            },
+            {
+              "layer": "logic",
+              "title": "EXIF and GPS are read with exiftool",
+              "file": "src/backend/app/images/image_logic.py",
+              "symbol": "extract_exif_data",
+              "what": "exiftool returns all EXIF and DJI XMP tags (yaw, pitch, roll, gimbal angles); the GPS position is parsed from its several formats, and a GPS value that exists but is out of range becomes a user-facing error.",
+              "data": {
+                "exif": {
+                  "Model": "FC8482",
+                  "GimbalPitchDegree": -80.1,
+                  "FlightYawDegree": 102.3,
+                  "AbsoluteAltitude": "+112.40"
+                },
+                "location": {
+                  "lat": 25.0912,
+                  "lon": 91.4203
+                },
+                "gps_error": null
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The project_images row is saved as staged",
+              "file": "src/backend/app/arq/tasks.py",
+              "symbol": "_save_image_record",
+              "what": "A photo with usable EXIF and GPS gets status staged and joins the classification pool; one without EXIF or with bad GPS gets invalid_exif with the reason, so classification never has to rediscover upload-time failures.",
+              "data": {
+                "project_images": {
+                  "filename": "DJI_20261104071522_0042_D.JPG",
+                  "status": "staged",
+                  "batch_id": "e0a1c3d5-7f92-4b18-8c6d-3a5e9f1b2c47",
+                  "uploaded_by": "108236581940273615542"
+                }
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "Farhana starts classification",
+              "file": "src/backend/app/projects/classification_routes.py",
+              "symbol": "start_project_classification",
+              "what": "POST /api/projects/{project_id}/classify/ counts the staged and uploaded photos (and classifying ones stuck for over 10 minutes) and queues classify_project_images; the worker claims them with FOR UPDATE SKIP LOCKED and classifies four at a time.",
+              "data": {
+                "path": "/api/projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/classify/",
+                "body": {
+                  "disable_flight_tail_detection": false,
+                  "disable_gimbal_deviation_rejection": false
+                },
+                "reply": {
+                  "message": "Project classification started",
+                  "image_count": 312
+                }
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Each photo is checked and matched to a task",
+              "file": "src/backend/app/images/image_classification.py",
+              "symbol": "ImageClassifier::classify_single_image",
+              "what": "Checks: EXIF present, valid GPS, gimbal pitch at most -20 degrees, digital zoom at most 1.05, sharpness at least 100 (unless the terrain is water, snow or sand), exposure and sun elevation. A passing photo is assigned to the task whose outline contains it, else unmatched; tasks that received photos move to HAS_IMAGERY.",
+              "data": {
+                "image": "DJI_20261104071522_0042_D.JPG",
+                "gimbal_pitch": -80.1,
+                "sharpness_score": 412.7,
+                "status": "assigned",
+                "task_id": "b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548"
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Takeoff and landing frames are removed",
+              "file": "src/backend/app/images/flight_tail_removal.py",
+              "symbol": "mark_and_remove_flight_tail_imagery",
+              "what": "After the stationary and gimbal-deviation passes, the photos of each (batch, task) pair from this run are put in capture order, the main flight axis is found, and frames at each end of a pass are rejected until the drone is established on its mission.",
+              "data": {
+                "task_id": "b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548",
+                "assigned_before": 304,
+                "rejected_as_tail": 9,
+                "reason": "flight tail"
+              }
+            },
+            {
+              "layer": "store",
+              "title": "Farhana marks the task verified",
+              "file": "src/backend/app/projects/classification_routes.py",
+              "symbol": "mark_task_verified",
+              "what": "After reviewing coverage and photos on the map, Farhana marks task 37 verified. A READY_FOR_PROCESSING event is inserted and committed, and the move of its photos into the ODM folder is queued with a stable job id; if nothing can be queued the event is deleted again and the request fails.",
+              "data": {
+                "path": "/api/projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/tasks/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548/mark-verified/",
+                "reply": {
+                  "message": "Task marked as fully flown",
+                  "state": "READY_FOR_PROCESSING",
+                  "image_move_job_id": "move-task-images:b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548",
+                  "image_move_already_queued": false
+                }
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The photos are moved into the ODM input folder",
+              "file": "src/backend/app/arq/tasks.py",
+              "symbol": "move_task_images_for_processing",
+              "what": "Under a 5-minute Redis lock per task, each assigned photo is copied from user-uploads/ to projects/{project}/{task}/images/ and committed one by one. If any move fails the task goes to IMAGE_PROCESSING_FAILED with a message asking to mark it verified again.",
+              "data": {
+                "from": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/user-uploads/",
+                "to": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548/images/",
+                "moved_count": 295,
+                "failed_count": 0
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The run is submitted to ScaleODM",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "process_drone_images",
+              "what": "Farhana clicks Process (POST /api/projects/process_imagery/{project_id}/{task_id}/, which answers 409 while photos are still being transferred). The job sets IMAGE_PROCESSING_STARTED, prunes photos rejected since verification, and submits the run with fast-orthophoto, the project GSD as resolution, COG output and the task outline as boundary, reading images/ and writing odm/ in S3. The ScaleODM UUID is stored on the task.",
+              "data": {
+                "odm_options": [
+                  {
+                    "name": "fast-orthophoto",
+                    "value": true
+                  },
+                  {
+                    "name": "orthophoto-resolution",
+                    "value": 3.5
+                  },
+                  {
+                    "name": "cog",
+                    "value": true
+                  }
+                ],
+                "read_s3_path": "s3://dtm-data/projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548/images/",
+                "odm_task_uuid": "5f0c2d8e-9a41-4b67-b3e2-1d8c7a6f0e93"
+              },
+              "watch": "ScaleODM refuses runs with too few photos; the task is then failed with 'At least 3 task images are required.'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odm-status-reconciled",
+      "title": "ScaleODM finishes and the task status catches up",
+      "actor": "ScaleODM (machine) and project creator",
+      "icon": "ph-cpu",
+      "story": "Forty minutes after submission, ScaleODM finishes stitching task 37 and calls Drone TM's webhook. Farhana, who has the project page open on her laptop at the district office, should see the task turn from processing to finished with an orthophoto she can download, without anyone polling.",
+      "versions": [
+        {
+          "id": "api",
+          "label": "REST API (FastAPI) + ARQ worker",
+          "note": "The webhook is only a trigger: the status is re-derived from S3 and from ScaleODM's /task/{uuid}/info. The same reconcile also runs when the project page is opened or refreshed and every 30 minutes from cron.",
+          "steps": [
+            {
+              "layer": "entry",
+              "title": "ScaleODM calls the webhook",
+              "file": "src/backend/app/public_routes.py",
+              "symbol": "scaleodm_webhook",
+              "route": "POST /api/integrations/scaleodm/webhook",
+              "what": "The body carries the run's uuid (and a statusCode that is ignored). When SCALEODM_WEBHOOK_SECRET is set the token query parameter must match, else 401. The handler queues reconcile_odm_by_uuid with job id odm-reconcile:{uuid}, so repeated calls for the same run coalesce, and answers accepted.",
+              "data": {
+                "method": "POST",
+                "path": "/api/integrations/scaleodm/webhook?token=...",
+                "body": {
+                  "uuid": "5f0c2d8e-9a41-4b67-b3e2-1d8c7a6f0e93",
+                  "statusCode": 40
+                }
+              },
+              "watch": "Correctness never depends on the webhook: a forged call only triggers a reconcile that re-reads S3 and ScaleODM."
+            },
+            {
+              "layer": "logic",
+              "title": "The worker finds the project of the run",
+              "file": "src/backend/app/arq/tasks.py",
+              "symbol": "reconcile_odm_by_uuid",
+              "what": "The UUID is looked up in projects.odm_task_uuid and tasks.odm_task_uuid; an unknown UUID ends the job with not_found. The whole owning project is reconciled, not just this task.",
+              "data": {
+                "odm_task_uuid": "5f0c2d8e-9a41-4b67-b3e2-1d8c7a6f0e93",
+                "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10"
+              }
+            },
+            {
+              "layer": "logic",
+              "title": "One entry point reconciles the project",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "reconcile_project_processing",
+              "what": "It runs four steps in order: finished task runs, the finished project-wide run, failed task runs, the failed project-wide run, and returns a summary. The page-open endpoint POST /api/projects/assets/{project_id}/reconcile and the cron call the same function.",
+              "data": {
+                "steps": [
+                  "reconcile_finished_task_odm_outputs",
+                  "reconcile_finished_project_odm_output",
+                  "reconcile_failed_task_odm_outputs",
+                  "reconcile_failed_project_odm_output"
+                ]
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Success is read from S3",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "reconcile_finished_task_odm_outputs",
+              "what": "For every task whose latest state is IMAGE_PROCESSING_STARTED it looks for projects/{project}/{task}/odm/odm_orthophoto/odm_orthophoto.tif. The file must be newer than the STARTED event, because a rerun writes to the same prefix and the old orthophoto must not finish the new run.",
+              "data": {
+                "s3_key": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548/odm/odm_orthophoto/odm_orthophoto.tif",
+                "last_modified": "2026-11-04T10:41:02Z",
+                "started_at": "2026-11-04T10:01:15Z",
+                "newer": true
+              }
+            },
+            {
+              "layer": "store",
+              "title": "The task becomes IMAGE_PROCESSING_FINISHED",
+              "file": "src/backend/app/tasks/task_logic.py",
+              "symbol": "update_task_state_system",
+              "what": "A system event is inserted without a user check, only if the latest state is still IMAGE_PROCESSING_STARTED and the task still holds this run's odm_task_uuid. The comment is sanitised so tokens in ODM URLs are not stored. Then assets_url is pointed at the odm/ folder and the run's UUID and endpoint are cleared.",
+              "data": {
+                "initial_state": "IMAGE_PROCESSING_STARTED",
+                "final_state": "IMAGE_PROCESSING_FINISHED",
+                "comment": "ODM processing completed; reconciled from S3 output.",
+                "expected_odm_uuid": "5f0c2d8e-9a41-4b67-b3e2-1d8c7a6f0e93",
+                "assets_url": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548/odm/"
+              }
+            },
+            {
+              "layer": "check",
+              "title": "Other runs are asked for failures",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "reconcile_failed_task_odm_outputs",
+              "what": "Tasks still STARTED with a run UUID are checked against ScaleODM's /task/{uuid}/info on the endpoint they were submitted to (5-second timeout). Code 30 fails the task with ScaleODM's error message, 50 with 'Processing was canceled.'; an unreachable server only fails a run older than 7 days.",
+              "data": {
+                "task_index": 38,
+                "info": {
+                  "status": {
+                    "code": 30,
+                    "errorMessage": "Not enough images to process"
+                  }
+                },
+                "new_state": "IMAGE_PROCESSING_FAILED"
+              }
+            },
+            {
+              "layer": "after",
+              "title": "The cron backstop covers lost webhooks",
+              "file": "src/backend/app/arq/tasks.py",
+              "symbol": "reconcile_inflight_odm_tasks",
+              "what": "At minutes 0 and 30 of every hour the worker reconciles each project that still has a run in flight (a non-null odm_task_uuid on the project or one of its tasks), so a missed webhook delays the update by at most half an hour.",
+              "data": {
+                "cron": "minute={0, 30}",
+                "in_flight": 3,
+                "reconciled": 3
+              }
+            },
+            {
+              "layer": "reply",
+              "title": "Farhana sees the orthophoto",
+              "file": "src/backend/app/projects/project_logic.py",
+              "symbol": "get_assets_info_bulk",
+              "what": "When the project page refreshes, POST /api/projects/assets/{project_id}/reconcile runs the reconcile and returns the summary with refreshed assets; get_assets_info_bulk gathers per-task image counts, latest states and whether ODM output exists in S3, so task 37 shows IMAGE_PROCESSING_FINISHED with a link to its orthophoto.",
+              "data": {
+                "project_id": "7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10",
+                "task_id": "b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548",
+                "image_count": 295,
+                "state": "IMAGE_PROCESSING_FINISHED",
+                "assets_url": "projects/7c1e2f4a-58b3-4d0e-9a61-3f2b8d5c9e10/b4d9a0e2-1c7f-4e85-a3b6-92f0c1d7e548/odm/",
+                "orthophoto_url": "https://..."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

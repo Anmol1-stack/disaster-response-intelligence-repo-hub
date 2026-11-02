@@ -331,6 +331,26 @@ TASKING_MANAGER_COMMIT = "96c0c17f488c80e19196dbf6625130d793db411c"
 
 TASKING_MANAGER_PATH = checkout_path("TASKING_MANAGER_PATH", "tasking-manager")
 
+# Third and fourth disaster-response code bases (added 2026-11-02), both from the
+# Humanitarian OpenStreetMap Team and used after disasters: the Drone Tasking
+# Manager (volunteers fly drones over a disaster area for fresh imagery; FastAPI)
+# and the Field Tasking Manager (field teams collect data on the ground with
+# ODK / QField; Litestar). Backends in src/backend/, pinned to main of 2026-11-01.
+DRONE_TM_REPO_URL = "https://github.com/hotosm/drone-tm"
+
+DRONE_TM_COMMIT = "ad728fa12a523a96a7500e078a7357e8b0be5730"
+
+DRONE_TM_PATH = checkout_path("DRONE_TM_PATH", "drone-tm")
+
+FIELD_TM_REPO_URL = "https://github.com/hotosm/field-tm"
+
+FIELD_TM_COMMIT = "438e50ba21c31a1ff0775779d4794fca3cc7580c"
+
+FIELD_TM_PATH = checkout_path("FIELD_TM_PATH", "field-tm")
+
+# what the src/backend layouts share: tests and generated assets stay out of the index
+_HOT_BACKEND_EXCLUDES = {"__pycache__", "migrations", "tests", "images", "node_modules", ".git", "static", "templates"}
+
 REPOS = {
     "ushahidi": {
         "label": "Ushahidi Platform",
@@ -355,6 +375,37 @@ REPOS = {
         "framework": "fastapi",
         "route_files": ("backend/routes.py",),
     },
+    "drone_tm": {
+        "label": "HOT Drone Tasking Manager",
+        "path": DRONE_TM_PATH,
+        "url": DRONE_TM_REPO_URL,
+        "commit": DRONE_TM_COMMIT,
+        "languages": ["python", "markdown"],
+        "include_dirs": {"src/backend"},
+        "doc_dirs": {"docs", "."},
+        "exclude_dirs": _HOT_BACKEND_EXCLUDES,
+        "framework": "fastapi",
+        "route_files": ("src/backend/app/main.py",),
+        # imports are written from src/backend ("from app.tasks import task_routes"), and main.py
+        # mounts every router under prefix=api_prefix (settings.API_PREFIX, "/api" by default)
+        "python_root": "src/backend",
+        "route_prefixes": {"api_prefix": "/api"},
+        "test_dirs": ("src/backend/tests",),
+    },
+    "field_tm": {
+        "label": "HOT Field Tasking Manager",
+        "path": FIELD_TM_PATH,
+        "url": FIELD_TM_REPO_URL,
+        "commit": FIELD_TM_COMMIT,
+        "languages": ["python", "markdown"],
+        "include_dirs": {"src/backend"},
+        "doc_dirs": {"docs", "."},
+        "exclude_dirs": _HOT_BACKEND_EXCLUDES,
+        "framework": "litestar",
+        "route_files": ("src/backend/app/main.py",),
+        "python_root": "src/backend",
+        "test_dirs": ("src/backend/tests",),
+    },
     "self": {
         "label": "This hub's own code",
         "hidden": True,
@@ -367,7 +418,7 @@ REPOS = {
         "exclude_dirs": {
             "__pycache__", ".venv", "chroma_db", "tests/generated", "tests/fixtures",
             "frontend/static/assets", "node_modules", ".git", "slides", "screenshots",
-            "session-2026-10-07", "ushahidi", "tasking-manager",
+            "session-2026-10-07", "ushahidi", "tasking-manager", "drone-tm", "field-tm", "mobile",
         },
     },
 }

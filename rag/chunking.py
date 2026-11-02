@@ -73,10 +73,15 @@ def is_excluded(relative_path, exclude_dirs):
 def find_files(repo_path, include_dirs, pattern, exclude_dirs=()):
     """
     Files matching `pattern` whose FIRST path component is one of
-    include_dirs. "." in include_dirs selects files in the repository
-    root itself (README.md, PROJECT_REPORT.md). exclude_dirs skips a
-    file when any component of its path is excluded.
+    include_dirs, or whose leading components are a nested entry
+    ("src/backend": the Drone / Field Tasking Managers keep their backend
+    there, next to a frontend that is not indexed). "." in include_dirs
+    selects files in the repository root itself (README.md,
+    PROJECT_REPORT.md). exclude_dirs skips a file when any component of its
+    path is excluded.
     """
+
+    nested = {entry.strip("/") for entry in include_dirs if "/" in entry.strip("/")}
 
     files = []
 
@@ -101,6 +106,10 @@ def find_files(repo_path, include_dirs, pattern, exclude_dirs=()):
             continue
 
         if relative_path.parts[0] in include_dirs:
+
+            files.append(file)
+
+        elif nested and any("/".join(relative_path.parts[:k]) in nested for k in range(2, len(relative_path.parts))):
 
             files.append(file)
 

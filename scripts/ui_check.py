@@ -305,21 +305,31 @@ def check_repo_picker(ui, stats):
     ui.check("picker offers more than one code base", len(options) >= 2 and bool(other), ", ".join(options))
     if not other:
         return
+    try:
+        indexed = [r["name"] for r in fetch_json("/api/repos").get("repos", []) if not r.get("hidden") and (r.get("chunks") or 0) > 0]
+    except Exception:  # an older server: no /api/repos
+        indexed = options
+    ui.check("picker lists every indexed code base", sorted(options) == sorted(indexed), f"{options} vs indexed {indexed}")
     first_card = lambda: ui.js("const c = document.querySelector('#questionGrid .qcard'); return c ? c.dataset.question : ''")  # noqa: E731
     before = first_card()
-    ui.js("arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('change'))", select, other)
-    changed = wait_for(lambda: first_card() != before and first_card(), 15)
-    ui.check(f"picking {other} redraws the sample questions", bool(changed), f"first card: {changed!r}")
-    ui.check("hero names the picked code base", default.split("_")[0] not in (ui.text("chatHeader") or "").lower(), ui.text("chatHeader"))
-    ui.tab("catalog")
-    count = wait_for(lambda: (ui.text("navCatalogCount") or "–") not in ("–", "0", "") and ui.text("navCatalogCount"), 30)
-    ui.check(f"catalog reloaded for {other}", bool(count), f"{count} endpoints")
-    ui.tab("github")
-    time.sleep(0.5)
-    ui.check("Repository tab describes the picked code base", default not in (ui.text("repoTab") or "").lower(), (ui.text("repoTab") or "")[:80])
-    ui.shot(f"repo-{other}")
-    ui.tab("questions")
-    ui.check("Test Dataset tab lists the picked repository's benchmark", bool(wait_for(lambda: ui.find("#datasetTab .dataset-list li"), 15)))
+    previous = before
+    for other in [o for o in options if o != default]:     # every other code base, one after another
+        ui.tab("home")
+        ui.js("arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('change'))", select, other)
+        changed = wait_for(lambda: first_card() not in (previous, "") and first_card(), 15)
+        ui.check(f"picking {other} redraws the sample questions", bool(changed), f"first card: {changed!r}")
+        previous = changed or previous
+        ui.check(f"hero names the picked code base ({other})", default.split("_")[0] not in (ui.text("chatHeader") or "").lower(),
+                 ui.text("chatHeader"))
+        ui.tab("catalog")
+        count = wait_for(lambda: (ui.text("navCatalogCount") or "–") not in ("–", "0", "") and ui.text("navCatalogCount"), 30)
+        ui.check(f"catalog reloaded for {other}", bool(count), f"{count} endpoints")
+        ui.tab("github")
+        time.sleep(0.5)
+        ui.check(f"Repository tab describes {other}", default not in (ui.text("repoTab") or "").lower(), (ui.text("repoTab") or "")[:80])
+        ui.shot(f"repo-{other}")
+        ui.tab("questions")
+        ui.check(f"Test Dataset tab lists {other}'s benchmark", bool(wait_for(lambda: ui.find("#datasetTab .dataset-list li"), 15)))
     ui.tab("home")
     ui.js("arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('change'))", select, default)
     restored = wait_for(lambda: first_card() == before, 15)

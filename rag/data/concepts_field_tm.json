@@ -1,0 +1,1432 @@
+{
+  "repo": "field_tm",
+  "commit": "438e50ba21c31a1ff0775779d4794fca3cc7580c",
+  "written": "2026-11-02",
+  "concepts": [
+    {
+      "id": "projects",
+      "name": "Projects",
+      "tagline": "A project is one field mapping campaign: an area of interest (AOI) with a name, a field mapping app (ODK or QField), a data extract, a survey form and task areas. It starts as a DRAFT and becomes PUBLISHED when the field app's project is created.",
+      "patterns": [
+        "/app/projects/",
+        "/app/htmx/project_create/",
+        "/app/htmx/project_detail_routes\\.py",
+        "/app/htmx/project_list_routes\\.py",
+        "/app/htmx/setup_steps/setup_step_validate_routes\\.py",
+        "docs/manuals/project-managers\\.md",
+        "docs/manuals/mapping\\.md"
+      ],
+      "children": [
+        {
+          "id": "project-create",
+          "name": "Creating a project: area, name and field app",
+          "tagline": "The custom create form: the AOI is validated (or loaded from a HOT Tasking Manager project), the name must be unique, and a DRAFT project row is written with a reverse-geocoded location.",
+          "patterns": [
+            "/project_create/project_create_(page_routes|submit_routes|parsing)\\.py",
+            "/app/htmx/setup_steps/setup_step_validate_routes\\.py",
+            "/app/projects/project_deps\\.py",
+            "/app/projects/project_schemas\\.py"
+          ]
+        },
+        {
+          "id": "simple-flow",
+          "name": "The one-step simple project",
+          "tagline": "Draw an area, click once: a QField buildings project is named after the nearest city, then form, OSM extract, task split, QField publication and basemap all run in a background task while the page polls.",
+          "patterns": [
+            "/project_create/project_create_simple_flow\\.py",
+            "/project_create/project_create_templates\\.py"
+          ]
+        },
+        {
+          "id": "project-pages",
+          "name": "Project list, details, QR code and deletion",
+          "tagline": "The pages around a project: the project list, the details page with its setup steps, the QR code panel for mappers and deleting a project together with its ODK or QField counterpart.",
+          "patterns": [
+            "/app/htmx/project_detail_routes\\.py",
+            "/app/htmx/project_list_routes\\.py",
+            "/app/projects/project_crud\\.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-extract",
+      "name": "OSM data extracts",
+      "tagline": "The data extract is the set of existing OpenStreetMap features mappers will visit and verify (for example building polygons). It is downloaded from HOT's raw-data-api for the AOI, or uploaded as GeoJSON, and stored on the project as data_extract_geojson.",
+      "patterns": [
+        "/app/htmx/setup_steps/setup_step_extract_(routes|handlers|helpers)\\.py",
+        "/app/htmx/setup_steps/setup_step_map_layers\\.py",
+        "/app/htmx/map_helpers\\.py",
+        "/osm_fieldwork/json_data_models/",
+        "/osm_fieldwork/data_models/",
+        "docs/manuals/field-mapping-examples\\.md"
+      ],
+      "children": []
+    },
+    {
+      "id": "task-splitting",
+      "name": "Splitting the area into task areas",
+      "tagline": "The AOI is cut into task areas, each meant for one mapper: no split, a square grid, an average number of buildings per task (Voronoi or straight-skeleton), or a target number of tasks, with roads, rivers, railways and aeroways as boundaries.",
+      "patterns": [
+        "/app/htmx/setup_steps/setup_step_split_(routes|background)\\.py",
+        "/app/htmx/setup_steps/setup_step_parsing\\.py",
+        "/packages/area-splitter/",
+        "docs/manuals/task-splitting\\.md"
+      ],
+      "children": [
+        {
+          "id": "split-flow",
+          "name": "The split step: preview, background run and accept",
+          "tagline": "How the setup page starts a split as a background task, polls its status from the split_result_geojson and split_error columns, and saves the accepted result as task_areas_geojson.",
+          "patterns": [
+            "/app/htmx/setup_steps/setup_step_split_(routes|background)\\.py",
+            "/app/htmx/setup_steps/setup_step_parsing\\.py"
+          ]
+        },
+        {
+          "id": "area-splitter",
+          "name": "The area-splitter package",
+          "tagline": "The bundled library that does the geometry: SplittingAlgorithm, the AreaSplitter class, and SQL pipelines run in PostGIS temp tables under an advisory lock and a statement timeout.",
+          "patterns": [
+            "/packages/area-splitter/",
+            "docs/manuals/task-splitting\\.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "task-assignment",
+      "name": "Assigning task areas to mappers",
+      "tagline": "A manager can write an assignee and a group label on each task area. Assignments are advisory properties on the stored task features; the task status itself belongs to the field apps.",
+      "patterns": [
+        "/app/htmx/assignment/"
+      ],
+      "children": []
+    },
+    {
+      "id": "forms",
+      "name": "XLSForm surveys",
+      "tagline": "The survey mappers fill in is an ODK XLSForm: one of the bundled OSM templates (buildings, highways, healthcare ...) or a custom upload. Field-TM appends its mandatory fields, validates the result with pyxform and stores the bytes on the project.",
+      "patterns": [
+        "/project_create/project_create_xlsform_routes\\.py",
+        "/app/htmx/htmx_schemas\\.py",
+        "/osm_fieldwork/(update_xlsform|conversion_to_xlsform|enums|__init__|__version__)\\.py",
+        "/osm_fieldwork/form_components/",
+        "/osm_fieldwork/xlsforms/",
+        "src/backend/i18n/",
+        "src/backend/scripts/",
+        "docs/manuals/xlsform-design\\.md"
+      ],
+      "children": []
+    },
+    {
+      "id": "odk",
+      "name": "ODK Central integration",
+      "tagline": "For ODK projects, ODK Central stores the form, receives submissions and holds the features and task areas as entity lists; the backend talks to it with pyodk and the async client from osm-fieldwork.",
+      "patterns": [
+        "/app/central/",
+        "/osm_fieldwork/OdkCentral(Async)?\\.py",
+        "/app/helpers/helper_(routes|schemas)\\.py",
+        "/app/htmx/setup_steps/setup_step_finalize_routes\\.py",
+        "docs/decisions/0001-odk\\.md",
+        "docs/decisions/archived/0009-central-webhook\\.md"
+      ],
+      "children": [
+        {
+          "id": "odk-publish",
+          "name": "Publishing a project to ODK Central",
+          "tagline": "The finalize step: create the Central project, the 'features' and 'tasks' entity lists, upload the form, create an app user and a project-scoped manager account, then mark the project PUBLISHED.",
+          "patterns": [
+            "/app/htmx/setup_steps/setup_step_finalize_routes\\.py",
+            "/app/central/central_crud\\.py",
+            "/app/central/central_deps\\.py"
+          ]
+        },
+        {
+          "id": "odk-entities",
+          "name": "Entities, credentials and data conversion",
+          "tagline": "How GeoJSON features become ODK entities with JavaRosa geometry, how Central credentials are validated and stored encrypted, and the helper API that converts CSV, JavaRosa and submission JSON.",
+          "patterns": [
+            "/app/central/central_schemas\\.py",
+            "/app/helpers/helper_(routes|schemas)\\.py",
+            "/osm_fieldwork/OdkCentral(Async)?\\.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qfield",
+      "name": "QField and QFieldCloud",
+      "tagline": "For QField projects, a separate QGIS wrapper service turns the form, features and task areas into a QGIS project (.qgz) that is uploaded to QFieldCloud with a manager and a mapper account.",
+      "patterns": [
+        "/app/qfield/",
+        "/app/htmx/qfc_admin/",
+        "docs/decisions/0004-qfield-qgis-wrapper\\.md",
+        "docs/decisions/0006-db-shared-state-qgis-jobs\\.md",
+        "docs/manuals/qfield-by-hand\\.md"
+      ],
+      "children": [
+        {
+          "id": "qgis-jobs",
+          "name": "Generating the QGIS project and exporting data",
+          "tagline": "Inputs go into a qgis_jobs row, the wrapper is called over HTTP with only the job id, outputs come back in the same row; the same wrapper converts QFieldCloud GeoPackages back to GeoJSON for export.",
+          "patterns": [
+            "/app/qfield/qfield_crud\\.py",
+            "docs/decisions/0004-qfield-qgis-wrapper\\.md",
+            "docs/decisions/0006-db-shared-state-qgis-jobs\\.md"
+          ]
+        },
+        {
+          "id": "qfc-collaborators",
+          "name": "QFieldCloud accounts and collaborators",
+          "tagline": "The SDK client and credential handling, per-project service accounts, adding collaborators (also to the owning organisation) and the stand-alone QFieldCloud admin page.",
+          "patterns": [
+            "/app/qfield/qfield_(deps|utils|schemas|routes)\\.py",
+            "/app/htmx/qfc_admin/"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "basemaps",
+      "name": "Offline basemaps",
+      "tagline": "After publication a manager can search OpenAerialMap imagery over the project, have it packaged as MBTiles and attach it to the QField project, so mappers have recent imagery offline.",
+      "patterns": [
+        "/app/htmx/basemap/",
+        "/app/helpers/basemap_services\\.py",
+        "/project_create/project_create_basemap_orchestration\\.py"
+      ],
+      "children": []
+    },
+    {
+      "id": "auth",
+      "name": "Users, login and project roles",
+      "tagline": "Sign-in is handled by the hotosm-auth library (Hanko); Field-TM turns the principal into a 'provider|id' sub, keeps a users row, and checks project roles (PROJECT_ADMIN, MAPPER) from the user_roles table.",
+      "patterns": [
+        "/app/auth/"
+      ],
+      "children": []
+    },
+    {
+      "id": "app-shell",
+      "name": "The Litestar application",
+      "tagline": "How a request is served: the Litestar app and its routers, HTMX fragments and error handling, settings from the environment, translations, monitoring and fire-and-forget background tasks.",
+      "patterns": [
+        "/app/main\\.py",
+        "/app/config\\.py",
+        "/app/__init__\\.py",
+        "/app/__version__\\.py",
+        "/app/htmx/htmx_routes\\.py",
+        "/app/htmx/htmx_helpers\\.py",
+        "/app/htmx/__init__\\.py",
+        "/app/htmx/static_routes\\.py",
+        "/app/htmx/landing_routes\\.py",
+        "/app/htmx/setup_steps/(__init__|setup_step_responses)\\.py",
+        "/app/helpers/(background_tasks|__init__)\\.py",
+        "/app/i18n\\.py",
+        "/app/monitoring\\.py",
+        "docs/decisions/0003-litestar\\.md",
+        "docs/decisions/0005-gettext-babel-translations\\.md",
+        "docs/decisions/0007-svelte-map-ui\\.md",
+        "docs/dev/",
+        "AGENTS\\.md",
+        "README\\.md"
+      ],
+      "children": [
+        {
+          "id": "routing",
+          "name": "Routers, HTMX responses and errors",
+          "tagline": "create_app assembles the routers, every page and fragment comes from a module-level handler, and errors become swappable HTML callouts for HTMX requests or JSON otherwise.",
+          "patterns": [
+            "/app/main\\.py",
+            "/app/htmx/htmx_routes\\.py",
+            "/app/htmx/htmx_helpers\\.py",
+            "/app/htmx/static_routes\\.py",
+            "/app/htmx/landing_routes\\.py",
+            "/app/htmx/setup_steps/(__init__|setup_step_responses)\\.py",
+            "docs/decisions/0003-litestar\\.md"
+          ]
+        },
+        {
+          "id": "settings-i18n",
+          "name": "Settings, translations, monitoring and background tasks",
+          "tagline": "config.Settings reads the environment and encrypts stored passwords, i18n picks a locale per request, monitoring adds Sentry or OpenObserve tracing, and background_tasks.spawn keeps long jobs alive after the response.",
+          "patterns": [
+            "/app/config\\.py",
+            "/app/i18n\\.py",
+            "/app/monitoring\\.py",
+            "/app/helpers/background_tasks\\.py",
+            "docs/decisions/0005-gettext-babel-translations\\.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "persistence",
+      "name": "Database and geometry",
+      "tagline": "One projects table carries almost everything (outline as PostGIS geometry, extract, task areas and split results as JSONB, form bytes, field-app ids and statuses); dataclass models run raw SQL through psycopg, and geometry helpers check CRS, areas and task ids.",
+      "patterns": [
+        "/app/db/",
+        "/app/helpers/geometry_utils\\.py"
+      ],
+      "children": []
+    }
+  ],
+  "doc_terms": {
+    "projects": [
+      "project",
+      "manager"
+    ],
+    "data-extract": [
+      "extract",
+      "osm data"
+    ],
+    "task-splitting": [
+      "split",
+      "task area"
+    ],
+    "task-assignment": [
+      "assign"
+    ],
+    "forms": [
+      "xlsform",
+      "form",
+      "survey"
+    ],
+    "odk": [
+      "odk",
+      "central"
+    ],
+    "qfield": [
+      "qfield",
+      "qgis"
+    ],
+    "basemaps": [
+      "basemap",
+      "imagery"
+    ],
+    "auth": [
+      "login",
+      "auth",
+      "user"
+    ],
+    "app-shell": [
+      "litestar",
+      "htmx",
+      "backend",
+      "translation",
+      "deploy"
+    ],
+    "persistence": [
+      "database",
+      "migration",
+      "postgis"
+    ]
+  },
+  "briefings": {
+    "projects": {
+      "what": "A project is the unit of work in Field-TM: one field mapping campaign, usually after a disaster. It is a row in the projects table with an area of interest (outline), a field mapping app (ODK or QField), and, as setup goes on, a data extract of OSM features, an XLSForm, task areas, and the id of the matching project in ODK Central or QFieldCloud. It starts as DRAFT and becomes PUBLISHED once the field app's project exists.",
+      "how_it_works": [
+        "A manager starts on /new and chooses the custom form (POST /projects/create, create_project_htmx) or the one-step simple flow (POST /projects/create-simple, create_simple_project_htmx).",
+        "create_project_stub in project_services.py checks the inputs, rejects a duplicate name with ConflictError, rejects an AOI larger than AREA_LIMIT_KM2 (1000 km2), reverse-geocodes a location string, and inserts a DRAFT row with DbProject.create.",
+        "The details page (GET /projects/{project_id}) then walks through the setup steps: data extract, form upload, task splitting and finalisation; each step is an HTMX route that calls a function in project_services.py.",
+        "finalize_odk_project or finalize_qfield_project creates the field app's project and sets the status to PUBLISHED.",
+        "Deleting (DELETE /projects/{project_id}) is allowed to global admins and the creator; delete_project_with_downstream removes the ODK or QFieldCloud project first and keeps the Field-TM project if that fails.",
+        "Route handlers stay thin by design (AGENTS.md): services raise domain errors (ValidationError, ConflictError, ServiceError) and the routes turn them into HTML fragments."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "create_project_stub",
+          "start_line": 544,
+          "end_line": 590,
+          "summary": "Validates name, description, app and outline, rejects duplicates and oversized areas, fills location_str and inserts the DRAFT project row.",
+          "why": "Every project, custom or simple, begins in this function."
+        },
+        {
+          "file": "src/backend/app/htmx/project_create/project_create_submit_routes.py",
+          "symbol": "create_project_htmx",
+          "start_line": 98,
+          "end_line": 141,
+          "summary": "POST /projects/create: parses the URL-encoded form, calls create_project_stub, commits and answers with an HX-Redirect to the new project page.",
+          "why": "A typical thin HTMX handler: parse, call a service, translate service errors into form messages."
+        },
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "delete_project_with_downstream",
+          "start_line": 354,
+          "end_line": 380,
+          "summary": "Deletes the ODK Central or QFieldCloud project first (tolerating 404), then the Field-TM row; raises DownstreamDeleteError and keeps the project when the remote delete fails.",
+          "why": "Shows how a project is tied to its field-app counterpart through external_project_id."
+        }
+      ],
+      "connects_to": [
+        "project-create",
+        "simple-flow",
+        "project-pages",
+        "data-extract",
+        "task-splitting",
+        "forms",
+        "odk",
+        "qfield",
+        "persistence"
+      ],
+      "questions": [
+        "How is a new project created from an area of interest?",
+        "Why does creating a project fail with 'Project area is too large'?",
+        "When does a project change from DRAFT to PUBLISHED?",
+        "What happens to the ODK or QField project when a Field-TM project is deleted?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "project-create": {
+      "what": "Creating a project through the custom form: the manager draws, uploads or imports an area of interest, gives a name, a description and hashtags, and picks ODK or QField. The backend validates the geometry, refuses duplicates and too-large areas, and stores a DRAFT project; the remaining setup happens on the project page.",
+      "how_it_works": [
+        "GET /new shows the chooser; GET /new/custom and GET /new/simple render the two forms, redirecting to the login page when there is no session.",
+        "POST /validate-geojson runs parse_aoi (geojson-aoi-parser) on the drawn or uploaded outline, optionally merges polygons, and returns the area in km2 with a warning above 100 km2 or above the 1000 km2 limit.",
+        "GET /tasking-manager-aoi/{project_id} fetches the AOI of a HOT Tasking Manager project from TASKING_MANAGER_API_URL and normalises it the same way.",
+        "POST /projects/create (create_project_htmx) parses the form with parse_project_create_form and calls create_project_stub; validation, conflict and service errors come back as form error fragments with HX-Trigger events.",
+        "project_name_does_not_already_exist (project_deps.py) backs the duplicate-name check; StubProjectIn in project_schemas.py parses the outline, sets a URL slug and adds the #Field-TM hashtag."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/htmx/project_create/project_create_submit_routes.py",
+          "symbol": "create_project_htmx",
+          "start_line": 98,
+          "end_line": 141,
+          "summary": "Handles the custom create form and redirects to /projects/{id} on success.",
+          "why": "The entry point of the custom flow."
+        },
+        {
+          "file": "src/backend/app/htmx/project_create/project_create_parsing.py",
+          "symbol": "parse_project_create_form",
+          "start_line": 122,
+          "end_line": 132,
+          "summary": "Pulls project name, description, field mapping app, hashtags and the outline JSON out of the submitted form.",
+          "why": "Shows which form fields the create page sends."
+        },
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_validate_routes.py",
+          "symbol": "validate_geojson",
+          "start_line": 137,
+          "end_line": 188,
+          "summary": "POST /validate-geojson: parses and optionally merges the AOI and returns it with its area and a size warning.",
+          "why": "The size limits users hit before a project exists are computed here."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "simple-flow",
+        "persistence",
+        "auth"
+      ],
+      "questions": [
+        "How is an uploaded AOI validated before the project is created?",
+        "Can a project area be imported from the HOT Tasking Manager?",
+        "What does the create form send to POST /projects/create?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "simple-flow": {
+      "what": "The simple flow turns one drawn area into a ready QField buildings project without further questions. The request only creates the project row; everything slow (form, OSM download, splitting, QFieldCloud publication, basemap) runs in a background task, and the browser polls a status page until creation_status is 'ready' or 'failed'.",
+      "how_it_works": [
+        "create_simple_project_htmx parses the outline, derive_simple_project_metadata names the project after the nearest city ('<city> OSM Buildings') with pg-nearest-city, and create_simple_project_stub creates a QField project, retrying with a unique name on a conflict.",
+        "The row gets creation_status 'in_progress', the request spawns run_simple_project_creation_background with background_tasks.spawn and redirects to /projects/{id}/creating.",
+        "finalize_simple_project_creation loads the default OSM Buildings template, runs process_xlsform, downloads the OSM buildings (falling back to collect-new-data mode when OSM has none) and splits the area.",
+        "The splitter is straight-skeleton up to 5000 features and Voronoi above; buildings per task grow with the square root of the feature count, clamped to 5..100 (_simple_buildings_per_task).",
+        "finalize_qfield_project publishes to QFieldCloud; claim_simple_project_basemap_generation then reserves the project for an automatic basemap.",
+        "GET /projects/{project_id}/creation-status is polled by the creating page and sends an HX-Redirect to the project once creation_status is 'ready'."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/htmx/project_create/project_create_submit_routes.py",
+          "symbol": "create_simple_project_htmx",
+          "start_line": 151,
+          "end_line": 215,
+          "summary": "POST /projects/create-simple: derives name and tags, creates the stub, marks it in_progress and spawns the background creation.",
+          "why": "Where the simple flow starts and where the request returns."
+        },
+        {
+          "file": "src/backend/app/htmx/project_create/project_create_simple_flow.py",
+          "symbol": "finalize_simple_project_creation",
+          "start_line": 174,
+          "end_line": 260,
+          "summary": "Form, extract, split, QField publication and basemap claim, in that order.",
+          "why": "The whole recipe of a simple project in one function."
+        },
+        {
+          "file": "src/backend/app/htmx/project_create/project_create_simple_flow.py",
+          "symbol": "run_simple_project_creation_background",
+          "start_line": 290,
+          "end_line": 331,
+          "summary": "Runs the finalisation on its own database connection and writes creation_status 'ready' or 'failed' with the error message.",
+          "why": "Explains what the polling page reads and why failures are written on a fresh connection."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "data-extract",
+        "task-splitting",
+        "forms",
+        "qfield",
+        "basemaps",
+        "settings-i18n"
+      ],
+      "questions": [
+        "What does the simple flow do after the request has returned?",
+        "How is the name of a simple project chosen?",
+        "Why does the simple flow switch from straight-skeleton to Voronoi splitting?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "project-pages": {
+      "what": "The pages a manager and a mapper see for an existing project: the project list, the details page that hosts the setup steps and the published project's tools, the QR code panel that loads the project into ODK Collect or QField, and project deletion.",
+      "how_it_works": [
+        "GET /projects (project_listing) shows up to 12 projects from DbProject.all, filtered by ?status= and ?search= and sorted by ?sort= (newest by default).",
+        "GET /projects/{project_id} (project_details) loads the project with DbProject.one, lets anyone see a public project and requires a project role for a private one (_ensure_project_viewable), and decides whether to show the collaborator form and the assignment panel.",
+        "GET /project-qrcode-htmx (project_qrcode_htmx) calls get_project_qrcode: for ODK it finds or creates an app user token and encodes ODK Collect settings (server URL with the token, username) as a zlib-compressed, base64 QR code; for QField it encodes qfield://cloud?project=<id>.",
+        "For QField projects the panel also shows the mapper service account's username and decrypted password (_mapper_credentials_html).",
+        "DELETE /projects/{project_id} lets global admins and the creator delete a project through delete_project_with_downstream."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/htmx/project_detail_routes.py",
+          "symbol": "project_details",
+          "start_line": 289,
+          "end_line": 325,
+          "summary": "Renders the project page, with form templates when no XLSForm is attached yet and flags for the collaborator form and assignment panel.",
+          "why": "The page every setup step and published tool lives on."
+        },
+        {
+          "file": "src/backend/app/htmx/project_detail_routes.py",
+          "symbol": "project_qrcode_htmx",
+          "start_line": 383,
+          "end_line": 441,
+          "summary": "Builds the QR code panel, its download name, the 'open in QField' link and the mapper credentials.",
+          "why": "What a mapper scans in the field."
+        },
+        {
+          "file": "src/backend/app/projects/project_crud.py",
+          "symbol": "get_project_qrcode",
+          "start_line": 911,
+          "end_line": 972,
+          "summary": "Returns a PNG data URL QR code: ODK Collect settings with an app user token, or a qfield://cloud link.",
+          "why": "Where the field apps are pointed at the right server and project."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "odk-entities",
+        "qfield",
+        "task-assignment",
+        "auth"
+      ],
+      "questions": [
+        "What does the QR code for ODK Collect contain?",
+        "Who can see a private project's page?",
+        "Who is allowed to delete a project?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "data-extract": {
+      "what": "The data extract is the list of OpenStreetMap features mappers will go and check in the field, for example every building polygon in the area. It is downloaded for the project outline from HOT's raw-data-api with a filter from osm-fieldwork's data models (buildings, highways, health ...), or uploaded as GeoJSON; it can also be empty when mappers collect only new data.",
+      "how_it_works": [
+        "POST /download-osm-data-htmx calls handle_download_osm_data, which runs download_osm_data and immediately stores the result with save_data_extract so that accepting needs no body.",
+        "download_osm_data reads the category's JSON filter (json_data_models/<category>.json), picks the raw-data-api tables for the geometry type (_configure_extract_sources: ways_poly, nodes or ways_line, polygon centroids optional) and asks generate_data_extract for a download URL.",
+        "generate_data_extract (project_crud.py) calls RawDataClient.get_osm_data with the AOI; raw-data-api's 406 area error becomes a 422 with its message, any other failure a 400.",
+        "The GeoJSON is downloaded without a total timeout, polygon extracts are normalised with parse_aoi, a single geometry type is kept and check_crs insists on WGS84 coordinates; an empty result raises 'No data found in OSM'.",
+        "POST /upload-geojson-htmx, /collect-new-data-only-htmx, /accept-data-extract-htmx and /discard-data-extract-htmx stage, confirm or clear the extract; save_data_extract passes task_areas_geojson=None to reset the split, but DbProject.update drops None values (exclude_none), so stored task areas are not cleared by it."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "download_osm_data",
+          "start_line": 833,
+          "end_line": 903,
+          "summary": "Builds the raw-data-api request for the project outline, downloads and validates the GeoJSON and keeps one geometry type.",
+          "why": "The core of the extract step."
+        },
+        {
+          "file": "src/backend/app/projects/project_crud.py",
+          "symbol": "generate_data_extract",
+          "start_line": 64,
+          "end_line": 150,
+          "summary": "Calls raw-data-api with the filters, geometry types and centroid option and maps its errors to HTTP errors.",
+          "why": "Where the external OSM data service is called."
+        },
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_extract_handlers.py",
+          "symbol": "handle_download_osm_data",
+          "start_line": 40,
+          "end_line": 102,
+          "summary": "Downloads, saves and renders the extract on a Leaflet preview map with a feature count.",
+          "why": "Shows how the setup page stages an extract before it is accepted."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "task-splitting",
+        "simple-flow",
+        "persistence",
+        "odk-publish",
+        "qgis-jobs"
+      ],
+      "questions": [
+        "How does download_osm_data choose which OSM tables to query?",
+        "Why does a project say 'No data found in OSM'?",
+        "Which raw-data-api tables are queried for point, line and polygon extracts?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "task-splitting": {
+      "what": "Task splitting cuts the project area into task areas, each meant to be mapped by one person. The algorithms come from the bundled area-splitter package and run as SQL in PostGIS; the result is stored on the project as task_areas_geojson (or {} for no splitting) with a stable task_id on every feature.",
+      "how_it_works": [
+        "split_aoi in project_services.py validates the algorithm with _parse_split_algorithm (SPLIT_BY_ROADS is implemented but disabled) and handles NO_SPLITTING and empty extracts by saving {}.",
+        "AVG_BUILDING_VORONOI and AVG_BUILDING_SKELETON aim at a number of buildings per task, TOTAL_TASKS at a number of tasks (num_enumerators), all through split_by_sql with roads, rivers, railways and aeroways as optional boundaries; DIVIDE_BY_SQUARE uses split_by_square with a size in metres.",
+        "The split runs in a worker thread (anyio to_thread); split_aoi commits first so the request's connection is not left idle in a transaction.",
+        "The setup page runs real splits as a background task with no statement timeout and polls GET /split-aoi-htmx/status; the straight-skeleton option is refused above 5000 features.",
+        "POST /accept-split-htmx saves the chosen task areas with save_task_areas, which stamps a task_id on every feature with stamp_missing_task_ids.",
+        "recommend_split suggests buildings per task so a project stays at roughly 100 tasks with at least 5 buildings each."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "split_aoi",
+          "start_line": 1074,
+          "end_line": 1183,
+          "summary": "Chooses and runs the splitting algorithm for a project and returns the task areas FeatureCollection.",
+          "why": "Every split, from the setup page or the simple flow, goes through here."
+        },
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+          "symbol": "split_aoi_htmx",
+          "start_line": 246,
+          "end_line": 268,
+          "summary": "POST /split-aoi-htmx: parses the split form, applies the 5000-feature skeleton limit and starts the background split.",
+          "why": "The HTTP side of splitting."
+        },
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_split_background.py",
+          "symbol": "run_split_aoi_background",
+          "start_line": 39,
+          "end_line": 71,
+          "summary": "Runs split_aoi on a fresh connection with statement_timeout_ms=0 and stores the result or the error on the project row.",
+          "why": "Explains how long splits survive proxy timeouts."
+        }
+      ],
+      "connects_to": [
+        "split-flow",
+        "area-splitter",
+        "data-extract",
+        "task-assignment",
+        "projects",
+        "persistence"
+      ],
+      "questions": [
+        "Which splitting algorithms are available and which one is disabled?",
+        "How are roads and rivers used when splitting the area?",
+        "How many buildings per task does Field-TM recommend?",
+        "Where does every task area get its task_id?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "split-flow": {
+      "what": "The split step of the project setup page. Because splitting a large area can take minutes, the request only marks the project as 'running' and starts a background task; the page polls a status route that reads the outcome from two columns, split_result_geojson and split_error, and the manager then accepts the proposed task areas.",
+      "how_it_works": [
+        "split_aoi_htmx parses the form with parse_split_form_options, refuses AVG_BUILDING_SKELETON above 5000 features (_skeleton_limit_response) and answers NO_SPLITTING synchronously.",
+        "_start_background_split writes split_error='' and split_result_geojson={} (the 'running' marker) and spawns run_split_aoi_background.",
+        "run_split_aoi_background sets statement_timeout_ms=0, runs split_aoi on its own connection and stores the FeatureCollection, or writes split_error on a second fresh connection when it fails.",
+        "split_aoi_status_htmx reads the row: an error shows a danger callout, features show the preview map, {} keeps the polling fragment.",
+        "accept_split_htmx saves the submitted task areas with save_task_areas and clears the temporary split columns."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+          "symbol": "_start_background_split",
+          "start_line": 394,
+          "end_line": 425,
+          "summary": "Marks the split as running and spawns the background task, then renders the polling fragment.",
+          "why": "The hand-off between request and background work."
+        },
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+          "symbol": "split_aoi_status_htmx",
+          "start_line": 436,
+          "end_line": 457,
+          "summary": "GET /split-aoi-htmx/status: reports running, failed or the preview of the proposed task areas.",
+          "why": "What the browser polls."
+        },
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+          "symbol": "accept_split_htmx",
+          "start_line": 527,
+          "end_line": 598,
+          "summary": "POST /accept-split-htmx: stores the accepted task areas and resets the temporary split state.",
+          "why": "Where a proposed split becomes the project's task areas."
+        }
+      ],
+      "connects_to": [
+        "task-splitting",
+        "area-splitter",
+        "settings-i18n",
+        "persistence"
+      ],
+      "questions": [
+        "Why does the split page keep polling?",
+        "Where is a failed split's error message stored?",
+        "What does accepting a split write to the project?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "area-splitter": {
+      "what": "area-splitter is a Python package bundled in src/backend/packages that turns an AOI and an OSM extract into task polygons. Its SQL algorithms load the AOI, buildings and linear features into PostGIS temporary tables and run a fixed sequence of SQL files; the square algorithm builds a grid.",
+      "how_it_works": [
+        "SplittingAlgorithm lists NO_SPLITTING, DIVIDE_BY_SQUARE, AVG_BUILDING_VORONOI, AVG_BUILDING_SKELETON, TOTAL_TASKS and SPLIT_BY_ROADS, each with its SQL files and required parameters.",
+        "Building-based algorithms run common/1-linear-features.sql, 2-group-buildings.sql, 3-cluster-buildings.sql, the algorithm file, 5-alignment.sql and 6-extract.sql; SPLIT_BY_ROADS runs only the linear features and split_by_roads.sql.",
+        "AreaSplitter.splitBySQL sets a transaction-local statement timeout (270 s by default, 0 disables it), takes a transaction advisory lock so concurrent splits queue, sets a 10 s lock timeout, creates the temp tables and passes num_buildings and num_enumerators as session settings.",
+        "split_by_sql and split_by_square are the module-level entry points; with several AOI polygons they split each one and merge the results."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/packages/area-splitter/area_splitter/splitter.py",
+          "symbol": "split_by_sql",
+          "start_line": 960,
+          "end_line": 1063,
+          "summary": "Entry point for the SQL algorithms: parses AOI and extract and runs AreaSplitter.splitBySQL.",
+          "why": "What project_services calls for building-based splits."
+        },
+        {
+          "file": "src/backend/packages/area-splitter/area_splitter/splitter.py",
+          "symbol": "AreaSplitter::splitBySQL",
+          "start_line": 726,
+          "end_line": 824,
+          "summary": "Timeouts, advisory lock, temp tables, extract insert and the SQL pipeline.",
+          "why": "Explains timeouts and serialisation of concurrent splits."
+        },
+        {
+          "file": "src/backend/packages/area-splitter/area_splitter/__init__.py",
+          "symbol": "SplittingAlgorithm",
+          "start_line": 9,
+          "end_line": 80,
+          "summary": "The algorithm enum with its SQL files, labels and required parameters.",
+          "why": "The vocabulary of every split option in the UI."
+        }
+      ],
+      "connects_to": [
+        "task-splitting",
+        "split-flow",
+        "persistence"
+      ],
+      "questions": [
+        "Which SQL files does AVG_BUILDING_SKELETON run?",
+        "Why do two splits started at the same time not run in parallel?",
+        "What statement timeout does the splitter use by default?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "task-assignment": {
+      "what": "Task assignment lets a project manager write who should map each task area (assigned_to) and an optional group label (assigned_group). These are plain properties on the features of task_areas_geojson; Field-TM never writes task status, which is owned by the field apps.",
+      "how_it_works": [
+        "The project page lazily loads GET /projects/{project_id}/assignments-htmx (assignment_panel_htmx), which needs the project_manager role and, for QField projects on the default QFieldCloud, suggests collaborator names.",
+        "GET /projects/{project_id}/assignments/geojson returns the task areas with assigned_to and assigned_group filled in, for the panel's map script.",
+        "POST /projects/{project_id}/assignments parses the JSON 'assignments' field and calls save_task_assignments.",
+        "save_task_assignments locks the project row with SELECT ... FOR UPDATE, stamps missing task ids, validates each entry (group labels only letters, digits, '-' and '_', at most 100 characters) and writes the merged FeatureCollection back.",
+        "count_assigned_tasks lets the split and extract steps warn before an action that would overwrite assignments."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/htmx/assignment/assignment_routes.py",
+          "symbol": "save_assignments_htmx",
+          "start_line": 257,
+          "end_line": 326,
+          "summary": "Validates and saves the assignment edits, then re-renders the summary with an 'assignment:saved' HX-Trigger.",
+          "why": "The write path of assignments."
+        },
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "save_task_assignments",
+          "start_line": 1303,
+          "end_line": 1384,
+          "summary": "Row-locks the project, validates every entry against existing task ids and merges the properties.",
+          "why": "Shows why concurrent saves do not overwrite each other."
+        },
+        {
+          "file": "src/backend/app/htmx/assignment/assignment_routes.py",
+          "symbol": "assignment_geojson",
+          "start_line": 207,
+          "end_line": 246,
+          "summary": "Returns the task areas FeatureCollection with assignment properties as application/geo+json.",
+          "why": "What the assignment map draws."
+        }
+      ],
+      "connects_to": [
+        "task-splitting",
+        "projects",
+        "auth",
+        "qfc-collaborators"
+      ],
+      "questions": [
+        "Where are task assignments stored?",
+        "Which characters may a group label contain?",
+        "Why does save_task_assignments use SELECT ... FOR UPDATE?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "forms": {
+      "what": "Mappers answer an ODK XLSForm for each feature they visit. A manager picks one of the bundled OSM templates (stored in the template_xlsforms table at start-up) or uploads a custom .xls/.xlsx; osm-fieldwork appends Field-TM's mandatory fields (device and user metadata, task and feature selection from the entity lists, photos, verification questions and calculated entity values), pyxform validates the result and the bytes are stored on the project.",
+      "how_it_works": [
+        "At start-up server_init calls read_and_insert_xlsforms, which converts every YAML template in osm_fieldwork/xlsforms to XLSForm and upserts it by title (OSM Buildings, OSM Highways, OSM Healthcare ...).",
+        "POST /upload-xlsform-htmx takes a file or a template id plus options (verification fields, photo upload and whether it is mandatory, ODK Collect mode, default language) and calls process_xlsform.",
+        "validate_and_update_user_xlsform first checks select_one / select_multiple lists against the user's own choices sheet, then append_field_mapping_fields merges the mandatory fields and read_and_test_xform converts to XForm XML with pyxform.",
+        "process_xlsform stores the merged XLSForm bytes as xlsform_content with the form name FTM_Project_<id>.",
+        "For QField, modify_form_for_qfield later replaces the feature-selection row with a geopoint, geoshape or geotrace question and drops ODK-only rows."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "process_xlsform",
+          "start_line": 593,
+          "end_line": 658,
+          "summary": "Validates the upload, appends the mandatory fields and saves the form bytes on the project.",
+          "why": "The one place a project's form is set."
+        },
+        {
+          "file": "src/backend/packages/osm-fieldwork/osm_fieldwork/update_xlsform.py",
+          "symbol": "append_field_mapping_fields",
+          "start_line": 509,
+          "end_line": 567,
+          "summary": "Reads every sheet, standardises language columns and merges the Field-TM survey, choices and entities sheets.",
+          "why": "Explains which questions Field-TM adds to every form."
+        },
+        {
+          "file": "src/backend/app/central/central_crud.py",
+          "symbol": "validate_and_update_user_xlsform",
+          "start_line": 406,
+          "end_line": 435,
+          "summary": "Pre-validates choice lists, appends the fields and converts the result with pyxform.",
+          "why": "Where users see form errors."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "odk-publish",
+        "qgis-jobs",
+        "simple-flow"
+      ],
+      "questions": [
+        "Which fields does Field-TM add to an uploaded XLSForm?",
+        "Where do the bundled form templates come from?",
+        "How is an XLSForm changed for QField?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "odk": {
+      "what": "ODK Central is the server behind ODK Collect and ODK Web Forms. For an ODK project Field-TM creates a Central project, stores the features and task areas there as entity lists, uploads the form and creates an app user whose token goes into the QR code; submissions then live in Central.",
+      "how_it_works": [
+        "Credentials are either the server defaults (ODK_CENTRAL_URL, ODK_CENTRAL_USER, ODK_CENTRAL_PASSWD) or per-project ODKCentral values whose password is stored Fernet-encrypted (prepare_for_db / from_db).",
+        "pyodk_client opens a pyodk Client from a temporary TOML config in a worker thread; get_odk_dataset wraps osm-fieldwork's async OdkDataset.",
+        "In local development _resolve_backend_odk_url sends backend calls to the internal ODK_CENTRAL_URL when the public host is *.localhost.",
+        "create_entity_list creates the dataset if it is missing, adds missing properties, then creates new entities with create_many and updates existing ones matched by label, so a retry does not duplicate them.",
+        "POST /api/v1/central/test-credentials (odk_creds_test) opens a session to check a URL, username and password."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "finalize_odk_project",
+          "start_line": 1606,
+          "end_line": 1721,
+          "summary": "Creates the Central project, entity lists, form, app user files and manager account, then publishes the project.",
+          "why": "The full ODK publication in one function."
+        },
+        {
+          "file": "src/backend/app/central/central_deps.py",
+          "symbol": "pyodk_client",
+          "start_line": 108,
+          "end_line": 133,
+          "summary": "Async context manager around pyodk.Client using a temporary config file.",
+          "why": "How every Central call authenticates."
+        },
+        {
+          "file": "src/backend/app/central/central_crud.py",
+          "symbol": "create_entity_list",
+          "start_line": 886,
+          "end_line": 948,
+          "summary": "Ensures the dataset exists and its properties, then upserts the entities.",
+          "why": "How features and task areas reach ODK Collect."
+        }
+      ],
+      "connects_to": [
+        "odk-publish",
+        "odk-entities",
+        "forms",
+        "projects",
+        "project-pages"
+      ],
+      "questions": [
+        "Which ODK Central credentials does a project use?",
+        "How are entities uploaded to ODK Central?",
+        "How can a manager test ODK Central credentials?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "odk-publish": {
+      "what": "Publishing an ODK project is the last setup step. It runs in the request (POST /create-project-odk-htmx) and creates, in order, the ODK Central project, the 'features' entity list from the data extract, the 'tasks' entity list from the task areas, the form, the app user and QR material, and a project-scoped manager account; only then is the project PUBLISHED.",
+      "how_it_works": [
+        "create_project_odk_htmx requires the project_manager role and accepts either all three custom credentials (URL, username, password) or none.",
+        "_validate_odk_finalization_prereqs requires a form and a data extract and either custom or server credentials.",
+        "_ensure_odk_project creates 'Field-TM <name>' in Central once and stores external_project_id; _persist_project_odk_details stores the public URL and custom credentials.",
+        "Task areas become 'tasks' entities labelled 'Task <id>' with status 'ready'; without task areas the outline becomes a single task.",
+        "create_odk_xform treats an existing form as success; create_project_manager_user creates field-tm-manager-<odk id>@fieldtm.org with a Project Manager role, whose password is returned once and not stored.",
+        "A ServiceError becomes a 400 or 500 finalize error fragment; success returns finalize_success_odk.html with a 'project-setup:finalize-complete' trigger."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_finalize_routes.py",
+          "symbol": "create_project_odk_htmx",
+          "start_line": 108,
+          "end_line": 166,
+          "summary": "POST /create-project-odk-htmx: reads optional custom credentials and runs finalize_odk_project.",
+          "why": "Entry point of ODK publication."
+        },
+        {
+          "file": "src/backend/app/central/central_crud.py",
+          "symbol": "create_odk_project",
+          "start_line": 157,
+          "end_line": 185,
+          "summary": "POST projects to Central with the name prefixed 'Field-TM'.",
+          "why": "The first remote call of publishing."
+        },
+        {
+          "file": "src/backend/app/central/central_crud.py",
+          "symbol": "create_project_manager_user",
+          "start_line": 1234,
+          "end_line": 1291,
+          "summary": "Creates a Central web user and assigns it the Project Manager role on the one project.",
+          "why": "Often the step that fails when Central cannot send its welcome e-mail."
+        }
+      ],
+      "connects_to": [
+        "odk",
+        "odk-entities",
+        "forms",
+        "task-splitting",
+        "data-extract",
+        "auth"
+      ],
+      "questions": [
+        "In which order does ODK publication create things in Central?",
+        "What happens when a project has no task areas at ODK publication?",
+        "Why can creating the ODK manager user fail?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "odk-entities": {
+      "what": "Entities are ODK's way of sending map features to the phone. Field-TM converts every GeoJSON feature into an entity with a JavaRosa geometry string and string properties; it also offers helper API routes that convert between GeoJSON, ODK CSV, JavaRosa geometries and ODK submission JSON.",
+      "how_it_works": [
+        "feature_geojson_to_entity_dict turns a feature into {label, data}: the geometry as JavaRosa text, sanitised property names and every value a string; extract features are labelled 'Additional Feature <uuid>', otherwise 'Feature <id>' with status 'unmapped'.",
+        "task_geojson_dict_to_entity_values converts many features concurrently with asyncio.gather.",
+        "get_appuser_token creates the 'fieldtm_user' app user and grants it the project and form roles; the QR code embeds <url>/v1/key/<token>/projects/<id>.",
+        "ODKCentral validates that URL, user and password come together and encrypts the password for the database.",
+        "The /api/v1/helpers routes (convert-geojson-to-odk-csv, create-entities-from-csv, javarosa-geom-to-geojson, convert-odk-submission-json-to-geojson, multipolygons-to-polygons) expose these conversions to logged-in users; download-template-xlsform needs no login."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/central/central_crud.py",
+          "symbol": "feature_geojson_to_entity_dict",
+          "start_line": 629,
+          "end_line": 663,
+          "summary": "Converts one GeoJSON feature into an ODK entity dict.",
+          "why": "Explains what the phone receives for each feature."
+        },
+        {
+          "file": "src/backend/app/central/central_crud.py",
+          "symbol": "get_appuser_token",
+          "start_line": 1010,
+          "end_line": 1080,
+          "summary": "Creates an app user and assigns project and form roles, returning the key URL.",
+          "why": "How mappers get access without accounts."
+        },
+        {
+          "file": "src/backend/app/helpers/helper_routes.py",
+          "symbol": "convert_odk_submission_json_to_geojson_wrapper",
+          "start_line": 187,
+          "end_line": 215,
+          "summary": "POST /api/v1/helpers/convert-odk-submission-json-to-geojson: turns downloaded submission JSON into GeoJSON.",
+          "why": "The helper for getting ODK survey data back as map data."
+        }
+      ],
+      "connects_to": [
+        "odk",
+        "odk-publish",
+        "project-pages",
+        "persistence"
+      ],
+      "questions": [
+        "How is a GeoJSON feature turned into an ODK entity?",
+        "Which helper endpoints convert ODK data?",
+        "How is the ODK Central password stored for a project?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "qfield": {
+      "what": "QField is the QGIS-based field app; QFieldCloud is its server. A QField project in Field-TM is a QGIS project file generated from the form, the data extract and the task areas by a QGIS wrapper container, uploaded to QFieldCloud with per-project manager and mapper accounts.",
+      "how_it_works": [
+        "finalize_qfield_project (POST /create-project-qfield-htmx or the simple flow) checks for a form and a data extract and calls create_qfield_project, then sets the project to PUBLISHED.",
+        "create_qfield_project converts the form with modify_form_for_qfield, prepares features and task areas, writes them to a qgis_jobs row and calls the wrapper at QFIELDCLOUD_QGIS_URL.",
+        "_upload_to_qfieldcloud creates a public QFieldCloud project, uploads the files, re-triggers and polls process_projectfile, and deletes the project again when the upload fails.",
+        "Service accounts ftm_manager_<id> and ftm_mapper_<id> are created and added as collaborators; the mapper's credentials are stored encrypted on the project and shown on the QR panel.",
+        "qfield_client logs in with the SDK and deliberately does not log out, because QFieldCloud workers reuse the token for job callbacks."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/qfield/qfield_crud.py",
+          "symbol": "create_qfield_project",
+          "start_line": 453,
+          "end_line": 580,
+          "summary": "Prepares inputs, runs the QGIS wrapper job and uploads the result to QFieldCloud.",
+          "why": "The heart of QField publication."
+        },
+        {
+          "file": "src/backend/app/projects/project_services.py",
+          "symbol": "finalize_qfield_project",
+          "start_line": 1724,
+          "end_line": 1775,
+          "summary": "Checks prerequisites, calls create_qfield_project and publishes the project.",
+          "why": "Where both the setup page and the simple flow publish to QField."
+        },
+        {
+          "file": "src/backend/app/qfield/qfield_deps.py",
+          "symbol": "qfield_client",
+          "start_line": 63,
+          "end_line": 113,
+          "summary": "Async context manager yielding an authenticated QFieldCloud SDK client.",
+          "why": "How every QFieldCloud call authenticates."
+        }
+      ],
+      "connects_to": [
+        "qgis-jobs",
+        "qfc-collaborators",
+        "forms",
+        "basemaps",
+        "simple-flow",
+        "projects"
+      ],
+      "questions": [
+        "How is a QField project created from the form and the data extract?",
+        "Which QFieldCloud accounts does Field-TM create for a project?",
+        "Why does qfield_client never log out?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "qgis-jobs": {
+      "what": "The backend and the QGIS wrapper service exchange files through the database instead of a shared volume (decision 0006): inputs are written to a qgis_jobs row, only the job id and parameters go over HTTP, and the wrapper writes its output files back into the row as base64. The same wrapper converts QFieldCloud GeoPackages to GeoJSON for exporting survey data.",
+      "how_it_works": [
+        "_insert_qgis_job stores the XLSForm bytes and the features and tasks GeoJSON under a new UUID, with an operation ('field' or 'basemap').",
+        "_call_qgis_wrapper POSTs job_id, title, description, author, language, extent and open_in_edit_mode (plus the QField plugin zip for '/' and '/field') with a 660 s timeout and expects status 'success'.",
+        "_read_qgis_job_outputs reads output_files, the files are written to a temp directory and the row is deleted in a finally block.",
+        "attach_basemap_to_qfield_project uses the same job table with operation 'basemap' and the '/basemap' endpoint.",
+        "export_qfield_project_geojson triggers a QFieldCloud package job, downloads the .gpkg files, posts each to the wrapper's /export and keeps the features of the 'survey' layer."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/qfield/qfield_crud.py",
+          "symbol": "_insert_qgis_job",
+          "start_line": 665,
+          "end_line": 708,
+          "summary": "Writes the job's input files into the qgis_jobs table.",
+          "why": "The database side of the file exchange."
+        },
+        {
+          "file": "src/backend/app/qfield/qfield_crud.py",
+          "symbol": "_call_qgis_wrapper",
+          "start_line": 824,
+          "end_line": 892,
+          "summary": "Calls the QGIS wrapper over HTTP and turns any failure into 'QGIS project generation failed'.",
+          "why": "Where wrapper errors surface."
+        },
+        {
+          "file": "src/backend/app/qfield/qfield_crud.py",
+          "symbol": "export_qfield_project_geojson",
+          "start_line": 1482,
+          "end_line": 1565,
+          "summary": "Packages the QFieldCloud project and returns the survey layer's features as one FeatureCollection.",
+          "why": "How collected data comes back to Field-TM."
+        }
+      ],
+      "connects_to": [
+        "qfield",
+        "basemaps",
+        "forms",
+        "persistence"
+      ],
+      "questions": [
+        "Why does Field-TM pass files to the QGIS wrapper through the database?",
+        "What does the QGIS wrapper receive over HTTP?",
+        "How is QField survey data exported as GeoJSON?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "qfc-collaborators": {
+      "what": "QFieldCloud access is managed through the QFieldCloud SDK: credentials are resolved from the project or the server settings, per-project service accounts are provisioned, and named users can be added as collaborators, joining the owning organisation first when needed. A stand-alone admin page lets someone log in to any QFieldCloud and manage collaborators without storing credentials.",
+      "how_it_works": [
+        "_resolve_qfield_creds normalises the URL to its /api/v1/ root and falls back to QFIELDCLOUD_URL, QFIELDCLOUD_USER and QFIELDCLOUD_PASSWORD.",
+        "_provision_project_user creates the user with the SDK's create_user (a soft failure when the API is missing or the service account is not staff) and adds it with a role; credentials are withheld when the collaborator list does not confirm the user.",
+        "add_qfc_project_collaborator handles organisation-owned projects and maps 404 and 409 answers to clear messages.",
+        "The /qfc-admin pages keep the QFieldCloud token in hidden form fields; the server stores no session.",
+        "POST /api/v1/qfield/test-credentials (qfc_creds_test) checks a URL, username and password by logging in."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/qfield/qfield_crud.py",
+          "symbol": "_provision_project_user",
+          "start_line": 1111,
+          "end_line": 1181,
+          "summary": "Creates a QFieldCloud user and adds it to the project as manager or editor.",
+          "why": "Where the manager and mapper accounts come from."
+        },
+        {
+          "file": "src/backend/app/qfield/qfield_crud.py",
+          "symbol": "add_qfc_project_collaborator",
+          "start_line": 1322,
+          "end_line": 1405,
+          "summary": "Adds a user as collaborator, joining the owner organisation first if the project belongs to one.",
+          "why": "Explains the 403, 404 and 409 messages."
+        },
+        {
+          "file": "src/backend/app/htmx/qfc_admin/qfc_admin_routes.py",
+          "symbol": "qfc_admin_login",
+          "start_line": 95,
+          "end_line": 150,
+          "summary": "POST /qfc-admin/login: logs in to a QFieldCloud and lists its projects.",
+          "why": "The entry to the admin page."
+        }
+      ],
+      "connects_to": [
+        "qfield",
+        "qgis-jobs",
+        "task-assignment",
+        "auth"
+      ],
+      "questions": [
+        "How is a collaborator added to an organisation-owned QFieldCloud project?",
+        "Where are the QField mapper credentials stored?",
+        "Does the QFieldCloud admin page store passwords?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "basemaps": {
+      "what": "Offline basemaps give field mappers recent aerial imagery without a network. For a published QField project a manager searches OpenAerialMap for imagery over the project, asks HOT's tilepack service to build an MBTiles file, and attaches it to the QFieldCloud project; simple projects try this automatically.",
+      "how_it_works": [
+        "POST /projects/{project_id}/basemap/search (basemap_search_htmx) needs a PUBLISHED project and queries the OAM STAC API (OAM_STAC_URL) with the project's bounding box, keeping only 'openaerialmap' items.",
+        "POST /projects/{project_id}/basemap/generate/{stac_item_id} records the item and calls trigger_tilepack_generation at OAM_TILEPACK_URL; GET .../basemap/status polls check_tilepack_status.",
+        "_parse_tilepack_status treats 200 without a URL, 202 and 429 as still generating, and maps error codes to a 502.",
+        "POST /projects/{project_id}/basemap/attach starts run_basemap_attach_background, which retries a transient failure once and records basemap_attach_status 'ready' or 'failed'.",
+        "attach_basemap_to_qfield_project runs the QGIS wrapper's '/basemap' job, downloads the MBTiles and uploads everything to QFieldCloud.",
+        "For simple projects claim_simple_project_basemap_generation reserves the project and autostart_basemap_for_simple_project picks imagery and starts the tilepack."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/htmx/basemap/basemap_routes.py",
+          "symbol": "basemap_generate_htmx",
+          "start_line": 154,
+          "end_line": 248,
+          "summary": "Stores the chosen STAC item and starts tilepack generation, rendering progress or ready.",
+          "why": "The main basemap route."
+        },
+        {
+          "file": "src/backend/app/helpers/basemap_services.py",
+          "symbol": "search_oam_imagery",
+          "start_line": 193,
+          "end_line": 227,
+          "summary": "Searches OAM STAC for imagery intersecting the bounding box.",
+          "why": "Where imagery comes from."
+        },
+        {
+          "file": "src/backend/app/qfield/qfield_crud.py",
+          "symbol": "attach_basemap_to_qfield_project",
+          "start_line": 583,
+          "end_line": 662,
+          "summary": "Adds the MBTiles basemap to the existing QField project through the QGIS wrapper.",
+          "why": "How the basemap reaches the phones."
+        }
+      ],
+      "connects_to": [
+        "qfield",
+        "qgis-jobs",
+        "simple-flow",
+        "projects"
+      ],
+      "questions": [
+        "How is offline imagery added to a QField project?",
+        "What does basemap_attach_status 'pending_autostart' mean?",
+        "Which tilepack answers count as still generating?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "auth": {
+      "what": "Field-TM does not run its own login: the hotosm-auth Litestar library handles sessions with Hanko (bundled, HOT's central login, a custom Hanko, or disabled). Field-TM normalises the user into a 'provider|id' sub, keeps a users row, and authorises project actions with the PROJECT_ADMIN and MAPPER roles in user_roles; global admins pass every check.",
+      "how_it_works": [
+        "login_required returns the local admin principal when DEBUG is on or AUTH_PROVIDER is disabled, otherwise the hotosm-auth user; public_endpoint falls back to a service account 'svcftm'.",
+        "get_user_sub prefixes the id with 'hotosm' or 'fieldtm' depending on AUTH_PROVIDER and keeps 'custom|' for the local admin.",
+        "GET /api/v1/auth/profile/me upserts the user with get_or_create_user, returning project roles as a JSON object.",
+        "check_access lets global admins through and otherwise requires the exact role in user_roles; project_manager asks for PROJECT_ADMIN, mapper lets everyone into PUBLIC projects and requires MAPPER on private ones.",
+        "Setup steps such as extract, form upload and splitting use the mapper dependency; publication, assignments, export and basemaps use project_manager.",
+        "A failed check is a 403, or a 401 for the svcftm service account so the mapper front end can tell the cases apart."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/auth/roles.py",
+          "symbol": "check_access",
+          "start_line": 47,
+          "end_line": 119,
+          "summary": "Looks up the user and, unless admin, the user_roles row for the project and role.",
+          "why": "The rule behind every project permission."
+        },
+        {
+          "file": "src/backend/app/auth/auth_deps.py",
+          "symbol": "login_required",
+          "start_line": 110,
+          "end_line": 114,
+          "summary": "Dependency for routes that need a signed-in user, with the local-admin shortcut.",
+          "why": "Explains why everything works without login in development."
+        },
+        {
+          "file": "src/backend/app/auth/user_crud.py",
+          "symbol": "get_or_create_user",
+          "start_line": 21,
+          "end_line": 231,
+          "summary": "Upserts the user by sub and aggregates their project roles.",
+          "why": "Where users rows are created."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "project-pages",
+        "odk-publish",
+        "task-assignment",
+        "settings-i18n"
+      ],
+      "questions": [
+        "What is the difference between the project_manager and mapper dependencies?",
+        "Why does every request act as admin in development?",
+        "How is a user's sub built from the login provider?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "app-shell": {
+      "what": "Field-TM's backend is one Litestar application that renders HTML with Jinja templates and HTMX instead of serving a separate single-page app (decision 0003). create_app assembles the routers, plugins, exception handlers, template engine, locale middleware and the start-up hooks.",
+      "how_it_works": [
+        "Routers: a root router with heartbeat and version routes, /api/v1/auth, /api/v1/qfield, /api/v1/helpers, /api/v1/central and htmx_router at '/', which lists every page and fragment handler; the hotosm-auth routes are added first when auth is enabled.",
+        "On start-up the database pool opens, server_init loads the XLSForm templates and the reverse-geocoding table, and create_local_admin_user ensures the admin user.",
+        "Handlers get a pooled psycopg connection through the db_conn dependency and usually return HTMXTemplate or small HTML Response fragments.",
+        "Long work (simple project creation, splitting, basemap attach) runs as asyncio tasks started with background_tasks.spawn, which keeps a strong reference so the task is not garbage-collected.",
+        "AGENTS.md sets the house rules: thin handlers, logic in *_services.py / *_crud.py, server-owned state, parameterised SQL only."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/main.py",
+          "symbol": "create_app",
+          "start_line": 372,
+          "end_line": 441,
+          "summary": "Builds the Litestar app with routers, plugins, CORS, logging, exception handlers, templates and start-up hooks.",
+          "why": "The map of the whole backend."
+        },
+        {
+          "file": "src/backend/app/db/database.py",
+          "symbol": "db_conn",
+          "start_line": 73,
+          "end_line": 81,
+          "summary": "Yields a connection from the psycopg pool for the length of a request.",
+          "why": "How every handler reaches the database."
+        },
+        {
+          "file": "src/backend/app/helpers/background_tasks.py",
+          "symbol": "spawn",
+          "start_line": 21,
+          "end_line": 30,
+          "summary": "Schedules a coroutine as an asyncio task and keeps a reference until it finishes, logging unhandled errors.",
+          "why": "How work continues after the response."
+        }
+      ],
+      "connects_to": [
+        "routing",
+        "settings-i18n",
+        "auth",
+        "persistence",
+        "projects"
+      ],
+      "questions": [
+        "Which routers does create_app register?",
+        "What happens when the server starts?",
+        "How does Field-TM run work after the response has been sent?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "routing": {
+      "what": "Every page, fragment and API route is a module-level function with a Litestar decorator; handlers are grouped into Router objects, the HTMX ones into ROUTE_HANDLERS lists spread into htmx_router at '/'. Errors are turned into HTML callouts for HTMX requests so they can be swapped into the page.",
+      "how_it_works": [
+        "htmx_routes.py imports the handlers and ROUTE_HANDLERS lists of every HTMX module and builds htmx_router; a route is served at the router path plus the decorator path.",
+        "_htmx_exception_handler shows the detail of 4xx errors, a generic message for 5xx errors (logged with the traceback), and returns a <wa-callout> fragment for HX-Request requests or JSON otherwise.",
+        "_custom_validation_exception_handler turns Litestar validation errors into FastAPI-style 422 bodies, a compatibility shim.",
+        "setup_step_responses.py provides the shared fragments: HX-Redirect and HX-Trigger responses, error callouts, finalize success and error templates, and authorized_project_or_response.",
+        "static_routes.py serves CSS, JS, images and icons; landing_routes.py serves the landing page, the login page and the metrics fragment."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/main.py",
+          "symbol": "create_app",
+          "start_line": 372,
+          "end_line": 441,
+          "summary": "Lists the routers in order and registers the exception handlers.",
+          "why": "Where routes become reachable."
+        },
+        {
+          "file": "src/backend/app/main.py",
+          "symbol": "_htmx_exception_handler",
+          "start_line": 161,
+          "end_line": 211,
+          "summary": "Turns exceptions into an HTML callout for HTMX or a JSON error, keeping the real status code.",
+          "why": "Explains the error boxes users see."
+        },
+        {
+          "file": "src/backend/app/htmx/setup_steps/setup_step_responses.py",
+          "symbol": "authorized_project_or_response",
+          "start_line": 75,
+          "end_line": 81,
+          "summary": "Returns the project from the role dependency or a 404 'not found or access denied' fragment.",
+          "why": "Used at the top of almost every setup-step handler."
+        }
+      ],
+      "connects_to": [
+        "app-shell",
+        "settings-i18n",
+        "auth"
+      ],
+      "questions": [
+        "How is the full URL of an HTMX route formed?",
+        "How are errors shown on HTMX pages?",
+        "Where are the shared HX-Trigger and HX-Redirect responses built?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "settings-i18n": {
+      "what": "Cross-cutting services of the app: Settings reads every environment variable and encrypts stored passwords, the i18n module picks the language of each request and translates with gettext, monitoring adds OpenTelemetry tracing to Sentry or OpenObserve, and background tasks run long work after the response.",
+      "how_it_works": [
+        "Settings (pydantic-settings) holds FTM_DOMAIN, AUTH_PROVIDER, the ODK, QFieldCloud, raw-data-api, Tasking Manager and OpenAerialMap URLs and secrets; AUTH_PROVIDER fills in the Hanko and login URLs.",
+        "encrypt_value and decrypt_value use Fernet with ENCRYPTION_KEY for stored ODK and QField passwords.",
+        "resolve_locale picks ?lang=, then the ftm_locale cookie, then Accept-Language, then English; create_locale_cookie_middleware stores ?lang= in the cookie for a year; Arabic and Urdu render right-to-left.",
+        "MONITORING selects Sentry or OpenObserve tracing in create_app; DEBUG adds a pyinstrument profiler.",
+        "background_tasks.spawn is used for split, simple creation and basemap jobs, which open their own database connections."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/config.py",
+          "symbol": "Settings",
+          "start_line": 155,
+          "end_line": 362,
+          "summary": "Every environment setting with validators for auth, CORS, the database URL and QFieldCloud URLs.",
+          "why": "Look here for any configuration key."
+        },
+        {
+          "file": "src/backend/app/i18n.py",
+          "symbol": "resolve_locale",
+          "start_line": 170,
+          "end_line": 190,
+          "summary": "Chooses the request's locale from query, cookie, header or default.",
+          "why": "Explains which language a page is shown in."
+        },
+        {
+          "file": "src/backend/app/monitoring.py",
+          "symbol": "set_otel_tracer",
+          "start_line": 126,
+          "end_line": 206,
+          "summary": "Configures OpenTelemetry tracing to an OTLP endpoint for OpenObserve.",
+          "why": "Where traces are set up."
+        }
+      ],
+      "connects_to": [
+        "app-shell",
+        "routing",
+        "auth",
+        "odk-entities"
+      ],
+      "questions": [
+        "Which environment variables configure ODK Central and QFieldCloud?",
+        "How does Field-TM decide which language to show?",
+        "How are stored passwords encrypted?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "persistence": {
+      "what": "Field-TM keeps its state in PostgreSQL with PostGIS. The projects table is the centre: the outline is a PostGIS geometry, while the data extract, task areas and split results are JSONB GeoJSON columns, next to the form bytes, the field app's ids and the status columns of creation, splitting and basemaps. Python dataclasses and pydantic models run raw, parameterised SQL with psycopg.",
+      "how_it_works": [
+        "DbProject.one reads a project with its outline as GeoJSON and the creator's username; DbProject.create inserts with ST_GeomFromGeoJSON and appends the '#<domain>-<id>' hashtag.",
+        "DbProject.update builds the SET clause from the non-empty fields of ProjectUpdate, casts GeoJSON columns to jsonb and encrypts ODK passwords; because None values are dropped, code writes '' or {} to mean empty.",
+        "The enums module defines ProjectStatus (DRAFT, PUBLISHED, ARCHIVED, COMPLETED), ProjectRole, ProjectVisibility, FieldMappingApp and the XLSForm template types.",
+        "geometry_utils.py checks CRS and coordinates (check_crs), computes geodesic areas in PostGIS, merges polygons, converts to and from JavaRosa geometry and stamps task ids.",
+        "Schema changes are plain numbered SQL files under src/migrations (not indexed), with the fresh schema in src/migrations/init."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/db/models.py",
+          "symbol": "DbProject",
+          "start_line": 395,
+          "end_line": 729,
+          "summary": "The projects table as a dataclass with its read, create, update and delete SQL.",
+          "why": "Most concepts read or write a column defined here."
+        },
+        {
+          "file": "src/backend/app/db/models.py",
+          "symbol": "DbProject::update",
+          "start_line": 660,
+          "end_line": 696,
+          "summary": "Updates any subset of project columns with jsonb casts and password encryption.",
+          "why": "Explains the '' and {} markers used across the code."
+        },
+        {
+          "file": "src/backend/app/helpers/geometry_utils.py",
+          "symbol": "stamp_missing_task_ids",
+          "start_line": 168,
+          "end_line": 208,
+          "summary": "Gives every task feature a unique positive integer task_id, keeping valid ones.",
+          "why": "Task identity shared by ODK, QField and assignments."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "data-extract",
+        "task-splitting",
+        "auth",
+        "qgis-jobs"
+      ],
+      "questions": [
+        "Which columns of the projects table hold GeoJSON?",
+        "Why do some updates write an empty string instead of NULL?",
+        "How is the area of a project outline computed?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    }
+  }
+}

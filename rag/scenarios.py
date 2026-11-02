@@ -108,9 +108,13 @@ def line_in_file(root, file, cls, method):
 
 
 def route_key(method, path):
-    """"POST /v5/posts" with the trailing slash dropped, so "/api/v2/projects/" and "/api/v2/projects" meet."""
+    """
+    "POST /v5/posts" with the trailing slash dropped, so "/api/v2/projects/" and "/api/v2/projects"
+    meet, and typed parameters written plain ("{project_id:int}" -> "{project_id}", Litestar's style).
+    """
 
-    return f"{method} {str(path or '/').rstrip('/') or '/'}"
+    path = re.sub(r"\{(\w+):[^}]+\}", r"{\1}", str(path or "/"))
+    return f"{method} {path.rstrip('/') or '/'}"
 
 
 def route_index(catalog):

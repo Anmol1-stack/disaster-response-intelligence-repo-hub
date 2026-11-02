@@ -35,7 +35,7 @@ INTENTS = {
                        "each with its SOURCE. Then explain the request handling briefly.",
         "question": re.compile(r"\b(api|apis|endpoints?|routes?|routing|urls?|uris?|http|rest|restful)\b"
                                r"|/api/|\b(get|put|patch|delete|post)\s+/", re.IGNORECASE),
-        "chunk": re.compile(r"(^|/)routes/|Controller\b|Controller\.php$|(^|/)backend/api/|routes\.py$"),
+        "chunk": re.compile(r"(^|/)routes/|Controller\b|Controller\.php$|(^|/)backend/api/|routes\.py$"),   # *_routes.py too
     },
     "permission": {
         "label": "Permissions",

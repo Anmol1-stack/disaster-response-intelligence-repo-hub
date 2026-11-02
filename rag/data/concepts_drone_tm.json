@@ -1,0 +1,1643 @@
+{
+  "repo": "drone_tm",
+  "commit": "ad728fa12a523a96a7500e078a7357e8b0be5730",
+  "written": "2026-11-02",
+  "concepts": [
+    {
+      "id": "projects",
+      "name": "Projects",
+      "tagline": "A project is one drone mapping effort, usually over a disaster-affected area: an outline drawn or uploaded on the map, flight settings (altitude or ground sampling distance, overlaps, terrain following), the outputs wanted, and who may fly it.",
+      "patterns": [
+        "/app/projects/project_(routes|logic|schemas|deps)\\.py",
+        "docs/manuals/creating-projects\\.md",
+        "docs/about/",
+        "README\\.md"
+      ],
+      "children": [
+        {
+          "id": "project-creation",
+          "name": "Creating a project and its task areas",
+          "tagline": "From the create form to a saved project: the outline and no-fly zones, the DEM source for terrain following, the map screenshot, the task boundaries uploaded right after, and projects created from a bucket of existing photos.",
+          "patterns": [
+            "/app/projects/project_schemas\\.py",
+            "/app/projects/project_deps\\.py",
+            "/app/projects/project_routes\\.py",
+            "/app/projects/project_logic\\.py",
+            "docs/manuals/creating-projects\\.md"
+          ]
+        },
+        {
+          "id": "regulator-approval",
+          "name": "Regulator review of a project",
+          "tagline": "Projects that need permission to fly can name regulators by e-mail; each gets a review link, signs in as a REGULATOR and approves or rejects the project with a comment.",
+          "patterns": [
+            "/app/projects/project_routes\\.py",
+            "/app/projects/project_logic\\.py",
+            "/app/users/user_routes\\.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tasks",
+      "name": "Tasks and the task event log",
+      "tagline": "A task is one area a single drone flight can cover. Its state (unlocked, awaiting approval, locked, flown, has imagery, processing...) is never stored on the task: it is the latest row of the append-only task_events log.",
+      "patterns": [
+        "/app/tasks/"
+      ],
+      "children": [
+        {
+          "id": "task-splitting",
+          "name": "Splitting an area into task squares",
+          "tagline": "How a project outline (minus no-fly zones) is cut into a grid of squares of a chosen size in metres, how tiny slivers are merged, and how the resulting polygons become tasks.",
+          "patterns": [
+            "/app/tasks/task_splitter\\.py"
+          ]
+        },
+        {
+          "id": "task-states",
+          "name": "Requesting, approving, flying and unlocking a task",
+          "tagline": "The events a user can post (request, fly, reject, mark_flown, unmark_flown, mark_issue, comment, unlock, image_processing_start), the checks on each, the e-mails they send and the revert and manual-override paths.",
+          "patterns": [
+            "/app/tasks/task_(logic|routes|schemas)\\.py",
+            "/app/db/enums\\.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flightplans",
+      "name": "Flight plans and waypoints",
+      "tagline": "Turning a task polygon into a mission a drone can fly: photo spacing and speed from overlap and altitude, a lawnmower grid of waypoints or waylines, optional terrain following, and a file in the drone's own format.",
+      "patterns": [
+        "/app/waypoints/",
+        "/drone_flightplan/",
+        "docs/manuals/(generate-flightplans|flying-drones-manually|flight-checklists|dronetm-operators)\\.md",
+        "docs/manuals/(dji|potensic)/",
+        "docs/decisions/000(2|4|5)-"
+      ],
+      "children": [
+        {
+          "id": "waypoint-generation",
+          "name": "Waypoint grids and flight parameters",
+          "tagline": "calculate_parameters derives photo footprint, spacing, ground speed and battery use from the drone's field of view; create_waypoint lays a rotated grid over the area and joins it into a back-and-forth path.",
+          "patterns": [
+            "/drone_flightplan/(waypoints|calculate_parameters|create_flightplan|create_placemarks|flightPlanWaypointGenerator)\\.py",
+            "/app/waypoints/"
+          ]
+        },
+        {
+          "id": "drone-output-formats",
+          "name": "Drone models and output formats",
+          "tagline": "Each DroneType maps to an output format: DJI WPML KMZ, Potensic SQLite or JSON, QGroundControl .plan, MAVLink or Litchi CSV, written by the modules under drone_flightplan/output and served as a download.",
+          "patterns": [
+            "/drone_flightplan/output/",
+            "/drone_flightplan/drone_type\\.py",
+            "/app/waypoints/flightplan_output\\.py"
+          ]
+        },
+        {
+          "id": "terrain-following",
+          "name": "Terrain following",
+          "tagline": "When a project follows the terrain, every waypoint gets an elevation sampled from the project's DEM, and wayline missions keep only the points needed to stay within a few metres of the target height above ground.",
+          "patterns": [
+            "/drone_flightplan/(add_elevation_from_dem|terrain_following_waylines|sampleRasterAtPoints)\\.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "terrain",
+      "name": "Terrain models (DEM)",
+      "tagline": "Where a project's digital elevation model comes from: a Copernicus GLO-30 crop through the OpenAerialMap raster API by default, JAXA tiles scraped and merged, or a GeoTIFF the creator uploads, stored at projects/{id}/dem.tif.",
+      "patterns": [
+        "/app/dem/",
+        "/app/jaxa/",
+        "docs/decisions/0008-browser-dem-sampling\\.md"
+      ]
+    },
+    {
+      "id": "imagery-upload",
+      "name": "Imagery upload and ingestion",
+      "tagline": "Photos travel from the browser straight to S3 in presigned multipart uploads; each finished upload queues a worker job that hashes the file, reads EXIF and GPS, makes a thumbnail and records a project_images row.",
+      "patterns": [
+        "/app/s3\\.py",
+        "/app/images/image_(logic|schemas)\\.py",
+        "/app/projects/project_routes\\.py",
+        "docs/dev/imagery-upload\\.md",
+        "docs/manuals/(ingest-imagery|alternative-transfer)\\.md"
+      ]
+    },
+    {
+      "id": "classification",
+      "name": "Image classification and review",
+      "tagline": "Staged photos are checked for EXIF, GPS, camera angle, zoom, sharpness, exposure and sun angle, matched to the task they fall in, cleaned of takeoff, hover and off-angle frames, and reviewed by the user task by task.",
+      "patterns": [
+        "/app/images/image_classification\\.py",
+        "/app/projects/classification_routes\\.py",
+        "/app/images/flight_(tail_removal|gimbal_deviation|stationary_removal|segments|gap_identification)\\.py",
+        "/app/images/(exif_values|solar_position)\\.py",
+        "docs/manuals/image-quality\\.md"
+      ],
+      "children": [
+        {
+          "id": "quality-checks",
+          "name": "Photo quality checks and task matching",
+          "tagline": "The per-photo checks in ImageClassifier with their thresholds (QualityThresholds), terrain-aware blur detection, and the PostGIS point-in-polygon match that assigns a photo to a task or leaves it unmatched.",
+          "patterns": [
+            "/app/images/image_classification\\.py",
+            "/app/images/(exif_values|solar_position)\\.py",
+            "docs/manuals/image-quality\\.md"
+          ]
+        },
+        {
+          "id": "flight-cleanup",
+          "name": "Removing takeoff, hover and off-angle frames",
+          "tagline": "Passes that run after classification on each (batch, task) pair: stationary duplicates, frames whose gimbal pitch does not match their pass, and the takeoff and landing tails of a flight.",
+          "patterns": [
+            "/app/images/flight_(tail_removal|gimbal_deviation|stationary_removal|segments)\\.py",
+            "/app/images/exif_values\\.py"
+          ]
+        },
+        {
+          "id": "flight-gaps",
+          "name": "Flight gaps and reflight plans",
+          "tagline": "Finding holes in a task's coverage from the photo positions (front and side overlap gaps, or sparse coverage) and generating a reflight plan that covers only the gaps.",
+          "patterns": [
+            "/app/images/flight_gap_identification\\.py",
+            "/app/projects/classification_routes\\.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "processing",
+      "name": "Processing with OpenDroneMap",
+      "tagline": "Verified task imagery is moved into the folder ScaleODM reads, a per-task or project-wide ODM run is submitted, its status is reconciled back into task states, and the outputs are exported, converted for the web and handed to OpenAerialMap.",
+      "patterns": [
+        "/app/images/image_processing\\.py",
+        "/app/projects/project_logic\\.py",
+        "/app/arq/cloudnative\\.py",
+        "/app/projects/(oam|s3_paths)\\.py",
+        "/app/public_routes\\.py",
+        "/app/gcp/",
+        "/app/scripts/",
+        "docs/decisions/000(3|6|7)-",
+        "docs/manuals/(ground-control-points|processing-external-imagery|correcting-stitching-orthomosaics)\\.md"
+      ],
+      "children": [
+        {
+          "id": "odm-processing",
+          "name": "Submitting imagery to ScaleODM",
+          "tagline": "Marking a task verified queues the move of its photos into projects/{project}/{task}/images/; process_drone_images then submits a per-task run (process_all_drone_images a project-wide one) with ODM options and a webhook.",
+          "patterns": [
+            "/app/images/image_processing\\.py",
+            "/app/projects/project_logic\\.py",
+            "/app/projects/classification_routes\\.py"
+          ]
+        },
+        {
+          "id": "status-reconciliation",
+          "name": "Reconciling processing status",
+          "tagline": "ScaleODM's webhook, opening a project page and a 30-minute cron all call reconcile_project_processing, which finishes runs whose orthophoto is in S3 and fails runs ScaleODM reports as failed or canceled.",
+          "patterns": [
+            "/app/public_routes\\.py",
+            "/app/projects/project_logic\\.py",
+            "docs/decisions/0006-processing-status-reconciliation\\.md"
+          ]
+        },
+        {
+          "id": "publishing",
+          "name": "Outputs: downloads, cloud-native formats and OpenAerialMap",
+          "tagline": "Streaming ODM exports (orthophoto, DSM, DTM, point cloud, zip), converting the orthophoto to a web-mercator COG and the mesh to 3D Tiles on request, and the OpenAerialMap upload handoff.",
+          "patterns": [
+            "/app/arq/cloudnative\\.py",
+            "/app/projects/(oam|s3_paths)\\.py",
+            "/app/scripts/",
+            "docs/decisions/0007-3d-viewer\\.md"
+          ]
+        },
+        {
+          "id": "gcp",
+          "name": "Ground control points",
+          "tagline": "Finding the photos whose ground footprint contains a surveyed point, and saving the project's GCP file to S3 so the next project-wide ODM run uses it.",
+          "patterns": [
+            "/app/gcp/",
+            "docs/manuals/ground-control-points\\.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "users",
+      "name": "Users, login and permissions",
+      "tagline": "Who someone is (HOT single sign-on through Hanko, or the legacy Google OAuth and password login with JWTs), their profile and roles (project creator, drone pilot, regulator), and the permission checks routes depend on.",
+      "patterns": [
+        "/app/users/"
+      ],
+      "children": [
+        {
+          "id": "authentication",
+          "name": "Login and access tokens",
+          "tagline": "The access-token header, JWT creation and verification, the Google OAuth flow, password reset, and the Hanko variant that maps an SSO user to a Drone TM user.",
+          "patterns": [
+            "/app/users/(auth|user_deps|user_logic|hanko_helpers|user_routes)\\.py"
+          ]
+        },
+        {
+          "id": "permissions",
+          "name": "Roles and permission checks",
+          "tagline": "Composable permission classes (IsSuperUser, IsProjectCreator, OR / AND), the check_permissions dependency factory, and the author checks written directly in task and project handlers.",
+          "patterns": [
+            "/app/users/permissions\\.py",
+            "/app/users/user_schemas\\.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drones",
+      "name": "Drones and flight altitude rules",
+      "tagline": "The drone catalogue in the database, the per-country maximum flight altitude table, and the supported DroneType models with their camera and battery figures.",
+      "patterns": [
+        "/app/drones/",
+        "/drone_flightplan/drone_type\\.py",
+        "docs/manuals/(custom-drones|how-drones-work)\\.md"
+      ]
+    },
+    {
+      "id": "background-jobs",
+      "name": "Background jobs (ARQ worker)",
+      "tagline": "Everything slow runs in an ARQ worker fed through a Dragonfly (Redis-compatible) queue: image ingestion and classification, moving imagery, ODM submission and reconciliation, DEM downloads, task metrics, QField projects; plus maintenance scripts.",
+      "patterns": [
+        "/app/arq/tasks\\.py",
+        "src/backend/scripts/"
+      ]
+    },
+    {
+      "id": "platform",
+      "name": "App start-up, configuration and the database",
+      "tagline": "The FastAPI application factory and lifespan, settings from the environment, the psycopg connection pool and per-request connection, the SQLAlchemy models kept for migrations, shared enums, utilities and the tests.",
+      "patterns": [
+        "/app/(main|config|monitoring|utils|__version__)\\.py",
+        "/app/db/",
+        "src/backend/tests/",
+        "/drone-flightplan/tests/",
+        "docs/dev/",
+        "docs/decisions/000(0|1)-",
+        "docs/decisions/README\\.md",
+        "AGENTS\\.md"
+      ]
+    }
+  ],
+  "doc_terms": {
+    "flightplans": [
+      "flightplan",
+      "flight plan",
+      "waypoint"
+    ],
+    "imagery-upload": [
+      "upload",
+      "ingest"
+    ],
+    "processing": [
+      "processing",
+      "odm",
+      "orthomosaic"
+    ],
+    "terrain": [
+      "dem",
+      "terrain",
+      "elevation"
+    ],
+    "classification": [
+      "quality",
+      "classif"
+    ],
+    "drones": [
+      "drone"
+    ]
+  },
+  "briefings": {
+    "projects": {
+      "what": "A project is the unit of work in the Drone Tasking Manager. A project creator draws or uploads the area to be photographed, sets the flight parameters (ground sampling distance or altitude, front and side overlap, gimbal angles, terrain following and its DEM source), chooses the outputs (orthophoto, DTM, DSM, point cloud), the visibility and whether pilots need approval to fly a task. The project is then split into tasks that pilots fly one by one.",
+      "how_it_works": [
+        "POST /api/projects/ (create_project) validates the form into ProjectIn, writes the row with DbProject.create, uploads an optional DEM and map screenshot to S3 and commits before replying, because the frontend sends the task boundaries in a separate request right after.",
+        "Project data lives in raw SQL methods on Pydantic models in project_schemas.py: DbProject.one / one_by_slug read a project with its tasks, DbProject.all lists projects with task-state counts and filters (author, search, completion status, has_imagery), DbProject.delete removes child rows in one CTE.",
+        "Routes accept a project UUID or its slug: project_deps.get_project_by_id tries UUID first and falls back to DbProject.one_by_slug; the slug is derived from the unique project name (ProjectIn.slug).",
+        "project_routes.py also hosts the imagery upload, processing, export, OAM and cloud-native endpoints, so it is the largest route module; the business logic for those lives in project_logic.py and the ARQ jobs.",
+        "Deleting a project (creator or superuser only) deletes the database rows first and then, best effort, every S3 prefix of the project: projects/{id}/, the cloud-native outputs and the QField zip."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_routes.py",
+          "symbol": "create_project",
+          "start_line": 332,
+          "end_line": 401,
+          "summary": "POST handler that resolves the DEM source, inserts the project, uploads the optional DEM and screenshot, commits, e-mails regulators and queues the terrain DEM download.",
+          "why": "The start of every project and a good map of what a project needs."
+        },
+        {
+          "file": "src/backend/app/projects/project_schemas.py",
+          "symbol": "DbProject::create",
+          "start_line": 637,
+          "end_line": 710,
+          "summary": "Rejects a duplicate name with 409, then inserts the projects row with the outline, centroid, author and every ProjectIn field that is set, returning the new UUID.",
+          "why": "Shows the raw-SQL-on-Pydantic pattern used for all data access in this code base."
+        },
+        {
+          "file": "src/backend/app/projects/project_schemas.py",
+          "symbol": "DbProject::all",
+          "start_line": 480,
+          "end_line": 634,
+          "summary": "Lists projects with task counts and states, filtered by author, name search, completion status and whether any task has imagery, with pagination.",
+          "why": "The query behind the project list page; it shows how task states are derived from task_events."
+        }
+      ],
+      "connects_to": [
+        "project-creation",
+        "regulator-approval",
+        "tasks",
+        "flightplans",
+        "terrain",
+        "processing",
+        "users"
+      ],
+      "questions": [
+        "How is a new project created and what does it store?",
+        "Can an endpoint take a project slug instead of its UUID?",
+        "What happens to S3 files when a project is deleted?",
+        "How does the project list know which projects have imagery?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "project-creation": {
+      "what": "Creating a project is two requests from the frontend: the project itself and then its task boundaries. The first stores the outline, no-fly zones and settings and decides where the terrain model will come from; the second turns the split polygons into task rows. A project can also be created without drawing anything, from the GPS positions of photos already sitting in an S3 bucket.",
+      "how_it_works": [
+        "ProjectIn parses the form (it also accepts the whole body as a JSON string), turns the outline and no-fly zones into one standard FeatureCollection with validate_geojson and derives the slug from the name.",
+        "resolve_dem_source returns no source when terrain following is off, UPLOAD when a DEM file reached S3, JAXA when asked for, and GLO30 otherwise; create_project calls it before and after the upload so a failed upload falls back to a downloadable source.",
+        "Before creating, the frontend can preview the grid with POST /api/projects/preview-split-by-square/ (no-fly zones are subtracted in PostGIS) and normalise an uploaded AOI with POST /api/projects/normalize-aoi/.",
+        "POST /api/projects/{project_id}/upload-task-boundaries reads the GeoJSON (MultiPolygons exploded by geojson_upload) and create_tasks_from_geojson bulk-inserts one task per polygon with its project_task_index, then queues process_project_task_metrics to compute area, flight time and distance per task.",
+        "POST /api/projects/project-from-imagery-exif/ validates access to a remote bucket and queues create_project_from_imagery_exif, which reads GPS from the first bytes of each JPEG, builds a buffered convex hull as the outline and creates the project and its task grid."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_schemas.py",
+          "symbol": "ProjectIn",
+          "start_line": 140,
+          "end_line": 204,
+          "summary": "The request model of a new project: name, flight settings, DEM source, outline and no-fly zones, outputs, visibility, approval flags and regulator e-mails, with a computed slug.",
+          "why": "Every field a project can be created with is listed here."
+        },
+        {
+          "file": "src/backend/app/projects/project_logic.py",
+          "symbol": "resolve_dem_source",
+          "start_line": 225,
+          "end_line": 237,
+          "summary": "Decides the terrain model source from the requested source, terrain following and whether an uploaded DEM was stored.",
+          "why": "Small, but it explains why a project asked for UPLOAD can end up with GLO30."
+        },
+        {
+          "file": "src/backend/app/projects/project_routes.py",
+          "symbol": "upload_project_task_boundaries",
+          "start_line": 435,
+          "end_line": 468,
+          "summary": "Second step of creation: takes the split GeoJSON, creates one task per polygon and queues the task metrics job when Redis is reachable.",
+          "why": "Where tasks come into existence."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "task-splitting",
+        "terrain",
+        "background-jobs"
+      ],
+      "questions": [
+        "Which fields does a new project accept?",
+        "Why is the project committed before the task boundaries arrive?",
+        "How are per-task flight time and area computed?",
+        "Can a project be created from photos that are already uploaded?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "regulator-approval": {
+      "what": "Some countries require a civil aviation authority or local official to approve drone flights. A project creator can mark a project as needing regulator approval and list regulator e-mail addresses; the project starts with regulator_approval_status PENDING and each regulator gets an e-mail with a review link.",
+      "how_it_works": [
+        "DbProject.create sets regulator_approval_status to PENDING when regulator_emails are present; create_project then queues send_project_approval_email_to_regulator as a background task.",
+        "The e-mail link carries the regulator's address base64-encoded as a token; POST /api/users/regulator/ decodes it, gives an existing user the REGULATOR role or creates a new user with a profile, and returns JWTs with role REGULATOR.",
+        "POST /api/projects/regulator/comment/{project_id}/ checks that the caller's role is REGULATOR and, with check_regulator_project, that their e-mail is in the project's regulator_emails and no regulator has commented yet, then stores the comment, the commenting regulator and the approval status.",
+        "A caller who fails the check gets status 403 with a details message rather than an exception; any other error becomes a 400."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/utils.py",
+          "symbol": "send_project_approval_email_to_regulator",
+          "start_line": 604,
+          "end_line": 626,
+          "summary": "Renders the regulator approval-request e-mail with a review link per address and sends it.",
+          "why": "Where the regulator's journey starts."
+        },
+        {
+          "file": "src/backend/app/projects/project_routes.py",
+          "symbol": "regulator_approval",
+          "start_line": 774,
+          "end_line": 835,
+          "summary": "Lets an authorised regulator store a comment and an approval status on the project.",
+          "why": "The only place the approval status changes."
+        },
+        {
+          "file": "src/backend/app/users/user_routes.py",
+          "symbol": "regulator_create",
+          "start_line": 304,
+          "end_line": 387,
+          "summary": "Turns the base64 e-mail token into a REGULATOR account (new or existing) and returns tokens.",
+          "why": "Explains how regulators sign in without registering."
+        }
+      ],
+      "connects_to": [
+        "projects",
+        "users",
+        "authentication"
+      ],
+      "questions": [
+        "How is a regulator invited to review a project?",
+        "Who may approve or reject a project?",
+        "Can a second regulator comment after the first one?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "tasks": {
+      "what": "A task is one polygon of a project, sized so that one drone flight can cover it. Pilots request tasks, fly them, upload imagery for them, and the imagery is processed per task. The tasks table holds the geometry, index, flight metrics and ODM bookkeeping, but not the state: every state change is a new row in task_events, and the current state is the newest row.",
+      "how_it_works": [
+        "POST /api/tasks/event/{project_id}/{task_id} with a NewEvent body ({event, comment, updated_at}) is the single entry point for user actions; task_logic.handle_event switches on the EventType and checks who may do what.",
+        "State changes are INSERT ... SELECT statements guarded by the latest event: update_task_state only writes when the last state equals the expected one and the caller is the task's user or the project author, so two concurrent requests cannot both win.",
+        "GET /api/tasks/states/{project_id} returns the latest state of every task (Task.all), filling tasks that have no event yet with UNLOCKED.",
+        "Background jobs change states without a user through update_task_state_system, for example READY_FOR_PROCESSING to IMAGE_PROCESSING_STARTED, optionally guarded by the ODM run's UUID.",
+        "The project author has an admin failsafe, POST /api/tasks/manual-override/{project_id}/{task_id}, that writes any State with an auditable comment."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/tasks/task_routes.py",
+          "symbol": "new_event",
+          "start_line": 96,
+          "end_line": 121,
+          "summary": "Resolves the project id or slug and hands the event, user and project to task_logic.handle_event.",
+          "why": "Every pilot or creator action on a task arrives here."
+        },
+        {
+          "file": "src/backend/app/tasks/task_logic.py",
+          "symbol": "handle_event",
+          "start_line": 530,
+          "end_line": 904,
+          "summary": "One match statement over the event types: request, fly, reject, mark_flown, unmark_flown, mark_issue, comment, unlock and image_processing_start.",
+          "why": "The task state machine in one function."
+        },
+        {
+          "file": "src/backend/app/tasks/task_schemas.py",
+          "symbol": "Task::all",
+          "start_line": 183,
+          "end_line": 215,
+          "summary": "Latest state per task from task_events with DISTINCT ON, plus UNLOCKED for tasks without events.",
+          "why": "Shows how the current state is derived rather than stored."
+        }
+      ],
+      "connects_to": [
+        "task-splitting",
+        "task-states",
+        "projects",
+        "flightplans",
+        "classification",
+        "processing"
+      ],
+      "questions": [
+        "Where is a task's current state stored?",
+        "Which events can a pilot send for a task?",
+        "How are concurrent requests for the same task prevented from both succeeding?",
+        "How can a project creator fix a task that is stuck in a wrong state?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "task-splitting": {
+      "what": "Task splitting cuts a project outline into a regular grid of squares, by default 100 metres, so that each square can be flown in one battery. The same code serves the preview in the create form and the project created from imagery EXIF.",
+      "how_it_works": [
+        "split_by_square parses any GeoJSON input into a FeatureCollection and calls TaskSplitter.splitBySquare with the square size in metres.",
+        "splitBySquare works in Web Mercator (EPSG:3857) so the size is in metres, refuses grids of more than 50,000 cells (usually a sign of bad GPS coordinates) and clips each square to the outline.",
+        "Pieces smaller than a third of a square are slivers: each is merged into the touching square it shares the longest edge with, and kept as it is when nothing touches it.",
+        "TaskSplitter repairs invalid geometry with make_valid or buffer(0) and raises GeometryValidationError or GeometryTopologyError, which project_logic.preview_split_by_square turns into a 422.",
+        "The split polygons are returned to the frontend; the tasks are only created when the frontend uploads them to upload-task-boundaries."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/tasks/task_splitter.py",
+          "symbol": "split_by_square",
+          "start_line": 351,
+          "end_line": 380,
+          "summary": "Module-level entry point: parse the AOI, build a TaskSplitter and split it by squares of the given size.",
+          "why": "The function other modules call."
+        },
+        {
+          "file": "src/backend/app/tasks/task_splitter.py",
+          "symbol": "TaskSplitter::splitBySquare",
+          "start_line": 207,
+          "end_line": 348,
+          "summary": "Builds the metre grid in Web Mercator, clips it to the AOI and handles small leftover pieces.",
+          "why": "The algorithm itself."
+        },
+        {
+          "file": "src/backend/app/projects/project_logic.py",
+          "symbol": "create_tasks_from_geojson",
+          "start_line": 360,
+          "end_line": 419,
+          "summary": "Bulk-inserts one task per polygon with a 1-based project_task_index and queues the task metrics job.",
+          "why": "Where the split polygons become task rows."
+        }
+      ],
+      "connects_to": [
+        "tasks",
+        "project-creation",
+        "projects"
+      ],
+      "questions": [
+        "How big are task squares and who chooses the size?",
+        "What happens to small pieces at the edge of the area?",
+        "Why would splitting fail with too many cells?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "task-states": {
+      "what": "The task workflow is a small state machine written as SQL guards. A pilot requests a task; it is locked at once when the requester is the project author or the project does not require approval, otherwise it waits in AWAITING_APPROVAL until the author approves (fly) or rejects it. After flying, the pilot marks it fully flown or reports an issue; imagery and processing move it further.",
+      "how_it_works": [
+        "request_mapping only inserts the new event when the latest state is UNLOCKED or the task has no events yet; approval-required requests e-mail the project author in a background task.",
+        "fly and reject are reserved for the project author; they find the requesting pilot with DbUser.get_requested_user_id, e-mail them, and move AWAITING_APPROVAL to LOCKED or back to UNLOCKED.",
+        "mark_flown accepts a task in LOCKED or HAS_IMAGERY; mark_issue moves LOCKED to HAS_ISSUES and e-mails the author that the task is unflyable; comment inserts a row with the unchanged state.",
+        "unlock lets a pilot release only their own LOCKED task; the author may step any task back one state at a time through revert_task_state, which walks the history and skips states already reverted.",
+        "State names are stored as text from the State enum in db/enums.py; State.imagery_present_states lists the states that mean imagery exists."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/db/enums.py",
+          "symbol": "State",
+          "start_line": 107,
+          "end_line": 149,
+          "summary": "The task states with their meaning, stored in task_events as names.",
+          "why": "Read this first: every other file speaks in these states."
+        },
+        {
+          "file": "src/backend/app/tasks/task_logic.py",
+          "symbol": "update_task_state",
+          "start_line": 150,
+          "end_line": 198,
+          "summary": "Inserts the next event only if the latest one has the expected state and the caller is its user or the project author; raises ValueError otherwise.",
+          "why": "The guard that keeps transitions consistent."
+        },
+        {
+          "file": "src/backend/app/tasks/task_logic.py",
+          "symbol": "revert_task_state",
+          "start_line": 240,
+          "end_line": 306,
+          "summary": "Steps a task back one event in its history, keeping the original pilot on the task and recording who reverted it.",
+          "why": "Explains unlock and unmark_flown, and the successive-revert logic."
+        }
+      ],
+      "connects_to": [
+        "tasks",
+        "users",
+        "permissions",
+        "classification",
+        "processing"
+      ],
+      "questions": [
+        "When does a task need the project creator's approval?",
+        "Why does a pilot get 403 when unlocking a task?",
+        "How do repeated reverts avoid undoing the previous revert?",
+        "Which events send e-mails?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "flightplans": {
+      "what": "A flight plan is what the pilot loads onto the drone or its controller. For one task, the backend takes the task polygon, the project's overlap and altitude or ground sampling distance, a take-off point and the drone model, and produces a mission file; the same numbers drive the per-task flight time shown in the UI. The Python generator lives in the drone-flightplan package and is mirrored in JavaScript for the offline planners.",
+      "how_it_works": [
+        "POST /api/waypoint/task/{task_id}/?project_id=... (get_task_flightplan) loads the task GeoJSON and the project, checks or stores the take-off point (it must be within 1 km of the task), downloads the DEM for terrain-following projects and calls build_placemarks.",
+        "build_placemarks computes parameters (calculate_parameters), generates the waypoints (create_waypoint), adds elevations from the DEM when there is one, turns the points into placemarks and, for terrain-following waylines, trims them with waypoints2waylines.",
+        "With download=true the placemarks are written by write_flightplan_file in the drone's OUTPUT_FORMAT and returned as a file; otherwise the placemarks are returned as GeoJSON with flight time, rotation angle and a battery warning.",
+        "Other endpoints use the same package: POST /api/waypoint/ for an uploaded area, POST /api/waypoint/{task_id}/generate-kmz/ from placemarks, POST /api/projects/waypoints/ for waypoint counts, and the reflight plan for flight gaps."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/waypoints/waypoint_routes.py",
+          "symbol": "get_task_flightplan",
+          "start_line": 50,
+          "end_line": 207,
+          "summary": "Builds the flight plan of one task, with take-off point, DEM and drone type, as a file or as GeoJSON.",
+          "why": "The endpoint pilots use."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/create_flightplan.py",
+          "symbol": "build_placemarks",
+          "start_line": 27,
+          "end_line": 114,
+          "summary": "The pipeline: parameters, waypoints, optional DEM elevation, placemarks and terrain-following trimming.",
+          "why": "Shows every stage of plan generation in order."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/create_flightplan.py",
+          "symbol": "write_flightplan_file",
+          "start_line": 117,
+          "end_line": 146,
+          "summary": "Writes the placemarks in the drone's output format (DJI WPML, Potensic, MAVLink, QGroundControl or Litchi).",
+          "why": "Where the file format is chosen."
+        }
+      ],
+      "connects_to": [
+        "waypoint-generation",
+        "drone-output-formats",
+        "terrain-following",
+        "terrain",
+        "drones",
+        "tasks"
+      ],
+      "questions": [
+        "How is a flight plan generated for a task?",
+        "Why must the take-off point be close to the task?",
+        "Which drones and file formats are supported?",
+        "What happens when a terrain-following project has no DEM?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "waypoint-generation": {
+      "what": "Waypoint generation is photogrammetry arithmetic plus geometry. From the drone's field of view and the altitude (or the ground sampling distance, which fixes the altitude), the package computes how much ground one photo covers, how far apart photos and flight lines must be for the requested overlaps, and how fast the drone may fly between photos.",
+      "how_it_works": [
+        "calculate_parameters: when a GSD is given, altitude = GSD x GSD_TO_AGL_CONST of the drone; photo footprint = altitude x field of view; spacing = footprint minus overlap; ground speed = forward spacing / image interval, capped at 11.5 m/s (8 m/s for the Potensic Atom 1).",
+        "create_waypoint picks a rotation (the longest edge of the minimum rotated rectangle when none is given), lays a grid with generate_grid_in_aoi, joins it into a back-and-forth path with create_path and starts the path from the end nearest the take-off point.",
+        "In waylines mode each line keeps only its ends; in waypoints mode every photo point is a waypoint. Points inside no-fly zones are removed.",
+        "create_waypoint also estimates the flight time from distance and ground speed and raises a battery warning when it exceeds 80 percent of the drone's tested battery life.",
+        "create_placemarks combines the points with the parameters into the placemark GeoJSON that every output writer consumes."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/waypoints.py",
+          "symbol": "create_waypoint",
+          "start_line": 560,
+          "end_line": 792,
+          "summary": "Generates the waypoint or wayline GeoJSON for an area, with rotation, battery warning and estimated flight time.",
+          "why": "The core of every flight plan."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/calculate_parameters.py",
+          "symbol": "calculate_parameters",
+          "start_line": 137,
+          "end_line": 212,
+          "summary": "Footprint, spacing, ground speed and adjusted battery life from overlaps, altitude or GSD and the drone type.",
+          "why": "All the numbers of a mission come from here."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/waypoints.py",
+          "symbol": "calculate_optimal_rotation_angle",
+          "start_line": 211,
+          "end_line": 264,
+          "summary": "Angle of the longest edge of the polygon's minimum rotated rectangle, used to align flight lines.",
+          "why": "Explains the default orientation of flight lines."
+        }
+      ],
+      "connects_to": [
+        "flightplans",
+        "drone-output-formats",
+        "terrain-following",
+        "drones"
+      ],
+      "questions": [
+        "How is the drone's speed chosen?",
+        "How are flight lines oriented over a task?",
+        "When does the planner warn about the battery?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "drone-output-formats": {
+      "what": "Different drones read different mission files. DroneType names the supported models and DRONE_PARAMS gives each one its field of view, GSD-to-altitude constant and OUTPUT_FORMAT; one writer module per format turns the same placemarks into that file.",
+      "how_it_works": [
+        "DJI Mini 4 Pro, Air 3 and Mini 5 Pro use DJI_WMPL: create_wpml writes a KMZ containing wpmz/waylines.wpml (output/dji.py).",
+        "Potensic Atom 1 uses a SQLite database (potensic_v1) and Atom 2 a zipped JSON mission (potensic_v2); QGROUNDCONTROL writes a .plan, MAVLINK a MAVLink plan and LITCHI a CSV.",
+        "flightplan_download_response writes the file into a per-request temporary folder, looks up the suffix and media type in FLIGHTPLAN_OUTPUTS and removes the folder after the response is sent.",
+        "FLIGHTPLAN_OUTPUTS has no entry for MAVLINK_PLAN, so get_flightplan_output_config answers 400 Unsupported output format for a MAVLink download through the API."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/output/dji.py",
+          "symbol": "create_wpml",
+          "start_line": 457,
+          "end_line": 480,
+          "summary": "Writes the DJI WPML KMZ from the placemarks, using the first point's height as the global height.",
+          "why": "The format most pilots use."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/output/qgroundcontrol.py",
+          "symbol": "create_qgroundcontrol_plan",
+          "start_line": 353,
+          "end_line": 560,
+          "summary": "Builds a QGroundControl .plan mission with take-off, waypoints, camera triggers and return to launch.",
+          "why": "A second writer to compare with the DJI one."
+        },
+        {
+          "file": "src/backend/app/waypoints/flightplan_output.py",
+          "symbol": "flightplan_download_response",
+          "start_line": 47,
+          "end_line": 68,
+          "summary": "Serves a generated flight plan as a file with the right suffix and media type and cleans up the temp folder.",
+          "why": "Where the file leaves the backend."
+        }
+      ],
+      "connects_to": [
+        "flightplans",
+        "waypoint-generation",
+        "drones"
+      ],
+      "questions": [
+        "Which file does a DJI pilot get?",
+        "How do I add support for a new drone model?",
+        "Why does a MAVLink download fail with 400?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "terrain-following": {
+      "what": "In hilly terrain a constant altitude above the take-off point gives photos of very different scales. With terrain following, every waypoint gets the ground elevation from the project's DEM so the drone keeps a constant height above ground; for wayline missions the number of points is then reduced again where the ground is flat enough.",
+      "how_it_works": [
+        "add_elevation_from_dem samples the GeoTIFF DEM with GDAL at every waypoint and writes a GeoJSON with an elevation attribute.",
+        "build_placemarks generates full waypoints even for waylines when a DEM is present, because the trimmer needs intermediate points to choose from.",
+        "waypoints2waylines splits the plan into straight lines by heading (extract_lines), keeps the ends of each line and repeatedly injects the point that deviates most from the target height until every deviation is under the threshold (5 m in build_placemarks).",
+        "The backend refuses to generate a terrain-following plan without a DEM in S3 (409 MISSING_TERRAIN_DEM) unless allow_missing_dem=true is passed."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/add_elevation_from_dem.py",
+          "symbol": "add_elevation_from_dem",
+          "start_line": 47,
+          "end_line": 150,
+          "summary": "Samples DEM values at the waypoints and writes them as elevations into a GeoJSON file.",
+          "why": "The bridge between the DEM and the plan."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/terrain_following_waylines.py",
+          "symbol": "waypoints2waylines",
+          "start_line": 196,
+          "end_line": 250,
+          "summary": "Reduces a terrain-following waypoint mission to waylines while staying within the AGL threshold.",
+          "why": "The trimming algorithm."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/terrain_following_waylines.py",
+          "symbol": "trim",
+          "start_line": 60,
+          "end_line": 120,
+          "summary": "Keeps the first and last point of a line and as few intermediate points as the threshold allows.",
+          "why": "The per-line step of the algorithm."
+        }
+      ],
+      "connects_to": [
+        "flightplans",
+        "terrain",
+        "waypoint-generation"
+      ],
+      "questions": [
+        "How does terrain following change the waypoints?",
+        "Why are waypoints generated before waylines when there is a DEM?",
+        "What does allow_missing_dem do?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "terrain": {
+      "what": "Terrain-following flight plans need a digital elevation model of the project area. When a terrain-following project is created, the backend records a DEM source and queues a download unless the creator uploaded a GeoTIFF; the result is stored at projects/{project_id}/dem.tif and its URL saved on the project.",
+      "how_it_works": [
+        "GLO30 (the default): download_and_upload_glo30_dem asks the OpenAerialMap raster API (TiTiler) for a GeoTIFF crop of the Copernicus GLO-30 collection over the snapped bounding box, uploads it and updates the project; transient failures are retried with an increasing delay.",
+        "JAXA: enqueue_dem_download computes the covering JAXA tiles; download_and_upload_dem runs a Scrapy spider (TifSpider) to fetch and merge them, then uploads the merged GeoTIFF.",
+        "UPLOAD: the creator's file is stored directly by create_project; if that upload fails the source falls back to GLO30 or JAXA.",
+        "GET /api/projects/{project_id}/terrain-dem streams the stored DEM back."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/dem/glo30.py",
+          "symbol": "download_and_upload_glo30_dem",
+          "start_line": 91,
+          "end_line": 118,
+          "summary": "ARQ job that fetches the GLO-30 crop, stores it as dem.tif and records its URL, retrying on transient errors.",
+          "why": "The default DEM path."
+        },
+        {
+          "file": "src/backend/app/dem/glo30.py",
+          "symbol": "dem_crop_url",
+          "start_line": 64,
+          "end_line": 72,
+          "summary": "Builds the TiTiler crop URL for the snapped bounding box and output size.",
+          "why": "Shows exactly which service is called."
+        },
+        {
+          "file": "src/backend/app/jaxa/upload_dem.py",
+          "symbol": "download_and_upload_dem",
+          "start_line": 170,
+          "end_line": 229,
+          "summary": "ARQ job that downloads and merges JAXA tiles with Scrapy and uploads the result.",
+          "why": "The alternative source."
+        }
+      ],
+      "connects_to": [
+        "terrain-following",
+        "flightplans",
+        "project-creation",
+        "background-jobs"
+      ],
+      "questions": [
+        "Where does a project's DEM come from?",
+        "What happens if the GLO-30 download fails?",
+        "Where is the DEM stored in S3?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "imagery-upload": {
+      "what": "After a flight, pilots upload hundreds or thousands of photos. The backend never handles the file bytes during upload: it hands out presigned S3 URLs for each part of a multipart upload, and only when an upload is complete does the worker read the file to register it.",
+      "how_it_works": [
+        "The browser (Uppy) calls POST /api/projects/initiate-multipart-upload/ for an upload id and key (staging uploads go to projects/{project}/user-uploads/), POST /sign-part-upload/ per chunk, PUTs each chunk to S3, then POST /complete-multipart-upload/; GET /list-parts/ resumes and POST /abort-multipart-upload/ cancels.",
+        "complete_upload finishes the upload in S3 and enqueues one process_uploaded_image job per file, deferred by 2 seconds for S3 consistency, so one corrupt photo cannot fail the others.",
+        "process_uploaded_image computes the MD5 of the content, records a duplicate as status duplicate, extracts EXIF and GPS with exiftool, uploads a thumbnail and always writes a project_images row: invalid_exif with a reason, or staged.",
+        "Files placed in user-uploads by other means can be registered with POST /api/projects/{project_id}/ingest-uploads/, which queues ingest_existing_uploads.",
+        "The same multipart endpoints with purpose odm_import take an ODM results zip from the project creator and queue process_imported_odm_assets."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_routes.py",
+          "symbol": "initiate_upload",
+          "start_line": 1068,
+          "end_line": 1123,
+          "summary": "Chooses the S3 key (staging, task folder or ODM import) and starts the multipart upload.",
+          "why": "Where an upload begins and where files land."
+        },
+        {
+          "file": "src/backend/app/projects/project_routes.py",
+          "symbol": "complete_upload",
+          "start_line": 1160,
+          "end_line": 1273,
+          "summary": "Completes the multipart upload and queues the per-image ingestion job (or the ODM import job).",
+          "why": "The hand-off from the browser to the worker."
+        },
+        {
+          "file": "src/backend/app/arq/tasks.py",
+          "symbol": "process_uploaded_image",
+          "start_line": 257,
+          "end_line": 466,
+          "summary": "Hash, duplicate check, EXIF and GPS extraction, thumbnail and the project_images row for one upload.",
+          "why": "Decides the first status of every photo."
+        }
+      ],
+      "connects_to": [
+        "classification",
+        "background-jobs",
+        "processing",
+        "projects"
+      ],
+      "questions": [
+        "How does a photo upload reach S3?",
+        "How are duplicate photos detected?",
+        "What happens to a photo without GPS?",
+        "How can an interrupted upload be resumed?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "classification": {
+      "what": "Classification decides, photo by photo, whether an upload is usable and which task it belongs to. The user starts it for a project; the worker claims every staged photo, runs the quality checks, assigns good photos to the task whose polygon contains their GPS position, and then removes frames that belong to takeoff, hovering or the wrong camera angle. The user reviews the result per task and marks tasks as verified.",
+      "how_it_works": [
+        "POST /api/projects/{project_id}/classify/ counts classifiable photos (staged, uploaded, or classifying for more than 10 minutes) and queues classify_project_images.",
+        "ImageClassifier.classify_project claims the rows with UPDATE ... FOR UPDATE SKIP LOCKED, classifies them in parallel (CLASSIFICATION_CONCURRENCY = 4) and moves tasks that received photos to HAS_IMAGERY.",
+        "classify_project_images then runs the stationary, off-axis gimbal and flight-tail passes on the (batch, task) pairs of this run only, so older accepted imagery is not rejected again.",
+        "Review endpoints under /api/projects/{project_id}/imagery/ return per-task summaries, coverage, map data and presigned image URLs; users can accept, reject, reassign or delete photos.",
+        "POST /api/projects/{project_id}/classify/reset-stale/ sets photos stuck in classifying back to uploaded."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/classification_routes.py",
+          "symbol": "start_project_classification",
+          "start_line": 103,
+          "end_line": 165,
+          "summary": "Counts classifiable photos and queues the classification job.",
+          "why": "The entry point."
+        },
+        {
+          "file": "src/backend/app/images/image_classification.py",
+          "symbol": "ImageClassifier::classify_project",
+          "start_line": 934,
+          "end_line": 1234,
+          "summary": "Claims staged photos, classifies them concurrently and moves tasks with photos to HAS_IMAGERY.",
+          "why": "The orchestration of a classification run."
+        },
+        {
+          "file": "src/backend/app/images/image_classification.py",
+          "symbol": "ImageClassifier::classify_single_image",
+          "start_line": 531,
+          "end_line": 870,
+          "summary": "Runs every check on one photo and sets it to assigned, rejected, unmatched or invalid_exif.",
+          "why": "The decision for each photo."
+        }
+      ],
+      "connects_to": [
+        "quality-checks",
+        "flight-cleanup",
+        "flight-gaps",
+        "imagery-upload",
+        "processing",
+        "tasks"
+      ],
+      "questions": [
+        "Why are some photos rejected?",
+        "How is a photo matched to a task?",
+        "What unblocks photos stuck in classifying?",
+        "When does a task become HAS_IMAGERY?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "quality-checks": {
+      "what": "The quality checks catch photos that would spoil photogrammetry: no camera metadata, no or impossible GPS, the camera not pointing down, digital zoom, blur, lens cap or over-exposure, a low sun, or a position far from the project. QualityThresholds keeps every limit in one frozen dataclass.",
+      "how_it_works": [
+        "A photo already marked rejected or invalid_exif at upload keeps its status and reason; otherwise missing EXIF and GPS problems are collected as issues first.",
+        "The gimbal pitch must be at most -20 degrees (pointing down) and the digital zoom ratio at most 1.05.",
+        "Sharpness is a grid-based Laplacian variance with a minimum of 100; calculate_sharpness_grid also classifies the terrain, and low-texture terrain (water, snow and ice, sand) is not rejected as blurry.",
+        "Exposure statistics reject mostly black or mostly white frames, and the sun must be at least 10 degrees above the horizon when the capture time and position are known.",
+        "A passing photo is assigned to the task whose outline contains its point (find_matching_task); near the project edge a peripheral task within 100 m is used; otherwise it is unmatched, with a note when it is more than 100 km from the project centre."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/images/image_classification.py",
+          "symbol": "QualityThresholds",
+          "start_line": 106,
+          "end_line": 141,
+          "summary": "Every threshold of the quality checks with comments on why.",
+          "why": "Change limits here, not in the checks."
+        },
+        {
+          "file": "src/backend/app/images/image_classification.py",
+          "symbol": "ImageClassifier::calculate_sharpness_grid",
+          "start_line": 234,
+          "end_line": 301,
+          "summary": "Per-cell Laplacian variance and terrain type of a photo.",
+          "why": "Explains blur detection and the low-texture exception."
+        },
+        {
+          "file": "src/backend/app/images/image_classification.py",
+          "symbol": "ImageClassifier::find_matching_task",
+          "start_line": 448,
+          "end_line": 475,
+          "summary": "PostGIS ST_Intersects of the photo point with the project's task outlines.",
+          "why": "How a photo finds its task."
+        }
+      ],
+      "connects_to": [
+        "classification",
+        "flight-cleanup",
+        "imagery-upload"
+      ],
+      "questions": [
+        "What gimbal angle is accepted?",
+        "Why was a photo of a lake not rejected as blurry?",
+        "When is a photo unmatched rather than rejected?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "flight-cleanup": {
+      "what": "Some photos pass every single-photo check but still hurt the result: frames shot while the drone climbs to or descends from its mission, frames taken while it hovers at the last waypoint, and frames at a different gimbal angle from the rest of the pass. These passes look at the photos of one task and batch together, in capture order.",
+      "how_it_works": [
+        "flight_segments groups photos into passes by camera serial and time and distance breaks.",
+        "mark_and_remove_stationary_imagery runs first and rejects near-duplicate photos taken while the drone was not moving, so they do not distort the later baselines.",
+        "mark_and_remove_off_axis_imagery finds the angles a pass was flown at from the histogram of settled gimbal pitches and rejects frames off those angles; when gimbal deviation rejection is disabled it only logs what it would reject (shadow mode).",
+        "mark_and_remove_flight_tail_imagery finds the dominant flight axis and rejects frames at each end of a pass until the aircraft is established on its mission; a frame missing yaw, pitch or altitude stops the scan instead of counting as a tail.",
+        "Rejections go through image_logic.reject_assigned_images, which only touches clean assigned rows so a pass never overwrites another reason."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/images/flight_tail_removal.py",
+          "symbol": "mark_and_remove_flight_tail_imagery",
+          "start_line": 261,
+          "end_line": 373,
+          "summary": "Rejects takeoff and landing transit photos in one task's flight passes.",
+          "why": "The best known of the passes."
+        },
+        {
+          "file": "src/backend/app/images/flight_gimbal_deviation.py",
+          "symbol": "mark_and_remove_off_axis_imagery",
+          "start_line": 126,
+          "end_line": 281,
+          "summary": "Rejects frames whose gimbal pitch is off the angle their pass was flown at.",
+          "why": "The newest pass, with a shadow mode."
+        },
+        {
+          "file": "src/backend/app/images/flight_stationary_removal.py",
+          "symbol": "mark_and_remove_stationary_imagery",
+          "start_line": 67,
+          "end_line": 134,
+          "summary": "Rejects near-duplicate photos taken while hovering.",
+          "why": "Runs first and protects the other two."
+        }
+      ],
+      "connects_to": [
+        "classification",
+        "quality-checks",
+        "flight-gaps"
+      ],
+      "questions": [
+        "How are takeoff photos detected?",
+        "Can the flight-tail detection be switched off?",
+        "Why are photos at the last waypoint rejected?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "flight-gaps": {
+      "what": "After review, a task can still have holes where a line was skipped or photos were lost. Flight gap identification analyses the positions and headings of a task's assigned photos to find front-overlap and side-overlap gaps, or estimates the uncovered area when there are too few photos, and can produce a flight plan that covers just those gaps.",
+      "how_it_works": [
+        "POST /api/projects/{project_id}/imagery/task/{task_id}/find-gaps/ calls identify_flight_gaps and returns the gap polygons, the gap type, the detected drone type and the altitude, rotation and overlap it measured.",
+        "Side gaps are measured between neighbouring flight legs (_calculate_side_overlap_distance); gaps are kept only when they intersect the task outline, and tiny fragments are dropped.",
+        "POST .../generate-flightplan/ needs a drone type and accepts manual gap polygons and overrides for altitude, rotation and overlap; the reflight plan is served with flightplan_download_response."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/images/flight_gap_identification.py",
+          "symbol": "identify_flight_gaps",
+          "start_line": 432,
+          "end_line": 1087,
+          "summary": "Detects front and side overlap gaps in a task's imagery and optionally builds the reflight plan.",
+          "why": "The whole analysis."
+        },
+        {
+          "file": "src/backend/app/projects/classification_routes.py",
+          "symbol": "detect_task_flight_gaps",
+          "start_line": 850,
+          "end_line": 886,
+          "summary": "Endpoint returning the gap analysis of one task.",
+          "why": "How the UI asks for gaps."
+        },
+        {
+          "file": "src/backend/app/projects/classification_routes.py",
+          "symbol": "download_reflight_plan",
+          "start_line": 893,
+          "end_line": 948,
+          "summary": "Endpoint returning a flight plan file that covers the detected or drawn gaps.",
+          "why": "Connects gap analysis to flight plans."
+        }
+      ],
+      "connects_to": [
+        "classification",
+        "flightplans",
+        "flight-cleanup"
+      ],
+      "questions": [
+        "How are coverage gaps in a task found?",
+        "Can a pilot get a plan for only the missing area?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "processing": {
+      "what": "Processing turns a task's verified photos into an orthophoto and other products with OpenDroneMap, run through ScaleODM (a NodeODM-compatible service that reads and writes S3 directly). The backend's job is to put the right photos in the right S3 folder, submit the run, keep task and project states in step with what ScaleODM does, and offer the outputs.",
+      "how_it_works": [
+        "Marking a task verified writes READY_FOR_PROCESSING and queues the move of its assigned photos from user-uploads/ to projects/{project}/{task}/images/.",
+        "POST /api/projects/process_imagery/{project_id}/{task_id}/ answers 409 while photos are still being transferred, otherwise queues process_drone_images, which sets IMAGE_PROCESSING_STARTED, prunes rejected photos and submits the run with ODM options and a webhook.",
+        "POST /api/projects/process_all_imagery/{project_id}/ submits one project-wide run over every ready task's images folder, adding DSM or DTM when requested and the saved GCP file.",
+        "The status is reconciled by reconcile_project_processing from three triggers: the ScaleODM webhook, opening or refreshing the project page, and a cron job every 30 minutes.",
+        "Outputs are streamed from S3 by the /api/projects/odm/export/ endpoints, converted to a COG or 3D Tiles on request, and handed to OpenAerialMap through the oam-upload endpoints."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/project_routes.py",
+          "symbol": "process_imagery",
+          "start_line": 604,
+          "end_line": 637,
+          "summary": "Refuses while imagery is still being transferred, then queues the per-task ODM job.",
+          "why": "The user's processing button."
+        },
+        {
+          "file": "src/backend/app/projects/project_logic.py",
+          "symbol": "process_drone_images",
+          "start_line": 444,
+          "end_line": 630,
+          "summary": "ARQ job: state to IMAGE_PROCESSING_STARTED, prune rejected images, build ODM options and submit to ScaleODM, failing the task on error.",
+          "why": "The heart of per-task processing."
+        },
+        {
+          "file": "src/backend/app/images/image_processing.py",
+          "symbol": "submit_scaleodm_task",
+          "start_line": 32,
+          "end_line": 106,
+          "summary": "POSTs /task/new to ScaleODM with S3 read and write paths, options and webhook, returning the task UUID.",
+          "why": "The only place a run is created."
+        }
+      ],
+      "connects_to": [
+        "odm-processing",
+        "status-reconciliation",
+        "publishing",
+        "gcp",
+        "classification",
+        "tasks",
+        "background-jobs"
+      ],
+      "questions": [
+        "How is a task's imagery sent to OpenDroneMap?",
+        "Why does processing answer 409?",
+        "How many photos does ODM need?",
+        "Where do the ODM outputs end up?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "odm-processing": {
+      "what": "Submitting imagery is a sequence of guarded steps so that ODM never reads a photo the user rejected: the task must be verified, the photos must have been moved into its ODM input folder, rejected photos must be moved out again, and only then is the ScaleODM run created.",
+      "how_it_works": [
+        "mark_task_verified inserts READY_FOR_PROCESSING and calls _enqueue_task_move, which uses a stable job id per task so double clicks queue one move; if nothing can be queued the event is deleted again and the request fails with 500.",
+        "move_task_images_for_processing holds a 5-minute Redis lock per task and calls ImageClassifier.move_task_images_to_folder, committing each moved photo; a failed move sets the task to IMAGE_PROCESSING_FAILED with a retry hint.",
+        "process_drone_images accepts READY_FOR_PROCESSING, IMAGE_PROCESSING_FAILED (retry) or IMAGE_PROCESSING_FINISHED (rerun) as the starting state, prunes de-assigned photos and submits with fast-orthophoto, the project's GSD as orthophoto resolution, COG output and a boundary from the task outline.",
+        "A ScaleODM refusal mentioning Not enough images becomes the message that at least 3 task images are required, and the task is set to IMAGE_PROCESSING_FAILED.",
+        "The run's UUID and the endpoint used are stored on the task (odm_task_uuid, odm_endpoint_used) so reconciliation asks the same server."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/projects/classification_routes.py",
+          "symbol": "mark_task_verified",
+          "start_line": 732,
+          "end_line": 843,
+          "summary": "Writes READY_FOR_PROCESSING and queues the image transfer, rolling the event back if it cannot be queued.",
+          "why": "The step between review and processing."
+        },
+        {
+          "file": "src/backend/app/arq/tasks.py",
+          "symbol": "move_task_images_for_processing",
+          "start_line": 749,
+          "end_line": 848,
+          "summary": "Moves a task's assigned photos into its ODM folder under a per-task lock.",
+          "why": "Explains transfer failures and retries."
+        },
+        {
+          "file": "src/backend/app/projects/project_logic.py",
+          "symbol": "process_all_drone_images",
+          "start_line": 744,
+          "end_line": 893,
+          "summary": "ARQ job that submits one project-wide ODM run over all ready tasks.",
+          "why": "The project-level counterpart of process_drone_images."
+        }
+      ],
+      "connects_to": [
+        "processing",
+        "status-reconciliation",
+        "classification",
+        "tasks"
+      ],
+      "questions": [
+        "What happens when a task is marked verified?",
+        "Can processing be retried after a failure?",
+        "Why must rejected photos be pruned before submitting?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "status-reconciliation": {
+      "what": "ScaleODM runs can fail or finish without the backend noticing, which used to leave tasks spinning forever. Reconciliation re-derives the truth from two sources: the orthophoto in S3 means success, and ScaleODM's /task/{uuid}/info reports failure or cancellation. It is idempotent and has one entry point, reconcile_project_processing.",
+      "how_it_works": [
+        "POST /api/integrations/scaleodm/webhook takes only the run UUID (checked against SCALEODM_WEBHOOK_SECRET when set) and queues reconcile_odm_by_uuid with a job id per UUID; the payload status is ignored.",
+        "reconcile_finished_task_odm_outputs finishes STARTED tasks whose odm_orthophoto.tif exists and is newer than the STARTED event, and points assets_url at the odm/ folder.",
+        "reconcile_failed_task_odm_outputs asks ScaleODM per task; status code 30 (failed) or 50 (canceled) fails the task, an unreachable server is ignored until the run is 7 days old.",
+        "Every transition goes through update_task_state_system with expected_odm_uuid, so a newer rerun of the same task is never finalised or failed by a stale check.",
+        "reconcile_inflight_odm_tasks runs at minutes 0 and 30 and only looks at projects with a run in flight (non-null odm_task_uuid)."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/public_routes.py",
+          "symbol": "scaleodm_webhook",
+          "start_line": 20,
+          "end_line": 44,
+          "summary": "Untrusted trigger: queue a reconcile for the ODM run UUID.",
+          "why": "Shows why the webhook needs no authentication to be safe."
+        },
+        {
+          "file": "src/backend/app/projects/project_logic.py",
+          "symbol": "reconcile_project_processing",
+          "start_line": 1422,
+          "end_line": 1441,
+          "summary": "Runs the four reconcile steps (task and project, success and failure) for one project.",
+          "why": "The single entry point."
+        },
+        {
+          "file": "src/backend/app/arq/tasks.py",
+          "symbol": "reconcile_inflight_odm_tasks",
+          "start_line": 2017,
+          "end_line": 2063,
+          "summary": "Cron backstop that reconciles every project with an ODM run in flight.",
+          "why": "Catches what the webhook and page opens miss."
+        }
+      ],
+      "connects_to": [
+        "processing",
+        "odm-processing",
+        "background-jobs",
+        "tasks"
+      ],
+      "questions": [
+        "How does a task leave IMAGE_PROCESSING_STARTED?",
+        "What if the ScaleODM webhook never arrives?",
+        "Why does a rerun not get the previous run's orthophoto?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "publishing": {
+      "what": "Once ODM has produced the project-level outputs, the backend makes them usable: direct downloads of the orthophoto, elevation models and point cloud, web-ready versions for the in-app 2D and 3D viewers, and a handoff to OpenAerialMap so the imagery becomes openly available.",
+      "how_it_works": [
+        "The /api/projects/odm/export/{project_id}/... endpoints stream the orthophoto, DSM, DTM and point cloud from S3, or zip all assets on the fly.",
+        "POST /api/projects/{project_id}/cloudnative/orthophoto and /mesh queue generate_orthophoto_cog and generate_3d_tiles with a fixed job id; outputs go to stable keys under publicuploads/cloudnative/{project_id}/ and a ready flag is set on the project.",
+        "GET and POST /api/projects/{project_id}/oam-upload (project author only) build an OAMHandoff with prefilled title, provider, acquisition dates and sensor plus warnings, and mark the upload as in progress; publishing again is refused when the project is already linked to an OAM item.",
+        "app/scripts/generate_cloudnative.py enqueues the conversions for existing projects in bulk."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/arq/cloudnative.py",
+          "symbol": "generate_orthophoto_cog",
+          "start_line": 247,
+          "end_line": 311,
+          "summary": "Reprojects the project orthophoto to a web-mercator COG at a stable key and sets the ready flag.",
+          "why": "The 2D viewer's input."
+        },
+        {
+          "file": "src/backend/app/arq/cloudnative.py",
+          "symbol": "generate_3d_tiles",
+          "start_line": 314,
+          "end_line": 435,
+          "summary": "Converts the textured mesh to a 3D Tiles tree with obj2tiles and uploads it.",
+          "why": "The 3D viewer's input."
+        },
+        {
+          "file": "src/backend/app/projects/oam.py",
+          "symbol": "build_handoff",
+          "start_line": 168,
+          "end_line": 235,
+          "summary": "Collects the orthophoto URL, capture metadata and provider into the OpenAerialMap upload handoff.",
+          "why": "How imagery leaves for OpenAerialMap."
+        }
+      ],
+      "connects_to": [
+        "processing",
+        "status-reconciliation",
+        "projects"
+      ],
+      "questions": [
+        "How is a project's imagery published to OpenAerialMap?",
+        "How are the 2D and 3D viewer files produced?",
+        "Which ODM outputs can be downloaded?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "gcp": {
+      "what": "Ground control points are surveyed marks visible in the photos that pin the final map to precise coordinates. The backend helps the GCP editor find photos showing each mark and stores the finished GCP file so project-wide processing includes it.",
+      "how_it_works": [
+        "POST /api/gcp/find-project-images/?project_id=... finds candidate photos near the point with PostGIS ST_DWithin and keeps those whose computed ground footprint contains it, returning at most 5 presigned URLs.",
+        "The footprint uses the project's altitude (120 m when unset) and a default field of view of 82.1 degrees (DJI Mini 4 Pro).",
+        "POST /api/gcp/save/{project_id}/ stores the uploaded file at projects/{project_id}/gcp.txt without starting processing; process_all_imagery includes it automatically."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/gcp/gcp_routes.py",
+          "symbol": "save_gcp_file",
+          "start_line": 48,
+          "end_line": 68,
+          "summary": "Saves the GCP file to S3 for the next project-wide run.",
+          "why": "Where the GCP file is stored."
+        },
+        {
+          "file": "src/backend/app/gcp/gcp_crud.py",
+          "symbol": "find_images_for_point_db",
+          "start_line": 23,
+          "end_line": 105,
+          "summary": "Two-step search: PostGIS candidates, then footprint containment in Python.",
+          "why": "The image search behind the editor."
+        },
+        {
+          "file": "src/backend/app/gcp/gcp_routes.py",
+          "symbol": "find_images_for_a_project",
+          "start_line": 25,
+          "end_line": 44,
+          "summary": "Endpoint that looks up the project altitude and returns the matching photo URLs.",
+          "why": "The editor's request."
+        }
+      ],
+      "connects_to": [
+        "processing",
+        "odm-processing"
+      ],
+      "questions": [
+        "How are photos containing a ground control point found?",
+        "When is the GCP file used?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "users": {
+      "what": "Users sign in, have a profile with roles, and are recorded on projects and task events. Depending on AUTH_PROVIDER the backend trusts HOT's single sign-on (Hanko) or its own legacy login with Google OAuth or e-mail and password; either way routes receive an AuthUser or a DbUser from a dependency.",
+      "how_it_works": [
+        "GET /api/users/my-info/ gets or creates the users row for the token's user and merges in the profile, with a has_user_profile flag the frontend uses to ask for profile details.",
+        "POST and PATCH /api/users/{user_id}/profile create or update the profile (roles, organisation, country, certificates, drone details); changing a password needs the old one and is refused for SSO users.",
+        "Roles are PROJECT_CREATOR, DRONE_PILOT and REGULATOR (UserRole in db/enums.py); is_superuser on the users row unlocks admin actions.",
+        "user_schemas.py holds the request models and the raw SQL for users and user_profile."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/users/user_routes.py",
+          "symbol": "my_data",
+          "start_line": 213,
+          "end_line": 233,
+          "summary": "Returns the signed-in user, created on first call, merged with their profile.",
+          "why": "What the frontend loads after login."
+        },
+        {
+          "file": "src/backend/app/users/user_schemas.py",
+          "symbol": "DbUser::get_or_create_user",
+          "start_line": 419,
+          "end_line": 424,
+          "summary": "Returns the users row for an id or creates it from the token data.",
+          "why": "How a new SSO or Google user gets a row."
+        },
+        {
+          "file": "src/backend/app/users/user_schemas.py",
+          "symbol": "DbUserProfile::create",
+          "start_line": 217,
+          "end_line": 266,
+          "summary": "Creates the user's profile, including roles, and returns presigned upload URLs for the certificate and registration files.",
+          "why": "Where roles are first stored."
+        }
+      ],
+      "connects_to": [
+        "authentication",
+        "permissions",
+        "regulator-approval",
+        "projects",
+        "tasks"
+      ],
+      "questions": [
+        "How does a user get a database row?",
+        "Which roles exist?",
+        "Can an SSO user change their password?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "authentication": {
+      "what": "Authentication has two implementations selected by settings.AUTH_PROVIDER. With legacy (the default), the backend issues its own HS256 JWTs after Google OAuth or e-mail and password login and reads them from the access-token header; with hanko, user_deps.py redefines login_required and login_dependency at import time to use HOT's Hanko SSO and map the SSO user to a Drone TM user.",
+      "how_it_works": [
+        "verify_access_token reads the access-token header and decodes the JWT with verify_token; login_required returns an AuthUser from the claims, login_dependency also fetches or creates the DbUser.",
+        "create_access_token signs an access token and a refresh token from the user dict; GET /api/users/refresh-token issues new ones.",
+        "Google login: GET /api/users/google-login returns the OAuth URL, GET /api/users/callback/ exchanges the code (Auth.callback) and returns the JWTs; POST /api/users/login/ does e-mail and password.",
+        "Hanko: get_mapped_user_id finds the Drone TM user by e-mail (lookup_user_by_email) or creates one (create_drone_tm_user); the main app also mounts the hotosm_auth admin and OSM-linking routers.",
+        "Password reset e-mails a JWT valid for RESET_PASSWORD_TOKEN_EXPIRE_MINUTES; POST /api/users/reset-password/ decodes it and stores the new hash."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/users/user_deps.py",
+          "symbol": "login_required",
+          "start_line": 51,
+          "end_line": 56,
+          "summary": "Legacy dependency: AuthUser from the verified access-token header (redefined for Hanko further down the file).",
+          "why": "Every protected route depends on this."
+        },
+        {
+          "file": "src/backend/app/users/user_logic.py",
+          "symbol": "create_access_token",
+          "start_line": 13,
+          "end_line": 29,
+          "summary": "Signs access and refresh JWTs with their expiry times.",
+          "why": "How tokens are made."
+        },
+        {
+          "file": "src/backend/app/users/auth.py",
+          "symbol": "Auth::callback",
+          "start_line": 59,
+          "end_line": 96,
+          "summary": "Exchanges the Google code for a token, reads the user info and returns a signed token.",
+          "why": "The Google OAuth step."
+        }
+      ],
+      "connects_to": [
+        "users",
+        "permissions",
+        "platform"
+      ],
+      "questions": [
+        "How does the backend know who is calling?",
+        "What changes when AUTH_PROVIDER is hanko?",
+        "How long are access tokens valid?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "permissions": {
+      "what": "Permission checks are small classes combined with | and &: IsSuperUser, IsAuthenticated, IsProjectCreator and HasObjectPermission. check_permissions(...) builds a FastAPI dependency that loads the user and, optionally, the object (for example the project) and raises 403 with the permission's message when a check fails. Many task rules are instead written inline in task_logic.handle_event.",
+      "how_it_works": [
+        "Deleting a project depends on check_permissions(IsSuperUser() | IsProjectCreator(), get_obj=project_deps.get_project_by_id).",
+        "Creating or deleting a drone depends on check_permissions(IsSuperUser()).",
+        "Task rules compare ids directly: only the project author approves, rejects or manually overrides; only the task's holder unlocks a LOCKED task unless the caller is the author.",
+        "HasObjectPermission.get_user_permissions returns an empty list, so object permissions other than superuser are not implemented yet."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/users/permissions.py",
+          "symbol": "check_permissions",
+          "start_line": 131,
+          "end_line": 146,
+          "summary": "Dependency factory that loads user and object and enforces each permission.",
+          "why": "How routes declare permissions."
+        },
+        {
+          "file": "src/backend/app/users/permissions.py",
+          "symbol": "IsProjectCreator",
+          "start_line": 89,
+          "end_line": 101,
+          "summary": "True when the object is a DbProject whose author is the user.",
+          "why": "The most used object check."
+        },
+        {
+          "file": "src/backend/app/projects/project_routes.py",
+          "symbol": "delete_project_by_id",
+          "start_line": 287,
+          "end_line": 328,
+          "summary": "Deletes a project for its creator or a superuser, then cleans its S3 prefixes.",
+          "why": "A complete example of check_permissions in use."
+        }
+      ],
+      "connects_to": [
+        "users",
+        "authentication",
+        "task-states",
+        "projects"
+      ],
+      "questions": [
+        "Who can delete a project?",
+        "How do I protect a new endpoint for project creators only?",
+        "Why can only the creator approve a flight request?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "drones": {
+      "what": "Drones appear in two places: a drones table and a per-country flight-height table exposed by /api/drones, and the DroneType enum of the flight-plan package, which is what flight plans, gap analysis and battery estimates actually use.",
+      "how_it_works": [
+        "GET /api/drones/ lists drones; POST /api/drones/create-drone and DELETE /api/drones/{drone_id} are for superusers only.",
+        "GET /api/drones/drone-altitude/ and /drone-altitude/{country}/ return the maximum flight altitude per country (feet and metres) from drone_flight_height.",
+        "DroneType lists the supported models (DJI Mini 4 Pro, Air 3, Mini 5 Pro, Potensic Atom 1 and 2, and generic QGroundControl, MAVLink and Litchi); DRONE_SPECS holds sensor and battery figures and DRONE_PARAMS the field of view, GSD constant and output format.",
+        "Gap analysis maps camera model codes from EXIF to a DroneType (CAMERA_MODEL_ALIASES)."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/drones/drone_routes.py",
+          "symbol": "create_drone",
+          "start_line": 34,
+          "end_line": 41,
+          "summary": "Superuser-only endpoint that inserts a drone.",
+          "why": "Shows the drone catalogue and its permission."
+        },
+        {
+          "file": "src/backend/app/drones/drone_schemas.py",
+          "symbol": "DroneFlightHeight::one",
+          "start_line": 156,
+          "end_line": 169,
+          "summary": "Maximum flight altitude for one country.",
+          "why": "The altitude rules lookup."
+        },
+        {
+          "file": "src/backend/packages/drone-flightplan/drone_flightplan/drone_type.py",
+          "symbol": "DroneType",
+          "start_line": 9,
+          "end_line": 17,
+          "summary": "The drone models flight plans can be generated for.",
+          "why": "Start here to add a drone."
+        }
+      ],
+      "connects_to": [
+        "flightplans",
+        "drone-output-formats",
+        "waypoint-generation"
+      ],
+      "questions": [
+        "Which drones are supported?",
+        "Where is the legal flight altitude per country stored?",
+        "Who can add a drone?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "background-jobs": {
+      "what": "Anything slow or fragile runs outside the request in an ARQ worker. Routes enqueue jobs on default_queue through a Redis connection to Dragonfly; the worker runs at most 20 jobs at a time with a 24-hour timeout and up to 3 tries, and two cron jobs keep processing state and stalled transfers in order.",
+      "how_it_works": [
+        "WorkerSettings lists every job function: ingestion and classification, moves, deletes, task metrics, DEM downloads, QField project generation, ODM import and submission, EXIF-based project creation, cloud-native conversions and reconciliation.",
+        "Cron jobs: reconcile_inflight_odm_tasks at minutes 0 and 30 of every hour, and reconcile_pending_transfers daily at 03:00 to resume photo transfers stalled by a restart.",
+        "startup opens a psycopg pool into ctx['db_pool']; jobs take connections from it and commit themselves.",
+        "get_redis_pool is also a FastAPI dependency; it raises 500 Background worker unavailable when Dragonfly cannot be reached, and some routes catch that to carry on without queueing.",
+        "Jobs accept **_kwargs so payloads left in Redis from older versions do not crash them; stable _job_id values coalesce duplicate requests."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/arq/tasks.py",
+          "symbol": "WorkerSettings",
+          "start_line": 2107,
+          "end_line": 2149,
+          "summary": "The worker configuration: functions, cron jobs, queue, concurrency, timeout and retries.",
+          "why": "The index of all background work."
+        },
+        {
+          "file": "src/backend/app/arq/tasks.py",
+          "symbol": "get_redis_pool",
+          "start_line": 2152,
+          "end_line": 2161,
+          "summary": "Creates the ARQ Redis pool, raising 500 when the queue is down.",
+          "why": "How routes enqueue jobs."
+        },
+        {
+          "file": "src/backend/app/arq/tasks.py",
+          "symbol": "reconcile_pending_transfers",
+          "start_line": 1075,
+          "end_line": 1135,
+          "summary": "Nightly sweep that resumes imagery transfers stalled mid-move.",
+          "why": "One of the two cron jobs."
+        }
+      ],
+      "connects_to": [
+        "imagery-upload",
+        "classification",
+        "processing",
+        "status-reconciliation",
+        "terrain",
+        "platform"
+      ],
+      "questions": [
+        "Which jobs run in the background?",
+        "What happens when the queue is unavailable?",
+        "How often does the ODM status sweep run?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    },
+    "platform": {
+      "what": "The platform layer is what every feature stands on: the FastAPI app with all routers mounted under settings.API_PREFIX (/api by default), configuration from environment variables, one psycopg connection per request from an async pool, shared enums, helpers for GeoJSON, e-mail and S3 URLs, and the test suite. The SQLAlchemy models in db/db_models.py exist only for Alembic migrations.",
+      "how_it_works": [
+        "get_application builds the app (redirect_slashes off, CORS, docs under /api/docs), includes the drone, project, classification, waypoint, user, task, GCP and public routers with prefix=api_prefix, mounts the frontend assets and, with Hanko, the SSO routers.",
+        "lifespan sets up a SIGUSR1 log-level toggle, Hanko auth and Sentry when configured, and opens the database pool for the requests.",
+        "get_db yields one connection per request, so all cursors of a request share one transaction; queries map rows straight into Pydantic models with class_row.",
+        "Settings (pydantic-settings) holds the database, S3, ODM, Dragonfly, auth and e-mail settings and derives URLs such as the ScaleODM webhook URL.",
+        "Tests live in src/backend/tests and src/backend/packages/drone-flightplan/tests; docs/dev explains setup, testing and production debugging."
+      ],
+      "start_here": [
+        {
+          "file": "src/backend/app/main.py",
+          "symbol": "get_application",
+          "start_line": 183,
+          "end_line": 252,
+          "summary": "Builds the FastAPI app and mounts every router under the API prefix.",
+          "why": "Read it to see every route module at once."
+        },
+        {
+          "file": "src/backend/app/db/database.py",
+          "symbol": "get_db",
+          "start_line": 24,
+          "end_line": 82,
+          "summary": "Request dependency that yields one pooled psycopg connection.",
+          "why": "Explains the one-transaction-per-request behaviour."
+        },
+        {
+          "file": "src/backend/app/config.py",
+          "symbol": "Settings",
+          "start_line": 90,
+          "end_line": 318,
+          "summary": "All configuration with defaults and derived values.",
+          "why": "Every environment variable starts here."
+        }
+      ],
+      "connects_to": [
+        "users",
+        "background-jobs",
+        "projects",
+        "tasks"
+      ],
+      "questions": [
+        "Under which prefix are the routes served?",
+        "How does a request get its database connection?",
+        "Where is configuration read from?"
+      ],
+      "prompt_version": "hand-written",
+      "written": "2026-11-02"
+    }
+  }
+}

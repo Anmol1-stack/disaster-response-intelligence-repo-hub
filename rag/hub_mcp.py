@@ -51,7 +51,8 @@ INSTRUCTIONS = (
 
 REPO_PROPERTY = {
     "type": "string",
-    "description": "Code base: 'ushahidi' (default), 'tasking_manager' or 'self' (this hub). hub_repos lists them.",
+    "description": "Code base: 'ushahidi' (default), 'tasking_manager', 'drone_tm', 'field_tm' or 'self' (this hub). "
+                   "hub_repos lists them.",
 }
 
 TOOLS = [

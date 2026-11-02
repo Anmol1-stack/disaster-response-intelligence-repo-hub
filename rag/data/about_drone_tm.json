@@ -1,0 +1,152 @@
+{
+  "repo": "drone_tm",
+  "label": "HOT Drone Tasking Manager",
+  "short": "Drone TM",
+  "tagline": "Coordinating community drone pilots to capture fresh aerial imagery after a disaster",
+  "summary": "The Humanitarian OpenStreetMap Team's tool for community drone mapping: a project creator draws the affected area and splits it into task areas, local pilots request a task and download a flight plan for their drone, fly it and upload the photos, and the platform checks the imagery and processes it with OpenDroneMap into orthophotos and elevation models for responders.",
+  "facts": [
+    "The HOT Drone Tasking Manager (DroneTM) is the Humanitarian OpenStreetMap Team's open-source platform (AGPL-3.0) for community drone mapping: a project's area is split into tasks, a drone pilot requests a task (the project creator may have to approve the request), downloads a flight plan for their drone, flies it and uploads the photos, and the imagery is processed into maps such as orthophotos.",
+    "The indexed code is the FastAPI backend in src/backend: domain folders under app/ (projects, tasks, users, waypoints, drones, gcp, images) with *_routes.py handlers, *_logic.py business logic and *_schemas.py Pydantic models that run raw SQL through an async psycopg pool on PostgreSQL/PostGIS; background jobs run in an ARQ worker (app/arq/tasks.py); flight plans come from the drone-flightplan package in src/backend/packages; the React frontend is not indexed.",
+    "A task's state is the latest row of the append-only task_events table (State in app/db/enums.py, for example UNLOCKED, LOCKED, FULLY_FLOWN, HAS_IMAGERY, READY_FOR_PROCESSING and IMAGE_PROCESSING_STARTED, FINISHED or FAILED); photos go from the browser straight to S3 through presigned multipart uploads, are checked and matched to tasks by the worker, and are processed by ScaleODM, whose status is reconciled from a webhook, when a project page is opened and by a 30-minute cron job."
+  ],
+  "highlights": [
+    {
+      "icon": "ph-polygon",
+      "color": "#60a5fa",
+      "title": "Projects and task areas",
+      "text": "An area of interest is drawn or uploaded, split into square task areas and given flight settings such as altitude, overlap and terrain following."
+    },
+    {
+      "icon": "ph-lock-key",
+      "color": "#fbbf24",
+      "title": "Requesting and flying tasks",
+      "text": "A pilot requests a task, the creator approves or rejects it when approval is required, and every change is a new row in the task event log."
+    },
+    {
+      "icon": "ph-path",
+      "color": "#a78bfa",
+      "title": "Flight plans for many drones",
+      "text": "Waypoint or wayline missions for DJI, Potensic, Litchi and QGroundControl, with terrain following from a GLO-30, JAXA or uploaded elevation model."
+    },
+    {
+      "icon": "ph-check-square",
+      "color": "#2dd4bf",
+      "title": "Imagery upload and checks",
+      "text": "Photos go to S3 in resumable multipart uploads; the worker reads EXIF, flags duplicates, rejects blurry or tilted shots and matches each photo to a task."
+    },
+    {
+      "icon": "ph-cpu",
+      "color": "#4ade80",
+      "title": "Processing with OpenDroneMap",
+      "text": "Verified task imagery is sent to ScaleODM; finished orthophotos are reconciled, converted for the web and handed to OpenAerialMap."
+    },
+    {
+      "icon": "ph-users-three",
+      "color": "#f472b6",
+      "title": "Users, roles and approvals",
+      "text": "HOT single sign-on (Hanko) or Google login, project creator, drone pilot and regulator roles, and regulator approval of projects by e-mail."
+    }
+  ],
+  "flow": [
+    {
+      "icon": "ph-siren",
+      "color": "#f472b6",
+      "title": "Activation",
+      "text": "A disaster area needs fresh imagery and a project is created over it"
+    },
+    {
+      "icon": "ph-grid-four",
+      "color": "#60a5fa",
+      "title": "Task areas",
+      "text": "The area is split into tasks that one drone flight can cover"
+    },
+    {
+      "icon": "ph-path",
+      "color": "#a78bfa",
+      "title": "Flight plan",
+      "text": "A pilot gets a task and downloads a flight plan for their drone"
+    },
+    {
+      "icon": "ph-check-square",
+      "color": "#fbbf24",
+      "title": "Upload",
+      "text": "The photos are uploaded, checked and matched to their task"
+    },
+    {
+      "icon": "ph-map-trifold",
+      "color": "#4ade80",
+      "title": "Maps",
+      "text": "OpenDroneMap stitches the imagery into orthophotos for responders"
+    }
+  ],
+  "sample_questions": [
+    {
+      "question": "How does a drone pilot request a task, and when does the project creator have to approve it?",
+      "short": "How is a task requested and approved?",
+      "category": "Tasks",
+      "icon": "ph-lock-key",
+      "color": "amber"
+    },
+    {
+      "question": "How is a flight plan generated for a task, and which file formats can a pilot download it in?",
+      "short": "How is a flight plan generated?",
+      "category": "Flight plans",
+      "icon": "ph-path",
+      "color": "violet"
+    },
+    {
+      "question": "Which checks does ImageClassifier run on an uploaded photo before it is assigned to a task?",
+      "short": "Which photo checks run?",
+      "category": "Imagery",
+      "icon": "ph-check-square",
+      "color": "green"
+    },
+    {
+      "question": "How does a large photo upload reach S3 without the file passing through the backend?",
+      "short": "How do photo uploads reach S3?",
+      "category": "Upload",
+      "icon": "ph-lightning",
+      "color": "teal"
+    },
+    {
+      "question": "How does the backend learn that a ScaleODM processing job has finished or failed?",
+      "short": "How is ODM status reconciled?",
+      "category": "Processing",
+      "icon": "ph-cpu",
+      "color": "blue"
+    },
+    {
+      "question": "How is a project's area split into square task areas when a project is created?",
+      "short": "How is an area split into tasks?",
+      "category": "Projects",
+      "icon": "ph-polygon",
+      "color": "pink"
+    }
+  ],
+  "incidents": [
+    {
+      "label": "Photos stuck classifying",
+      "text": "Uploaded photos stay in the classifying state and are never assigned to a task"
+    },
+    {
+      "label": "Processing never ends",
+      "text": "A task has shown image processing started for days although ScaleODM finished the job"
+    },
+    {
+      "label": "Flight plan answers 409",
+      "text": "Downloading a flight plan for a terrain-following project fails with 409 MISSING_TERRAIN_DEM"
+    },
+    {
+      "label": "Pilot cannot unlock",
+      "text": "A pilot cannot unlock the task they locked, the API answers 403"
+    }
+  ],
+  "code_map_examples": "ImageClassifier, TaskSplitter, DbProject",
+  "search_examples": [
+    "How does a pilot request a task?",
+    "Where is the DJI flight plan KMZ written?",
+    "What does classify_single_image reject?",
+    "How are photos uploaded to S3?",
+    "Which job reconciles ODM processing status?"
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "repo": "drone_tm",
+  "commit": "ad728fa12a523a96a7500e078a7357e8b0be5730",
+  "note": "24 developer questions about the HOT Drone Tasking Manager backend (FastAPI), written by reading the pinned checkout: each question was answered first from the code and 'relevant' lists only the files whose function, method, class or section contains that answer. A retrieved chunk counts as correct when its source file is in 'relevant'; paths are relative to the drone-tm repository root and were checked against the pinned commit.",
+  "questions": [
+    {
+      "category": "API & routes",
+      "question": "Under which URL prefix are all the API routers mounted, and which function in main.py includes them?",
+      "relevant": [
+        "src/backend/app/main.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "Which endpoint does the frontend call to move a task through its workflow (request, approve, mark as flown, unlock), and how does the backend pick what to do from the request body?",
+      "relevant": [
+        "src/backend/app/tasks/task_routes.py",
+        "src/backend/app/tasks/task_logic.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "What does the upload-task-boundaries endpoint do with the uploaded GeoJSON, and what is queued in the background afterwards?",
+      "relevant": [
+        "src/backend/app/projects/project_routes.py",
+        "src/backend/app/projects/project_logic.py",
+        "src/backend/app/projects/project_deps.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "Which endpoint returns the flight plan file for one task, and what does it answer when a terrain-following project has no DEM yet?",
+      "relevant": [
+        "src/backend/app/waypoints/waypoint_routes.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "How can an API call name a project by its slug instead of its UUID?",
+      "relevant": [
+        "src/backend/app/projects/project_deps.py",
+        "src/backend/app/tasks/task_routes.py",
+        "src/backend/app/projects/project_schemas.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "How does the browser upload a large photo in parts, and which endpoints start, sign, complete and resume a multipart upload?",
+      "relevant": [
+        "src/backend/app/projects/project_routes.py",
+        "src/backend/app/s3.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "What is the difference between the login_required and login_dependency dependencies, and how do they change when AUTH_PROVIDER is hanko?",
+      "relevant": [
+        "src/backend/app/users/user_deps.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "How are the access and refresh tokens created and verified when a user signs in with Google?",
+      "relevant": [
+        "src/backend/app/users/user_logic.py",
+        "src/backend/app/users/user_routes.py",
+        "src/backend/app/users/auth.py",
+        "src/backend/app/users/user_deps.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "Who is allowed to delete a project, and how does check_permissions combine IsSuperUser and IsProjectCreator?",
+      "relevant": [
+        "src/backend/app/users/permissions.py",
+        "src/backend/app/projects/project_routes.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "How is a regulator invited to review a project, and how does the regulator approve or reject it?",
+      "relevant": [
+        "src/backend/app/projects/project_routes.py",
+        "src/backend/app/projects/project_logic.py",
+        "src/backend/app/utils.py",
+        "src/backend/app/users/user_routes.py"
+      ]
+    },
+    {
+      "category": "Task & flight flow",
+      "question": "When a pilot requests a task, when is it locked straight away and when does it wait for the project creator's approval?",
+      "relevant": [
+        "src/backend/app/tasks/task_logic.py"
+      ]
+    },
+    {
+      "category": "Task & flight flow",
+      "question": "How is a task's current state worked out when the tasks table has no state column?",
+      "relevant": [
+        "src/backend/app/tasks/task_logic.py",
+        "src/backend/app/tasks/task_schemas.py",
+        "src/backend/app/db/enums.py"
+      ]
+    },
+    {
+      "category": "Task & flight flow",
+      "question": "What happens when a task is unlocked or reverted, and how do several reverts in a row walk back through the event history?",
+      "relevant": [
+        "src/backend/app/tasks/task_logic.py"
+      ]
+    },
+    {
+      "category": "Task & flight flow",
+      "question": "How does the flight plan generator turn overlap, altitude and ground sampling distance into photo spacing and drone speed?",
+      "relevant": [
+        "src/backend/packages/drone-flightplan/drone_flightplan/calculate_parameters.py",
+        "src/backend/packages/drone-flightplan/drone_flightplan/waypoints.py"
+      ]
+    },
+    {
+      "category": "Task & flight flow",
+      "question": "How does terrain following set waypoint altitudes from an elevation model and then thin the waypoints into waylines?",
+      "relevant": [
+        "src/backend/packages/drone-flightplan/drone_flightplan/create_flightplan.py",
+        "src/backend/packages/drone-flightplan/drone_flightplan/add_elevation_from_dem.py",
+        "src/backend/packages/drone-flightplan/drone_flightplan/terrain_following_waylines.py"
+      ]
+    },
+    {
+      "category": "Models & data",
+      "question": "What are the values of the State enum for tasks, and which of them mean that imagery is present?",
+      "relevant": [
+        "src/backend/app/db/enums.py"
+      ]
+    },
+    {
+      "category": "Models & data",
+      "question": "Which statuses can an uploaded photo have in project_images, and where does a photo become invalid_exif or duplicate?",
+      "relevant": [
+        "src/backend/app/db/enums.py",
+        "src/backend/app/arq/tasks.py",
+        "src/backend/app/images/image_logic.py",
+        "src/backend/app/images/image_classification.py"
+      ]
+    },
+    {
+      "category": "Models & data",
+      "question": "How is a new project row inserted, and what happens when a project with the same name already exists?",
+      "relevant": [
+        "src/backend/app/projects/project_schemas.py"
+      ]
+    },
+    {
+      "category": "Imagery & integrations",
+      "question": "Which quality checks does ImageClassifier.classify_single_image apply, and which thresholds decide that a photo is blurry or not pointing down?",
+      "relevant": [
+        "src/backend/app/images/image_classification.py"
+      ]
+    },
+    {
+      "category": "Imagery & integrations",
+      "question": "How are photos taken during takeoff and landing detected and rejected after classification?",
+      "relevant": [
+        "src/backend/app/images/flight_tail_removal.py",
+        "src/backend/app/arq/tasks.py"
+      ]
+    },
+    {
+      "category": "Imagery & integrations",
+      "question": "How is a project's terrain model fetched from Copernicus GLO-30 or JAXA when a terrain-following project is created?",
+      "relevant": [
+        "src/backend/app/dem/glo30.py",
+        "src/backend/app/jaxa/upload_dem.py",
+        "src/backend/app/projects/project_routes.py"
+      ]
+    },
+    {
+      "category": "Background jobs & processing",
+      "question": "Which functions and cron jobs does the ARQ WorkerSettings register, and how often does the ODM status sweep run?",
+      "relevant": [
+        "src/backend/app/arq/tasks.py"
+      ]
+    },
+    {
+      "category": "Background jobs & processing",
+      "question": "How does the backend find out that a ScaleODM job finished or failed, and what does the webhook contribute?",
+      "relevant": [
+        "src/backend/app/public_routes.py",
+        "src/backend/app/projects/project_logic.py",
+        "src/backend/app/arq/tasks.py",
+        "docs/decisions/0006-processing-status-reconciliation.md"
+      ]
+    },
+    {
+      "category": "Background jobs & processing",
+      "question": "What happens when a task is marked as verified, and how are its photos moved into the folder that ODM reads?",
+      "relevant": [
+        "src/backend/app/projects/classification_routes.py",
+        "src/backend/app/arq/tasks.py",
+        "src/backend/app/images/image_classification.py"
+      ]
+    }
+  ]
+}

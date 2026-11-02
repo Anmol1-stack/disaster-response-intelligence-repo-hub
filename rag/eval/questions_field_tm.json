@@ -1,0 +1,193 @@
+{
+  "repo": "field_tm",
+  "commit": "438e50ba21c31a1ff0775779d4794fca3cc7580c",
+  "note": "24 developer questions about the HOT Field Tasking Manager backend (Litestar + HTMX), written by reading the pinned checkout: each question was answered first from the code and 'relevant' lists only the files whose function, method, class or text contains that answer. A retrieved chunk counts as correct when its source file is in 'relevant'; paths are relative to the field-tm repository root and were checked against the pinned commit.",
+  "questions": [
+    {
+      "category": "API & routes",
+      "question": "Which routers does create_app register, and under which path are the HTMX pages and fragments served?",
+      "relevant": [
+        "src/backend/app/main.py",
+        "src/backend/app/htmx/htmx_routes.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "Which endpoint tests ODK Central credentials, and how does it check that they work?",
+      "relevant": [
+        "src/backend/app/central/central_routes.py",
+        "src/backend/app/central/central_crud.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "What does POST /projects/create do with the submitted form, and how are a duplicate project name or a too-large area reported back?",
+      "relevant": [
+        "src/backend/app/htmx/project_create/project_create_submit_routes.py",
+        "src/backend/app/projects/project_services.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "Which route returns the QR code that mappers scan, and what does the QR code contain for an ODK project?",
+      "relevant": [
+        "src/backend/app/htmx/project_detail_routes.py",
+        "src/backend/app/projects/project_crud.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "How does GET /projects/{project_id}/export/geojson get the collected survey data out of QFieldCloud?",
+      "relevant": [
+        "src/backend/app/htmx/project_detail_routes.py",
+        "src/backend/app/qfield/qfield_crud.py"
+      ]
+    },
+    {
+      "category": "API & routes",
+      "question": "How can a manager reuse the area of interest of an existing HOT Tasking Manager project when creating a Field-TM project?",
+      "relevant": [
+        "src/backend/app/htmx/setup_steps/setup_step_validate_routes.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "What is the difference between the project_manager and mapper dependencies, and how does check_access decide?",
+      "relevant": [
+        "src/backend/app/auth/roles.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "Why does every request act as an admin user when DEBUG is true or AUTH_PROVIDER is disabled?",
+      "relevant": [
+        "src/backend/app/auth/auth_deps.py",
+        "src/backend/app/main.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "How is a user's sub built from the login provider, and where is the users row created or updated after login?",
+      "relevant": [
+        "src/backend/app/auth/auth_deps.py",
+        "src/backend/app/auth/user_crud.py",
+        "src/backend/app/auth/auth_routes.py"
+      ]
+    },
+    {
+      "category": "Permissions & authentication",
+      "question": "Who is allowed to delete a project, and what happens to its ODK Central or QFieldCloud project when it is deleted?",
+      "relevant": [
+        "src/backend/app/htmx/project_detail_routes.py",
+        "src/backend/app/projects/project_services.py"
+      ]
+    },
+    {
+      "category": "Project setup flow",
+      "question": "How is the OSM data extract for a project downloaded from raw-data-api, and what happens when OSM has no data in the area?",
+      "relevant": [
+        "src/backend/app/projects/project_services.py",
+        "src/backend/app/projects/project_crud.py"
+      ]
+    },
+    {
+      "category": "Project setup flow",
+      "question": "Which splitting algorithms does split_aoi support, and which one is implemented but disabled?",
+      "relevant": [
+        "src/backend/app/projects/project_services.py",
+        "src/backend/packages/area-splitter/area_splitter/__init__.py"
+      ]
+    },
+    {
+      "category": "Project setup flow",
+      "question": "Why does the task split on the setup page run as a background task, and how does the page learn that it has finished or failed?",
+      "relevant": [
+        "src/backend/app/htmx/setup_steps/setup_step_split_routes.py",
+        "src/backend/app/htmx/setup_steps/setup_step_split_background.py"
+      ]
+    },
+    {
+      "category": "Project setup flow",
+      "question": "What does finalize_odk_project create in ODK Central, and in which order, when a project is published?",
+      "relevant": [
+        "src/backend/app/projects/project_services.py",
+        "src/backend/app/central/central_crud.py"
+      ]
+    },
+    {
+      "category": "Project setup flow",
+      "question": "How does the simple project flow choose the splitting algorithm and the number of buildings per task?",
+      "relevant": [
+        "src/backend/app/htmx/project_create/project_create_simple_flow.py"
+      ]
+    },
+    {
+      "category": "Project setup flow",
+      "question": "How are task assignments saved, and what stops two managers saving at the same time from overwriting each other?",
+      "relevant": [
+        "src/backend/app/projects/project_services.py",
+        "src/backend/app/htmx/assignment/assignment_routes.py"
+      ]
+    },
+    {
+      "category": "Models & data",
+      "question": "Which columns of the projects table hold GeoJSON, and how does DbProject.update write them?",
+      "relevant": [
+        "src/backend/app/db/models.py"
+      ]
+    },
+    {
+      "category": "Models & data",
+      "question": "What are the values of the ProjectStatus, ProjectRole and FieldMappingApp enums?",
+      "relevant": [
+        "src/backend/app/db/enums.py"
+      ]
+    },
+    {
+      "category": "Models & data",
+      "question": "How does stamp_missing_task_ids give every task area a stable task_id?",
+      "relevant": [
+        "src/backend/app/helpers/geometry_utils.py"
+      ]
+    },
+    {
+      "category": "Models & data",
+      "question": "How is a project's ODK Central password encrypted before it is stored and decrypted when it is read?",
+      "relevant": [
+        "src/backend/app/central/central_schemas.py",
+        "src/backend/app/config.py"
+      ]
+    },
+    {
+      "category": "Services & integrations",
+      "question": "How does create_qfield_project exchange files with the QGIS wrapper service through the qgis_jobs table?",
+      "relevant": [
+        "src/backend/app/qfield/qfield_crud.py",
+        "docs/decisions/0006-db-shared-state-qgis-jobs.md"
+      ]
+    },
+    {
+      "category": "Services & integrations",
+      "question": "Which fields does append_field_mapping_fields add to an uploaded XLSForm, and how is the form changed for QField?",
+      "relevant": [
+        "src/backend/packages/osm-fieldwork/osm_fieldwork/update_xlsform.py",
+        "src/backend/packages/osm-fieldwork/osm_fieldwork/form_components/mandatory_fields.py"
+      ]
+    },
+    {
+      "category": "Services & integrations",
+      "question": "How does Field-TM find OpenAerialMap imagery for a project and have it packaged as an MBTiles basemap?",
+      "relevant": [
+        "src/backend/app/helpers/basemap_services.py",
+        "src/backend/app/htmx/basemap/basemap_routes.py"
+      ]
+    },
+    {
+      "category": "Background work",
+      "question": "Why is background work started with background_tasks.spawn instead of asyncio.create_task?",
+      "relevant": [
+        "src/backend/app/helpers/background_tasks.py"
+      ]
+    }
+  ]
+}

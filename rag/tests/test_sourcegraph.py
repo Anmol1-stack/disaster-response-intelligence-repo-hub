@@ -240,6 +240,26 @@ def test_scope_filter_matches_the_indexed_directories():
     assert scope_filter() == "file:^(app|bootstrap|config|docs|routes|src)/"
 
 
+def test_scope_filter_uses_the_searched_repository_folders():
+    # before 2026-11-02 every repository got Ushahidi's folders, which left the Tasking Manager's backend/ out
+    assert scope_filter("github.com/hotosm/tasking-manager") == "file:^(backend|docs)/"
+    assert scope_filter("github.com/hotosm/drone-tm") == "file:^(docs|src/backend)/"
+    assert scope_filter("github.com/someone/unknown") == scope_filter()
+
+
+def test_a_repository_sourcegraph_does_not_index_gets_a_clear_warning():
+    class UnknownRepository(CountingClient):
+        def search(self, query, display=20, pattern_type="keyword"):
+            reply = super().search(query, display, pattern_type)
+            reply["alerts"] = ["No repositories found"]
+            return reply
+
+    result = search_question("where is lock_task", k=5, client=UnknownRepository(), repo="github.com/hotosm/drone-tm")
+
+    assert result["results"] == []
+    assert "sourcegraph.com does not index github.com/hotosm/drone-tm" in result["warning"]
+
+
 def test_capitalised_phrases_become_exact_searches():
     assert extract_phrases("How does the system check whether a user has Manage Posts permission?") == ["Manage Posts"]
     assert extract_phrases("Show me the code") == []

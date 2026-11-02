@@ -11,6 +11,8 @@ rag/chroma_db/
 chroma_db/
 ushahidi/
 tasking-manager/
+drone-tm/
+field-tm/
 
 # IDE and OS files
 .vscode/

@@ -570,6 +570,8 @@ DEFAULTS = {
 REPOSITORY_NAMES = {
     "ushahidi": "the Ushahidi crisis-mapping platform",
     "tasking_manager": "the HOT Tasking Manager (humanitarian OpenStreetMap mapping coordination)",
+    "drone_tm": "the HOT Drone Tasking Manager (drone imagery collection for disaster mapping)",
+    "field_tm": "the HOT Field Tasking Manager (coordinated field data collection in crises)",
     "self": "this project's own code",
 }
 

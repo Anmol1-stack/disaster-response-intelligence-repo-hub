@@ -342,8 +342,9 @@ def test_the_tasking_manager_benchmark_is_well_formed():
 
 def test_repository_configuration(monkeypatch, tmp_path):
     names = [name for name, *_ in config.clone_targets()]
-    assert names == ["ushahidi", "tasking_manager"]                           # "self" is HEAD: never cloned
-    assert config.REPOS["self"]["hidden"] is True and config.visible_repos() == ["ushahidi", "tasking_manager"]
+    assert names == ["ushahidi", "tasking_manager", "drone_tm", "field_tm"]   # "self" is HEAD: never cloned
+    assert config.REPOS["self"]["hidden"] is True
+    assert config.visible_repos() == ["ushahidi", "tasking_manager", "drone_tm", "field_tm"]
     assert config.REPOS["tasking_manager"]["framework"] == "fastapi" and "migrations" in config.REPOS["tasking_manager"]["exclude_dirs"]
     monkeypatch.setenv("DEMO_PATH", str(tmp_path))
     assert config.checkout_path("DEMO_PATH", "demo") == tmp_path

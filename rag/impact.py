@@ -194,15 +194,21 @@ def endpoints_reaching(catalog, target, callers):
     return [{**e, "via": ""} for e in direct] + via
 
 
-def test_texts(root, pattern="*.php"):
-    """{relative path: text} of the repository's test files matching `pattern` (PHP unit tests, Behat .feature files), read once."""
+def test_texts(root, pattern="*.php", dirs=("tests",)):
+    """
+    {relative path: text} of the repository's test files matching `pattern` (PHP unit tests, Behat
+    .feature files), read once. `dirs`: the repository's test folders (config "test_dirs"; tests/ by
+    default, src/backend/tests for the Drone and Field Tasking Managers).
+    """
 
-    key = (str(root), pattern)
+    key = (str(root), pattern, tuple(dirs))
     with _LOCK:
         if key not in _TESTS:
             texts = {}
-            tests = Path(root) / "tests"
-            if tests.is_dir():
+            for folder in dirs:
+                tests = Path(root) / folder
+                if not tests.is_dir():
+                    continue
                 for path in sorted(tests.rglob(pattern)):
                     try:
                         texts[str(path.relative_to(root))] = path.read_text(encoding="utf-8", errors="replace")
@@ -212,7 +218,7 @@ def test_texts(root, pattern="*.php"):
         return _TESTS[key]
 
 
-def tests_mentioning(root, class_name, method, pattern="*.php"):
+def tests_mentioning(root, class_name, method, pattern="*.php", dirs=("tests",)):
     """
     Test files naming the class; "both" when they also name the method. A
     class-less target (a Python module-level function) is looked up by its
@@ -224,7 +230,7 @@ def tests_mentioning(root, class_name, method, pattern="*.php"):
     class_word = re.compile(r"\b" + re.escape(class_name) + r"\b") if class_name else None
     method_word = re.compile(r"\b" + re.escape(method) + r"\b") if method else None
     found = []
-    for path, text in test_texts(root, pattern).items():
+    for path, text in test_texts(root, pattern, dirs).items():
         if class_word and class_word.search(text):
             found.append({"file": path, "mentions": "both" if method_word and method_word.search(text) else "class"})
         elif not class_word and method_word.search(text):
@@ -285,8 +291,8 @@ def assess_risk(callers, endpoints, tests, history):
     return level, reasons
 
 
-def analyze(target, chunks, catalog, root, repo, languages=("php",)):
-    """The impact report for one chunk (its metadata as stored in the index). `languages`: the repository's, for its test files."""
+def analyze(target, chunks, catalog, root, repo, languages=("php",), test_dirs=("tests",)):
+    """The impact report for one chunk (its metadata as stored in the index). `languages` / `test_dirs`: the repository's, for its test files."""
 
     relations = class_relations(root, (c.get("source") for c in chunks)) if root and Path(root).is_dir() else {}
     callers = find_callers(target, chunks, relations)
@@ -294,7 +300,7 @@ def analyze(target, chunks, catalog, root, repo, languages=("php",)):
     tests = []
     if root and Path(root).is_dir():
         pattern = "*.py" if "python" in (languages or ()) and "php" not in (languages or ()) else "*.php"
-        tests = tests_mentioning(root, target.get("class"), target.get("method"), pattern) + features_requesting(root, endpoints)
+        tests = tests_mentioning(root, target.get("class"), target.get("method"), pattern, tuple(test_dirs)) + features_requesting(root, endpoints)
     history = file_history(repo, target.get("source"))
     level, reasons = assess_risk(callers, endpoints, tests, history)
     possible = [c for c in callers if c["certainty"] == "possible"]

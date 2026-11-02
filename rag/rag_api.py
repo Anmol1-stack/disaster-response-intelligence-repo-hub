@@ -716,7 +716,8 @@ def impact_of(file, start_line, repo=None):
         catalog = {"endpoints": []}
 
     return {"repo": repo, **impact.analyze(target, metadata, catalog, config.REPOS[repo]["path"], repo,
-                                           tuple(config.REPOS[repo].get("languages") or ("php",)))}
+                                           tuple(config.REPOS[repo].get("languages") or ("php",)),
+                                           tuple(config.REPOS[repo].get("test_dirs") or ("tests",)))}
 
 
 def file_history(file, repo=None):
@@ -1475,7 +1476,10 @@ def repo_file_allowed(relative, info):
 
     top_level_ok = len(parts) == 1 and "." in allowed
 
-    if not top_level_ok and parts[0] not in allowed:
+    # a nested entry ("src/backend") allows the files below it, as chunking.find_files indexes them
+    nested_ok = any("/".join(parts[:k]) in allowed for k in range(2, len(parts)))
+
+    if not top_level_ok and parts[0] not in allowed and not nested_ok:
 
         return False
 

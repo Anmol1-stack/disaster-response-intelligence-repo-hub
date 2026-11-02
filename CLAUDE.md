@@ -13,6 +13,10 @@ This project's own code is indexed as a second repository, `self`. Since
 2026-10-29 the HOT Tasking Manager (Python/FastAPI, humanitarian OpenStreetMap
 mapping coordination) is a third one, `tasking_manager`, pinned at
 `config.TASKING_MANAGER_COMMIT` (checkout `tasking-manager/`, gitignored, read-only).
+Since 2026-11-02 two more HOT code bases used after disasters are indexed the same way: `drone_tm` (Drone Tasking Manager,
+FastAPI) and `field_tm` (Field Tasking Manager, Litestar), checkouts `drone-tm/` and `field-tm/` (gitignored, read-only),
+pinned at `config.DRONE_TM_COMMIT` / `config.FIELD_TM_COMMIT`; their backends live in `src/backend` (nested include folder,
+`python_root`, `test_dirs` in `config.REPOS`). See docs/more-repositories.md.
 The API and CLI take `?repo=` / `--repo`; the web page keeps showing Ushahidi
 only until `UI_REPO_PICKER=1` (Anmol's decision: hidden on localhost and live
 until he says otherwise). FastAPI backend, vanilla-JS UI without a build step,
@@ -84,6 +88,7 @@ docs/                     design notes: sourcegraph, prompt-engineering, rag-arc
                           responsible-ai, ai-tooling
 ushahidi/                 pinned upstream checkout (gitignored, read-only)
 tasking-manager/          pinned HOT Tasking Manager checkout (gitignored, read-only; /data/tasking-manager in Docker)
+drone-tm/ field-tm/       pinned HOT Drone / Field Tasking Manager checkouts (gitignored, read-only; /data/... in Docker)
 ```
 
 The live index (since 2026-10-25) uses the fine-tuned embedding model
@@ -178,7 +183,7 @@ The Docker form for the first two is in `docs/rag-architecture-analysis.md`
 - Git: push only to `origin` (Anmol1-stack). The `team` remote
   (manyaagarwal23) is read-only; never push there.
 - Write outputs to `reports/` or `docs/`, not only to the terminal or `/tmp`.
-- Treat `ushahidi/` and `tasking-manager/` as read-only: the benchmarks' ground truth is pinned to them.
+- Treat `ushahidi/`, `tasking-manager/`, `drone-tm/` and `field-tm/` as read-only: the benchmarks' ground truth is pinned to them.
 - The repository picker stays off (`UI_REPO_PICKER` unset) on localhost and on the live site until Anmol asks
   for it; never turn it on in a deployment on your own. Since 2026-10-30 the dev container `drih-app` on localhost runs with `UI_REPO_PICKER=1` and `UI_HIDDEN_FEATURES=` (Anmol asked to see the picker and every feature there); the live site is still off/hidden.
 - Since 2026-10-29 the page hides the Investigate tab, the Scenarios tab and the Concept Map's explanation pages
