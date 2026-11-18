@@ -1,0 +1,20 @@
+== before
+79ad4a2 deploy: update_server.sh, the in-place server update (build while serving, smoke test, switch, page switches)
+/dev/root        19G  8.2G   11G  45% /
+disaster-response-rag-rag-1 Up 8 minutes (healthy) c34a940c24ea
+== update
+79ad4a2 deploy: update_server.sh, the in-place server update (build while serving, smoke test, switch, page switches)
+== page switches in .env
+UI_REPO_PICKER=1
+UI_HIDDEN_FEATURES=none
+== build (the old container keeps serving)
+#17 DONE 0.0s
+ Image disaster-response-rag Built 
+== smoke test of the new image
+ok: 7 MCP tools, 5 repositories configured
+== switch over
+ Container disaster-response-rag-rag-1 Recreated 
+ Container disaster-response-rag-rag-1 Starting 
+ Container disaster-response-rag-rag-1 Started 
+healthy after about 15 s
+exit 0 (attempt 1)

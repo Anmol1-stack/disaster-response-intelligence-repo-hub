@@ -1,0 +1,10 @@
+[seed] uploading rag/chroma_db (222M)
+[seed] replacing the server's database
+ Container disaster-response-rag-rag-1 Stopping 
+ Container disaster-response-rag-rag-1 Stopped 
+ Container disaster-response-rag-rag-run-88aded8e8ad5 Creating 
+ Container disaster-response-rag-rag-run-88aded8e8ad5 Created 
+ Container disaster-response-rag-rag-1 Starting 
+ Container disaster-response-rag-rag-1 Started 
+[seed] database ready
+exit 0

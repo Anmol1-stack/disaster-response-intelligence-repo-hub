@@ -1,0 +1,152 @@
+INFO desktop viewport 1440x900, console capture: BiDi
+PASS stats loaded | 13128 chunks
+PASS no sidebar status box, no input hints under the Ask bar, no Insights tab
+PASS page sends its CSP (script nonce, no inline handlers, frame-ancestors 'self'), nosniff and no-referrer | default-src 'self'; script-src 'self' 'nonce-vErQaxMoTK2mj8RYCobgeA' https://cdn.jsdelivr.net/npm/marked@15.0.…
+PASS pinned CDN libraries loaded through their integrity checks (marked, DOMPurify, mermaid, highlight.js, Phosphor) | scripts marked, DOMPurify, mermaid, hljs | phosphor sheets [True, True] font '"Phosphor"' | all sha384: True
+PASS 6 question cards
+PASS hero shows only the title (no badge, description, repository chips or number tiles)
+PASS no repository dropdowns: Ask and Code Search always search Ushahidi
+PASS model select lists the /api/stats models | default · qwen3.8-27b | qwen3.8-27b | gpt-oss-20b | gpt-oss-120b
+INFO screenshot reports/ui-check-live-2026-11-18/ui-home.png
+PASS light theme applied
+INFO screenshot reports/ui-check-live-2026-11-18/ui-home-light.png
+PASS dark theme restored
+PASS '/' focuses the search box
+PASS repository picker shown (UI_REPO_PICKER on)
+PASS picker offers more than one code base | ushahidi, tasking_manager, drone_tm, field_tm
+PASS picker lists every indexed code base | ['ushahidi', 'tasking_manager', 'drone_tm', 'field_tm'] vs indexed ['ushahidi', 'tasking_manager', 'drone_tm', 'field_tm']
+PASS picking tasking_manager redraws the sample questions | first card: 'How does a mapper lock a task before working on it, and what is written to the task history?'
+PASS hero names the picked code base (tasking_manager) | Understand Tasking Manager
+in seconds, not days.
+PASS catalog reloaded for tasking_manager | 198 endpoints
+PASS Repository tab describes tasking_manager | HOT Tasking Manager
+Coordinating volunteer mapping on OpenStreetMap after a disa
+INFO screenshot reports/ui-check-live-2026-11-18/ui-repo-tasking_manager.png
+PASS Test Dataset tab lists tasking_manager's benchmark
+PASS picking drone_tm redraws the sample questions | first card: 'How does a drone pilot request a task, and when does the project creator have to approve it?'
+PASS hero names the picked code base (drone_tm) | Understand Drone TM
+in seconds, not days.
+PASS catalog reloaded for drone_tm | 93 endpoints
+PASS Repository tab describes drone_tm | HOT Drone Tasking Manager
+Coordinating community drone pilots to capture fresh a
+INFO screenshot reports/ui-check-live-2026-11-18/ui-repo-drone_tm.png
+PASS Test Dataset tab lists drone_tm's benchmark
+PASS picking field_tm redraws the sample questions | first card: 'How does POST /projects/create-simple create a QField project in the background, and how does the page know when it is ready?'
+PASS hero names the picked code base (field_tm) | Understand Field TM
+in seconds, not days.
+PASS catalog reloaded for field_tm | 71 endpoints
+PASS Repository tab describes field_tm | HOT Field Tasking Manager
+Coordinating field data collection on the ground after
+INFO screenshot reports/ui-check-live-2026-11-18/ui-repo-field_tm.png
+PASS Test Dataset tab lists field_tm's benchmark
+PASS switching back restores the Ushahidi cards
+PASS Code Search has no local-index column (Sourcegraph only)
+PASS Sourcegraph panel answered within 60 s (results) | 0.5 s | 2 shown · 2 matches server 87 ms total 396 ms Open in Sourcegraph
+PASS formulated Sourcegraph query shown | repo:^github\.com/ushahidi/platform$@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382 file:^(app|bootstrap|config|docs
+PASS Sourcegraph deep link pinned to the indexed commit | https://sourcegraph.com/github.com/ushahidi/platform@78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/-/blob/src/Ushahidi/Modules/V5/Policies/CollectionPostPolicy.php?L19:7-19:27
+INFO screenshot reports/ui-check-live-2026-11-18/ui-sourcegraph.png
+INFO screenshot reports/ui-check-live-2026-11-18/ui-codesearch.png
+PASS Code Search panel spans the page (single column)
+PASS light theme applied on Code Search
+INFO screenshot reports/ui-check-live-2026-11-18/ui-codesearch-light.png
+PASS Sourcegraph switch off: panel dimmed, off message shown, remembered | localStorage='off'
+PASS Sourcegraph switch back on
+PASS API still searches the second repository ('self') on request | 3 results, first docs/rag-architecture-analysis.md
+PASS API catalog lists the route-file endpoints | 215 rows | 215 of 215 endpoints
+134 need a login
+17 route files
+214 linked to code
+PASS catalog rows link to handler code and route lines on GitHub | https://github.com/ushahidi/platform/blob/78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/app/Http/Controllers/IndexController.php#L23-L28
+PASS catalog filter narrows the list (auth:api) | 134 of 215
+PASS catalog version filter keeps only /v5 paths | 131 rows
+INFO screenshot reports/ui-check-live-2026-11-18/ui-catalog.png
+PASS off-topic question is refused (out of scope, or not enough evidence without a key) | Out of scope This question is not about the Ushahidi platform, this project or software development, so the hub did not 
+PASS the refusal still lists the closest code | 5 cards
+PASS code is syntax-highlighted
+PASS result cards show the index-time summary
+PASS GitHub link pinned to the indexed commit with a line anchor | https://github.com/ushahidi/platform/blob/78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/app/Http/Middleware/EncryptCookies.php#L1-L17
+PASS Explain, Suggest refactor, Impact and Why buttons present and enabled | Explain, Suggest refactor, Impact, Why this result
+PASS Explain / Refactor would POST the chunk id of the result | {"chunk_id": "ushahidi:80"}
+SKIP click Explain / Suggest refactor | --no-ask: the click calls the LLM (checked in ask mode on the answer's evidence)
+PASS why toggle opens a panel with 6 bars | Semantic similarity 0.293 1 − cosine distance 0.707 | Exact identifier 0.000 | Identifier words 0.000
+PASS why bars are scaled per component (each term on its own scale, not a share of the score) | bars 29%, 0%, 0%, 0%, 0%, 0% | expected 29%, 0%, 0%, 0%, 0%, 0%
+PASS why panel shows semantic / hybrid / final ranks | semantic #1 hybrid #1 final #1 not reranked by the LLM
+INFO screenshot reports/ui-check-live-2026-11-18/ui-why.png
+PASS Impact panel shows risk, callers, endpoints, tests and file history |  |              |                  Impact of changing app/Http/Middleware/EncryptCookies.php
+INFO screenshot reports/ui-check-live-2026-11-18/ui-impact.png
+PASS investigate tab shown as configured
+PASS scenarios tab shown as configured
+PASS Concept Map explanations shown as configured
+PASS Concept Map lists the top-level concepts | 10 concepts | 10 concepts · 22 sub-concepts
+32 briefings
+PASS a concept opens into its briefing sections | WHAT IT IS | HOW IT WORKS | START READING HERE | LEARN NEXT | ASK THE HUB | DOCUMENTATION | SUB-CONCEPTS
+PASS the briefing has 'What it is' and 'Start reading here' | WHAT IT IS | HOW IT WORKS | START READING HERE | LEARN NEXT | ASK THE HUB | DOCUMENTATION | SUB-CONCEPTS
+PASS sub-concepts appear inside the opened concept | 4 sub-concepts
+PASS a sub-concept opens the same way
+INFO screenshot reports/ui-check-live-2026-11-18/ui-concepts.png
+PASS the concept filter narrows the list | 2 of 10
+PASS Connections draws the concepts and their links | 10 concepts, 27 links
+INFO screenshot reports/ui-check-live-2026-11-18/ui-codemap-concepts.png
+PASS a concept opens into its main classes, by role | 24 classes
+INFO screenshot reports/ui-check-live-2026-11-18/ui-codemap-concept.png
+PASS the code map search suggests classes | 12 suggestions
+PASS a class shows who uses it, what it uses, and the blast radius | PostRepository Contract Repository Reports (posts)src/Ushahidi/Contracts/Repository/Entity/PostRepository.php 
+INFO screenshot reports/ui-check-live-2026-11-18/ui-codemap-file.png
+INFO screenshot reports/ui-check-live-2026-11-18/ui-codemap-file-light.png
+PASS Scenarios lists the stories | 4 stories
+PASS the first story opens on step 1 with a link to its exact lines | Step 1 of 9 | https://github.com/ushahidi/platform/blob/78f81b4be6c9aa7cc0a49d6b9d53cf744f45d382/src/Ushahidi/DataSource/Twilio/Twilio.php#L139-L143
+INFO screenshot reports/ui-check-live-2026-11-18/ui-scenarios.png
+PASS Next moves to step 2 | Step 2 of 9
+PASS the web-report story is listed
+PASS an entry step shows its route and middleware
+PASS the web report compares the V3 and V5 code side by side | 7 rows, 3 activity cards
+INFO screenshot reports/ui-check-live-2026-11-18/ui-scenarios-compare.png
+PASS Impact opens from a scenario step
+PASS POST /v5/posts is in the catalog
+PASS Example request shows a real body from Ushahidi's own tests | Example request
+                 no login needed
+INFO screenshot reports/ui-check-live-2026-11-18/ui-catalog-example.png
+PASS the Rules tab lists PostRequest's fields with their allowed values | 14 fields
+INFO screenshot reports/ui-check-live-2026-11-18/ui-catalog-example-rules.png
+PASS the cURL tab has a ready command for /api/v5/posts | curl -X POST 'https://your-deployment.example/api/v5/posts' \
+  -H 'Ac
+PASS What comes back lists the status codes the tests expect | 5 outcomes
+PASS Investigate (rule-based) produces a report with the six headings | Likely cause | Where the data enters | The path it takes | Tests that should catch it | Recent changes | What to check first
+PASS the investigation shows evidence cards
+PASS the investigation is marked as a rule-based trace
+INFO screenshot reports/ui-check-live-2026-11-18/ui-investigate.png
+PASS no Insights tab
+SKIP ask a question, citation badge, diagram, Explain click | --no-ask
+PASS AI Assistants lists the hub's MCP tools | hub_search, hub_ask, hub_endpoints, hub_impact, hub_concept, hub_sourcegraph, hub_repos
+PASS one tab per assistant | Claude Code | Cursor | Gemini CLI
+PASS the Claude Code pane shows its .mcp.json config
+INFO screenshot reports/ui-check-live-2026-11-18/ui-assistants.png
+PASS the Gemini CLI tab switches the pane and lists its commands | gemini-cli
+INFO screenshot reports/ui-check-live-2026-11-18/ui-assistants-gemini.png
+PASS Copy config answers (copied, or a clipboard notice in a headless browser) | Copied to the clipboard
+PASS history: 1 SAVED | nav badge 1
+INFO screenshot reports/ui-check-live-2026-11-18/ui-history.png
+INFO screenshot reports/ui-check-live-2026-11-18/ui-dataset.png
+PASS 33 dataset questions clickable
+INFO screenshot reports/ui-check-live-2026-11-18/ui-repository.png
+INFO screenshot reports/ui-check-live-2026-11-18/ui-about.png
+PASS phone viewport is 390x844
+PASS Ask box pickers fit the phone width | model picker right edge 293px
+PASS no horizontal scroll at 390x844: Ask | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot reports/ui-check-live-2026-11-18/ui-mobile-home.png
+PASS no horizontal scroll at 390x844: Code Search with the Sourcegraph panel | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot reports/ui-check-live-2026-11-18/ui-mobile.png
+PASS no horizontal scroll at 390x844: Ask with evidence cards, code and the why panel | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot reports/ui-check-live-2026-11-18/ui-mobile-why.png
+PASS no horizontal scroll at 390x844: Scenarios | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot reports/ui-check-live-2026-11-18/ui-mobile-scenarios.png
+PASS no horizontal scroll at 390x844: Concept Map connections | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot reports/ui-check-live-2026-11-18/ui-mobile-codemap.png
+PASS no horizontal scroll at 390x844: History | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: Test Dataset | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: Repository | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no horizontal scroll at 390x844: AI Assistants | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+INFO screenshot reports/ui-check-live-2026-11-18/ui-mobile-assistants.png
+PASS no horizontal scroll at 390x844: About | scrollWidth 378 <= innerWidth 390 (clientWidth 378)
+PASS no page errors in the console | 0 console lines, 0 errors
+ALL PASS
