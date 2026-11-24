@@ -1,0 +1,336 @@
+\documentclass[12pt,onecolumn,draftclsnofoot]{IEEEtran}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{times,graphicx,amsmath,booktabs,cite,url}
+\usepackage[ruled,linesnumbered]{algorithm2e}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\begin{document}
+
+\title{Hybrid Retrieval and LLM Reranking for Grounded Code Question Answering on Disaster-Response Platforms}
+
+\author{Group XX: Name1 (Roll No.), Name2 (Roll No.), Name3 (Roll No.), Name4 (Roll No.)\\
+Course Faculty: Naveen Singh/Kiran Khatter\\
+School of Engineering \& Technology, BML Munjal University}
+
+\maketitle
+
+\begin{abstract}
+Open-source disaster-response platforms such as Ushahidi depend on volunteer developers who must understand large, unfamiliar code bases quickly, often while a crisis is unfolding. General-purpose code assistants answer questions about such code but rarely show where an answer comes from, and keyword search fails when a developer does not yet know the names used in the code. This paper presents the Disaster Response Intelligence Repo Hub, a retrieval-augmented question-answering system that indexes a code base at a pinned commit, retrieves code units with a fine-tuned embedding model and a hybrid lexical-semantic score, reranks candidates with a large language model (LLM), and generates answers whose citations are checked against the retrieved evidence. The system was evaluated on a hand-labelled benchmark of 33 questions about Ushahidi and on three further humanitarian code bases from the Humanitarian OpenStreetMap Team. On Ushahidi, LLM reranking raised mean reciprocal rank at ten (MRR@10) from 0.614 for hybrid retrieval to 0.853 and placed a correct file in the top five for 97.0\% of questions, against 0.543 for a Sourcegraph keyword-search baseline. On the three added repositories, hybrid retrieval without an LLM reached MRR@10 between 0.825 and 0.867. All 33 in-scope questions were answered and 9 of 12 off-topic questions were refused. The results indicate that grounded retrieval can shorten onboarding for humanitarian software while keeping every answer traceable to source lines.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Code search, disaster response, humanitarian software, large language models, reranking, retrieval-augmented generation
+\end{IEEEkeywords}
+
+\noindent\textbf{Overleaf Project Link:} \url{https://www.overleaf.com/project/...}
+
+\noindent\textbf{Code Repository:} \url{https://github.com/Anmol1-stack/disaster-response-intelligence-repo-hub}
+
+\section{Introduction}
+Software has become part of the infrastructure of disaster response. Crowdsourced crisis-mapping platforms collect reports from SMS, e-mail and the web and turn them into maps that responders act on \cite{okolloh2009ushahidi}. Since the 2010 Haiti earthquake, volunteer technical communities have been described as ``digital humanitarians'' who build and maintain such tools \cite{meier2015digital}. Their platforms are open source, which lets any organisation deploy them, but it also means that the people who must change or debug the code during an emergency are often newcomers to it.
+
+Understanding an unfamiliar code base is slow even under normal conditions. Developers spend a large part of maintenance work searching for, relating and collecting the code relevant to a task \cite{ko2006seek}, and newcomers to open-source projects report that finding their way around the code is one of the main barriers to a first contribution \cite{steinmacher2015barriers}. A developer asked to find out why SMS reports arrive empty, or which endpoint updates a post, must first discover the vocabulary of the project before any search becomes useful. Studies of code search show that developers mostly search with identifiers they already know \cite{sadowski2015search}, which is exactly what a newcomer lacks.
+
+Existing approaches cover only part of this problem. Keyword and symbol search, as offered by tools such as Sourcegraph, is precise when the identifier is known but cannot match a paraphrased question. Neural code search models learn joint representations of code and natural language \cite{husain2019codesearchnet,feng2020codebert}, yet they return ranked snippets rather than explanations. Retrieval-augmented generation (RAG) combines a retriever with a generator \cite{lewis2020rag}, and general code assistants apply large language models (LLMs) to whole repositories \cite{zhang2023repocoder}, but their answers can contain statements that the retrieved code does not support \cite{ji2023hallucination}. For safety-relevant humanitarian software, an answer without verifiable sources is of limited use. Few systems have been evaluated on humanitarian code bases at all.
+
+This work addresses two research questions. \textbf{RQ1:} Does combining a fine-tuned embedding model, a hybrid lexical-semantic score and LLM reranking improve retrieval quality (MRR@10 and Hit@$k$) compared with semantic retrieval alone and with keyword search on a disaster-response code base? \textbf{RQ2:} Does the same pipeline transfer to other humanitarian code bases written in another language and framework without retraining the embedding model?
+
+The contributions of this paper are as follows:
+\begin{itemize}
+\item A retrieval pipeline for code question answering that indexes Tree-sitter code units with summaries, scores them with a hybrid of embedding similarity and identifier matching, and reranks the top candidates with an LLM.
+\item A grounding mechanism in which every citation in a generated answer is checked against the retrieved evidence, together with an evidence-confidence level that refuses off-topic questions.
+\item A benchmark of 33 labelled questions for Ushahidi and 72 for three Humanitarian OpenStreetMap Team code bases, with an evaluation against semantic retrieval, keyword search and three reranking models, and an ablation of seven retrieval configurations.
+\item A deployed system with a web interface, a mobile client and a Model Context Protocol server through which coding assistants use the same retrieval tools.
+\end{itemize}
+
+The rest of the paper is organised as follows: Section~II reviews related work, Section~III formulates the problem, Section~IV describes the method, Sections~V and VI present the experimental setup and results, Section~VII discusses them, and Section~VIII concludes.
+
+\section{Related Work}
+\subsection{Code representation and neural code search}
+CodeSearchNet introduced a corpus of six million functions and 99 expert-labelled queries for semantic code search and showed that neural models outperform keyword baselines on natural-language queries \cite{husain2019codesearchnet}. CodeBERT pre-trained a bimodal transformer on code and documentation \cite{feng2020codebert}, and GraphCodeBERT added data-flow structure to the pre-training objective \cite{guo2021graphcodebert}. These models are trained mainly on Python, Java and JavaScript, while Ushahidi is written in PHP, and they produce rankings rather than answers. General text-embedding models such as Sentence-BERT \cite{reimers2019sbert} and the BGE family \cite{xiao2023cpack} are cheaper to adapt; this work fine-tunes a BGE model on the target code base instead of using a code-specific encoder.
+
+\subsection{Lexical retrieval and dense retrieval}
+BM25 remains a strong lexical baseline \cite{robertson2009bm25}, and dense passage retrieval showed that learned embeddings can outperform it on open-domain questions \cite{karpukhin2020dpr}. Code is a mixed case: identifiers behave like exact tokens, whereas questions are paraphrases. Hybrid scoring that adds lexical evidence to dense similarity is therefore a natural choice, and the vector index itself is usually an approximate nearest-neighbour structure such as HNSW \cite{malkov2020hnsw} or an exact index as provided by FAISS \cite{johnson2019faiss}.
+
+\subsection{Reranking}
+Cross-encoder reranking with BERT improved passage ranking substantially over first-stage retrieval \cite{nogueira2019passage}. More recently, LLMs used as listwise rerankers matched or exceeded supervised rerankers without task-specific training \cite{sun2023rankgpt}. This work applies listwise LLM reranking to code units, where a reranker can read the code itself rather than a description.
+
+\subsection{Retrieval-augmented generation for code}
+RAG grounds generation in retrieved documents \cite{lewis2020rag}; a recent survey describes the design space of retrievers, rerankers and generators \cite{gao2023ragsurvey}. RepoCoder applies iterative retrieval to repository-level code completion \cite{zhang2023repocoder}, and SWE-bench evaluates LLMs on resolving real GitHub issues \cite{jimenez2024swebench}. Hallucination remains a central risk of generation \cite{ji2023hallucination}, and frameworks such as RAGAS evaluate faithfulness automatically \cite{es2024ragas}. None of these works studies humanitarian software or the onboarding of newcomers during crises.
+
+\subsection{Comparison and research gap}
+Table~\ref{tab:related} compares the works closest to this paper. It can be observed that neural code search provides rankings without explanations, RAG systems provide explanations without a guarantee that citations are real, and none of the systems has been evaluated on disaster-response code. The gap addressed here is a grounded question-answering pipeline for humanitarian code bases whose retrieval quality is measured against a labelled benchmark and a keyword-search baseline.
+
+\begin{table}[t]
+\caption{Comparison of closely related work}
+\label{tab:related}
+\centering
+\footnotesize
+\begin{tabular}{p{2.2cm}p{2.6cm}p{2.4cm}p{2.0cm}p{3.0cm}p{2.4cm}}
+\toprule
+Work & Method & Data & Metric & Limitation & Relevance \\
+\midrule
+CodeSearchNet \cite{husain2019codesearchnet} & neural code search & 6M functions, 99 queries & NDCG & no answers; no PHP & benchmark design \\
+CodeBERT \cite{feng2020codebert} & bimodal pre-training & CodeSearchNet & MRR & ranking only & code embeddings \\
+DPR \cite{karpukhin2020dpr} & dense retrieval & open-domain QA & top-$k$ acc. & text, not code & dense retriever \\
+BERT rerank \cite{nogueira2019passage} & cross-encoder & MS MARCO & MRR@10 & needs training & reranking stage \\
+RankGPT \cite{sun2023rankgpt} & LLM listwise rerank & TREC, BEIR & NDCG@10 & text passages & LLM reranker \\
+RAG \cite{lewis2020rag} & retriever + generator & Wikipedia QA & EM & no citation check & answer generation \\
+RepoCoder \cite{zhang2023repocoder} & iterative retrieval & repo completion & EM, ES & completion, not QA & repository context \\
+SWE-bench \cite{jimenez2024swebench} & LLM issue solving & 2,294 GitHub issues & resolve rate & no grounding check & repository tasks \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Background and Problem Formulation}
+A \emph{code unit} is a syntactically complete fragment of a source file: a class, a method, a module-level function or a section of documentation. Tree-sitter, an incremental parser with grammars for many languages \cite{treesitter}, is used to cut files into such units. Each unit $c$ carries metadata $m(c)$: repository, file path, start and end line, namespace, class and method name. An embedding model $E$ maps a text to a vector in $\mathbb{R}^{d}$; here $d=768$.
+
+\textbf{Problem.} Given a code base $R$ pinned at commit $h$, its set of code units $C=\{c_1,\dots,c_N\}$ and a natural-language question $q$, the system must return (i) a ranked list $L=(c_{(1)},\dots,c_{(k)})$ of units that answer $q$, and (ii) an answer text $A$ in which every citation refers to a unit of $L$ that was shown to the generator. If $C$ contains no unit relevant to $q$, the system should refuse instead of answering from the model's prior knowledge.
+
+\textbf{Assumptions and constraints.} The code base is read-only and pinned, so that the benchmark's ground truth does not drift. The retriever must run on a commodity CPU (4 cores, about 5 GB of RAM) and answer within seconds; the LLM is accessed through a rate-limited free-tier API, so the number of model calls per question is bounded (at most two). Out of scope are code modification, execution of the indexed code, and languages without a Tree-sitter extractor in the system (only PHP, Python and Markdown are supported).
+
+\textbf{Metrics.} For a question $q_i$ with set of relevant files $G_i$, let $r_i$ be the rank of the first result whose file is in $G_i$. Mean reciprocal rank at ten \cite{voorhees1999trec} and Hit@$k$ over $Q$ questions are
+\begin{equation}
+\mathrm{MRR@10}=\frac{1}{Q}\sum_{i=1}^{Q}\frac{\mathbb{1}[r_i\le 10]}{r_i},\qquad
+\mathrm{Hit@}k=\frac{1}{Q}\sum_{i=1}^{Q}\mathbb{1}[r_i\le k],
+\label{eq:mrr}
+\end{equation}
+where $\mathbb{1}[\cdot]$ is 1 when its condition holds and 0 otherwise.
+
+\section{Proposed Methodology}
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the main components. An offline indexing stage parses the pinned checkout, writes one summary per unit, embeds summary and code with the fine-tuned model and stores vectors and metadata in ChromaDB. At query time a FastAPI service performs retrieval, reranking and generation and serves three clients: a web page, a Flutter mobile app and a Model Context Protocol (MCP) server used by coding assistants. A static-analysis layer, which needs no model, derives an API catalog, change impact and a file dependency graph from the same checkout.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.55cm and 0.6cm, font=\footnotesize,
+  box/.style={draw, rounded corners, align=center, minimum height=0.85cm, text width=2.5cm, fill=gray!8},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box] (repo) {Pinned checkout\\(PHP / Python)};
+\node[box, right=of repo] (ts) {Tree-sitter\\code units};
+\node[box, right=of ts] (emb) {Summaries +\\fine-tuned BGE};
+\node[box, right=of emb] (db) {ChromaDB\\vectors + metadata};
+\node[box, below=1.1cm of db] (ret) {Hybrid retrieval\\(Eq.~\ref{eq:hybrid})};
+\node[box, left=of ret] (rr) {LLM reranker\\(top 25)};
+\node[box, left=of rr] (gen) {Answer generator\\+ citation check};
+\node[box, left=of gen] (api) {FastAPI service};
+\node[box, below=1.1cm of api] (web) {Web UI};
+\node[box, right=of web] (mob) {Flutter app};
+\node[box, right=of mob] (mcp) {MCP server\\(coding assistants)};
+\node[box, right=of mcp] (sa) {Static analysis:\\catalog, impact, graph};
+\draw[arr] (repo) -- (ts); \draw[arr] (ts) -- (emb); \draw[arr] (emb) -- (db);
+\draw[arr] (db) -- (ret); \draw[arr] (ret) -- (rr); \draw[arr] (rr) -- (gen); \draw[arr] (gen) -- (api);
+\draw[arr] (api) -- (web); \draw[arr] (api) -- (mob); \draw[arr] (api) -- (mcp);
+\draw[arr] (repo.south) to[out=-60,in=90] (sa.north);
+\end{tikzpicture}
+\caption{System architecture: offline indexing (top), query-time pipeline (middle) and clients with the model-free static-analysis layer (bottom).}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Indexing}
+Each file under the configured source folders is parsed with Tree-sitter into classes, methods and functions; Markdown documents are split by section. Units longer than the embedding model's input are split into overlapping windows so that every line remains searchable. For each unit a one-sentence summary was generated once, offline, and the embedded text is the summary followed by the code. The embedding model is BGE-base \cite{xiao2023cpack} fine-tuned on pairs of summaries and code from the Ushahidi index, which adapts it to PHP identifiers and the project's vocabulary. Every vector is stored with its repository and commit, so several code bases share one collection and a search can be filtered by repository. For Ushahidi the index holds 5,697 units.
+
+\subsection{Hybrid retrieval}
+The question is embedded with the instruction prefix that BGE expects for queries, and the 30 nearest units are fetched by cosine similarity. Each candidate $c$ then receives the hybrid score
+\begin{equation}
+s(q,c)=\cos\big(E(q),E(c)\big)+\sum_{j=1}^{6} w_j\,f_j(q,c),
+\label{eq:hybrid}
+\end{equation}
+where $f_j\in\{0,1\}$ are binary features with weights $w_j$: an exact class, method or file name from $q$ appears in $m(c)$ ($w_1=0.10$); a partial identifier match ($w_2=0.03$); code words of $q$ occur in the unit ($w_3=0.01$); the unit is a structural unit such as a class or method rather than a window ($w_4=0.01$); the unit is an implementation rather than an interface or test ($w_5=0.02$); and the unit matches the question type detected by a rule-based intent classifier, for example an API route for an endpoint question ($w_6=0.05$). The weights are small relative to cosine similarity so that they reorder close candidates without overriding meaning; they were tuned on a held-out subset and left unchanged afterwards. Identifier features were added because developers' questions often contain at least one exact name \cite{sadowski2015search}, which pure dense retrieval does not reward.
+
+\subsection{Evidence level and refusal}
+The best hybrid score $s^{*}$ is mapped to an evidence level: strong for $s^{*}\ge 0.85$, moderate for $s^{*}\ge 0.60$, weak for $s^{*}\ge 0.50$ and insufficient below. An insufficient question that does not mention the project is refused without a model call; a question about the project itself is answered from a short list of verified project facts and labelled as general knowledge. This prevents the generator from inventing code for questions the index cannot support.
+
+\subsection{LLM reranking and grounded generation}
+The 25 highest-scoring candidates, each shortened to a 320-character preview with its file and symbol, are sent to the LLM, which returns an ordering; the reply is parsed defensively and, if it cannot be parsed, the hybrid order is kept. The best three units are inserted into a versioned prompt together with the verified project facts and the last turns of the conversation. The model must answer in JSON with a plain summary, technical details, an optional Mermaid diagram and citations of the form ``SOURCE $n$''. After generation every cited number is compared with the units that were actually in the prompt; the answer is marked grounded only when all citations are valid. Evidence shown to users always comes from retrieval, never from the model. Algorithm~\ref{alg:pipeline} summarises the query pipeline and Fig.~\ref{fig:flow} shows the same flow as a workflow.
+
+\begin{algorithm}[t]
+\caption{Grounded question answering}
+\label{alg:pipeline}
+\KwIn{question $q$, repository $R$, index $C_R$, top-$K$=30, rerank depth $D$=25, context size $n$=3}
+\KwOut{answer $A$ with validated citations, ranked evidence $L$}
+$t \leftarrow \textsc{DetectIntent}(q)$\;
+$P \leftarrow$ the $K$ nearest units of $C_R$ to $E(q)$\;
+\ForEach{$c \in P$}{compute $s(q,c)$ with Eq.~(\ref{eq:hybrid}) using $t$}
+sort $P$ by $s$; $s^{*}\leftarrow \max_{c\in P} s(q,c)$\;
+\If{$\textsc{Level}(s^{*})=$ insufficient \textbf{and} $q$ is off-topic}{\Return refusal with $P$ as nearest code}
+$L \leftarrow \textsc{LLMRerank}(q, P[1..D])$, or $P$ if the reply cannot be parsed\;
+$A \leftarrow \textsc{Generate}(q, L[1..n], \text{facts}, \text{history})$\;
+$\textsc{grounded} \leftarrow$ every citation of $A$ refers to $L[1..n]$\;
+\Return $A$, $L$, $\textsc{Level}(s^{*})$, \textsc{grounded}\;
+\end{algorithm}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, font=\footnotesize,
+  st/.style={draw, rounded corners, align=center, minimum height=0.75cm, text width=2.15cm, fill=gray!8},
+  dec/.style={draw, diamond, aspect=2.2, align=center, inner sep=1pt, fill=gray!8},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[st] (q) {Question $q$};
+\node[st, right=of q] (in) {Intent\\detection};
+\node[st, right=of in] (vs) {Vector search\\(30 units)};
+\node[st, right=of vs] (hy) {Hybrid score\\Eq.~(\ref{eq:hybrid})};
+\node[dec, below=0.6cm of hy] (ev) {evidence\\enough?};
+\node[st, left=of ev] (rf) {Refuse, show\\nearest code};
+\node[st, below=0.6cm of ev] (rr) {LLM rerank\\top 25};
+\node[st, left=of rr] (gn) {Generate with\\top 3 units};
+\node[st, left=of gn] (cc) {Check\\citations};
+\node[st, left=of cc] (out) {Answer +\\evidence};
+\draw[arr] (q)--(in); \draw[arr] (in)--(vs); \draw[arr] (vs)--(hy); \draw[arr] (hy)--(ev);
+\draw[arr] (ev)--node[above]{no}(rf); \draw[arr] (ev)--node[right]{yes}(rr);
+\draw[arr] (rr)--(gn); \draw[arr] (gn)--(cc); \draw[arr] (cc)--(out);
+\end{tikzpicture}
+\caption{Query workflow from the question to a grounded answer; the refusal branch makes no model call.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Design choices}
+Several alternatives were considered and rejected for measured reasons. A local cross-encoder reranker would have needed a second model of about 1~GB on the 8~GB server and seconds of CPU time per question, whereas the LLM reranker uses the same API as the generator. FAISS exact search was compared with ChromaDB's HNSW index and gave no better ranking (Section~VI), so the persistent ChromaDB store was kept. Only three units are passed to the generator because the free-tier API limits tokens per minute, and the reranker already places a relevant file first in most cases. Rule-based intent detection was preferred to a classifier because it is deterministic, needs no training data and explains its decision.
+
+\subsection{Extension to further code bases}
+Repositories are configured declaratively: URL, pinned commit, source folders, languages, web framework and test folders. Indexing, retrieval, reranking, generation, impact analysis and the dependency graph are repository-independent. The API catalog needs one route reader per web framework; readers exist for Laravel, FastAPI and Litestar. Concept descriptions, scenarios and benchmarks are written per repository and checked by unit tests against the checkout. With this mechanism three code bases of the Humanitarian OpenStreetMap Team were added: the Tasking Manager, the Drone Tasking Manager and the Field Tasking Manager, all Python. The embedding model was not retrained for them.
+
+\section{Experimental Setup}
+\textbf{Datasets.} The main benchmark contains 33 questions about Ushahidi, written by the authors and labelled with the files that answer them; the files were verified in the checkout at commit \texttt{78f81b4}. The questions cover locating definitions, following data flows, permissions, API endpoints and explanations. Three further benchmarks of 24 questions each were written in the same way for the Tasking Manager, the Drone Tasking Manager and the Field Tasking Manager, pinned at fixed commits. A set of 12 off-topic questions (for example, recipes and politics) was used to test refusal. There is no train/test split for retrieval because the retriever is not trained on the questions; the embedding model was fine-tuned only on summary--code pairs from the index.
+
+\textbf{Environment.} Indexing and evaluation ran on a virtual machine with 4 CPU cores and 5.4~GB of RAM, in a Docker image with Python 3.11, PyTorch 2.14 (CPU), sentence-transformers 6.1 and ChromaDB 1.5.9. Reranking and generation used the Groq API with the Qwen3 model \texttt{qwen/qwen3.8-27b} \cite{yang2025qwen3}; two GPT-OSS models were compared as alternative rerankers. The deployed system runs on an AWS EC2 instance with 2 vCPUs and 8~GB of RAM.
+
+\textbf{Baselines.} (i) Semantic retrieval with the base, not fine-tuned, BGE model; (ii) hybrid retrieval with the base model; (iii) Sourcegraph keyword and symbol search over the same commit, with queries formulated from the question by rules; (iv) the same with queries written by an LLM.
+
+\textbf{Metrics.} MRR@10 (Eq.~\ref{eq:mrr}) rewards placing the first correct file high, which matters because developers read results top-down; Hit@1, Hit@3 and Hit@5 report how often a correct file is visible without scrolling; mean latency per question reflects usability; the refusal rate on off-topic questions and the answer rate on in-scope questions measure calibration. Table~\ref{tab:params} lists all settings.
+
+\begin{table}[t]
+\caption{Parameters used in all experiments}
+\label{tab:params}
+\centering
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Embedding model & BGE-base, fine-tuned on summary--code pairs ($d=768$) \\
+Query instruction & BGE retrieval prefix \\
+Vector candidates $K$ & 30 \\
+Hybrid weights $w_1..w_6$ & 0.10, 0.03, 0.01, 0.01, 0.02, 0.05 \\
+Evidence thresholds & 0.50 / 0.60 / 0.85 \\
+Rerank depth $D$ / preview length & 25 units / 320 characters \\
+Units in the answer prompt $n$ & 3 \\
+Reranker and generator & \texttt{qwen/qwen3.8-27b} (Groq) \\
+Vector store & ChromaDB (HNSW, cosine) \\
+Runs & retrieval deterministic; one LLM run per model \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{RQ1: retrieval quality on Ushahidi}
+Table~\ref{tab:main} compares the pipeline stages with the baselines on the 33 Ushahidi questions. It can be observed that hybrid scoring improves on semantic retrieval with the base model (0.587 to 0.614 MRR@10), that fine-tuning the embedding model raises hybrid retrieval to 0.727, and that LLM reranking gives the largest single gain, to 0.853, with a correct file in the top five for 97.0\% of the questions. Sourcegraph keyword search reached 0.543 overall; a separate analysis showed it scores 0.924 on ``where is X defined'' questions but only 0.265 on paraphrased questions, which explains why it trails the semantic pipeline: a newcomer's questions are mostly paraphrases. Letting an LLM write the Sourcegraph queries lowered the score to 0.472, so the rule-based formulation was kept.
+
+\begin{table}[t]
+\caption{Retrieval quality on the 33 Ushahidi questions (best values in bold)}
+\label{tab:main}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Method & MRR@10 & Hit@1 & Hit@3 & Hit@5 \\
+\midrule
+Sourcegraph, LLM-written queries & 0.472 & -- & -- & -- \\
+Sourcegraph, rule-based queries & 0.543 & 51.5\% & -- & -- \\
+Semantic, base BGE & 0.587 & -- & -- & -- \\
+Hybrid, base BGE & 0.614 & 51.5\% & 66.7\% & 75.8\% \\
+Hybrid, fine-tuned BGE & 0.727 & -- & -- & -- \\
+Hybrid + LLM rerank (Qwen3) & \textbf{0.853} & 78.8\% & \textbf{87.9\%} & \textbf{97.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:models} compares three LLMs as rerankers on the same candidates. All three improve strongly on the hybrid baseline (0.614), and their MRR@10 values lie within 0.013 of each other. The GPT-OSS models place a correct file first slightly more often (81.8\% against 78.8\% Hit@1), but Qwen3 keeps a correct file within the top five for 97.0\% of questions against 84.8--87.9\%, because the GPT-OSS models occasionally move the right file out of the top ten. Since developers inspect several results, Qwen3 was chosen. Mean reranking latency in the benchmark run was 20.7--23.4~s per question, measured with pauses that keep the free-tier API within its per-minute token limit; in normal use the deployed system answered a typical question in about 8~s.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=0.85\linewidth, height=5.2cm, ymin=0, ymax=1.05,
+  ylabel={Score}, symbolic x coords={MRR@10,Hit@1,Hit@3,Hit@5}, xtick=data,
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=4, font=\footnotesize},
+  bar width=7pt, enlarge x limits=0.18, nodes near coords, every node near coord/.append style={font=\tiny, rotate=90, anchor=west}]
+\addplot coordinates {(MRR@10,0.614) (Hit@1,0.515) (Hit@3,0.667) (Hit@5,0.758)};
+\addplot coordinates {(MRR@10,0.853) (Hit@1,0.788) (Hit@3,0.879) (Hit@5,0.970)};
+\addplot coordinates {(MRR@10,0.840) (Hit@1,0.818) (Hit@3,0.818) (Hit@5,0.848)};
+\addplot coordinates {(MRR@10,0.845) (Hit@1,0.818) (Hit@3,0.818) (Hit@5,0.879)};
+\legend{Hybrid (no LLM), Qwen3, GPT-OSS-20B, GPT-OSS-120B}
+\end{axis}
+\end{tikzpicture}
+\caption{Reranking models compared on the 33 Ushahidi questions; Hit@$k$ is shown as a fraction.}
+\label{fig:models}
+\end{figure}
+
+\subsection{Ablation study}
+Table~\ref{tab:ablation} removes or changes one component at a time, starting from a baseline that searches all indexed repositories with the base embedding model. Restricting the search to the Ushahidi repository raised hybrid MRR@10 from 0.586 to 0.614 because units of the project's own code no longer compete with Ushahidi's. Removing documentation units had the same effect, which shows that Markdown sections were the main source of noise for code questions. Removing the query instruction lowered MRR@10 to 0.566, confirming that the BGE prefix matters. Exact search with FAISS gave 0.571, no better than HNSW, and changing the number of candidates from 30 to 10 or 50 changed MRR@10 by less than 0.011. The hybrid score improved every configuration over its semantic-only counterpart.
+
+\begin{table}[t]
+\caption{Ablation on the 33 Ushahidi questions, base embedding model}
+\label{tab:ablation}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Configuration & Semantic MRR@10 & Hybrid MRR@10 & Hit@1 & Hit@5 & Query (ms) \\
+\midrule
+Baseline (all repositories, docs, instruction, 30 cand.) & 0.425 & 0.586 & 48.5\% & 69.7\% & 5 \\
+FAISS exact search & 0.417 & 0.571 & 45.5\% & 69.7\% & 3 \\
+10 candidates & 0.425 & 0.596 & 51.5\% & 72.7\% & 5 \\
+50 candidates & 0.425 & 0.582 & 48.5\% & 69.7\% & 11 \\
+Without documentation units & \textbf{0.597} & \textbf{0.614} & \textbf{51.5\%} & \textbf{75.8\%} & 15 \\
+Without query instruction & 0.478 & 0.566 & 48.5\% & 69.7\% & 6 \\
+Ushahidi repository only & 0.587 & \textbf{0.614} & \textbf{51.5\%} & \textbf{75.8\%} & 17 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RQ2: transfer to further humanitarian code bases}
+Fig.~\ref{fig:repos} reports semantic and hybrid retrieval, without an LLM, on the three added code bases. Hybrid retrieval reached MRR@10 of 0.825 on the Tasking Manager, 0.859 on the Drone Tasking Manager and 0.867 on the Field Tasking Manager, with a correct file in the top five for 91.7\% of the questions on both of the latter. The embedding model had never seen these repositories, and their language (Python) differs from the PHP it was fine-tuned on. On the Drone and Field Tasking Managers the hybrid score added 0.06--0.09 over pure semantic retrieval, but on the Tasking Manager it lowered MRR@10 from 0.904 to 0.825: its classes have short, generic names such as \texttt{Task} and \texttt{User}, so the identifier bonus rewards many units at once. This shows that the identifier features help most when names are distinctive.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=0.75\linewidth, height=5cm, ymin=0.6, ymax=1.0,
+  ylabel={MRR@10}, symbolic x coords={Tasking Manager,Drone TM,Field TM}, xtick=data,
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\footnotesize},
+  bar width=12pt, enlarge x limits=0.25, nodes near coords, every node near coord/.append style={font=\footnotesize}]
+\addplot coordinates {(Tasking Manager,0.904) (Drone TM,0.767) (Field TM,0.809)};
+\addplot coordinates {(Tasking Manager,0.825) (Drone TM,0.859) (Field TM,0.867)};
+\legend{Semantic, Hybrid}
+\end{axis}
+\end{tikzpicture}
+\caption{Retrieval without an LLM on three Humanitarian OpenStreetMap Team code bases (24 questions each).}
+\label{fig:repos}
+\end{figure}
+
+\subsection{Calibration and grounding}
+With the fine-tuned index, all 33 in-scope Ushahidi questions were answered and 9 of the 12 off-topic questions were refused without a model call; the three that passed were general programming questions close enough to the code to reach the weak level. In live checks on the added repositories every generated answer was grounded, with all three citations referring to units shown to the model. Because refusal and the citation check are deterministic, they hold regardless of which LLM generates the answer.
+
+\subsection{Repeatability}
+Retrieval, the hybrid score and the ablation are deterministic: the index, the embedding model and the scoring are fixed, so repeated runs give identical values and the standard deviation is zero. The LLM reranking results come from one run per model because each run uses a large share of a free-tier daily token budget; this is listed as a threat to validity below.
+
+\section{Discussion}
+The results show that each stage addresses a different weakness. Dense retrieval finds code by meaning but does not reward an exact identifier; the hybrid score adds that signal cheaply; fine-tuning adapts the embedding model to the project's vocabulary; and the LLM reranker reads the candidate code itself, which no score based on vectors can do. The largest gain came from reranking, which suggests that for a newcomer the hard part is choosing among plausible candidates rather than finding candidates at all. Keyword search remains the best tool when the developer already knows the name, so the deployed system offers both.
+
+In practice, a volunteer can ask how an incoming SMS becomes a report and receive the controller, the storage step and the use case, each with file and line, instead of searching the repository by hand. The citation check and the refusal rule matter more for this audience than a small gain in MRR, because an answer that cites code it never saw could send a responder to the wrong place.
+
+The work has clear limitations. The benchmarks are small (33 and 24 questions) and were written by the authors, who knew the code, so they may favour phrasing that the system handles well. LLM results come from single runs, and the Groq models may change over time. Only PHP and Python are supported. Sourcegraph's public service does not index the two smallest repositories, so the keyword baseline could only be measured on Ushahidi. The latency of the benchmark runs reflects free-tier rate limits rather than the method.
+
+Threats to validity include label bias in the benchmark, a possible overlap between the summaries used for fine-tuning and the benchmark files, and the risk that the evidence thresholds, tuned on Ushahidi, are not optimal elsewhere. Ethically, the system reads only public open-source code and stores no personal data; commit authors appear only as public names in the change-history view, and answers are labelled as advisory.
+
+\section{Conclusion and Future Work}
+For RQ1, combining a fine-tuned embedding model, a hybrid score and LLM reranking improved MRR@10 on Ushahidi from 0.587 for semantic retrieval and 0.543 for keyword search to 0.853, with a correct file in the top five for 97.0\% of the questions. For RQ2, the pipeline transferred without retraining to three Python code bases, where hybrid retrieval alone reached MRR@10 between 0.825 and 0.867. Grounded citations and deterministic refusal make the answers traceable, which is essential for software used in emergencies. Future work will (i) extend the benchmarks with questions written by developers who do not know the code and add answer-faithfulness metrics such as those of RAGAS \cite{es2024ragas}; (ii) add route readers and extractors for Django and JavaScript so that platforms such as the IFRC GO system can be indexed; and (iii) measure the effect on onboarding time in a study with newcomer volunteers.
+
+\section*{AI-Use Declaration}
+Claude (Anthropic) was used as a coding assistant during development and to help draft and structure this report; all measurements were produced by the project's own evaluation scripts and are stored in the repository's \texttt{reports} folder. The authors reviewed, rewrote and verified the text, the numbers and every reference.
+
+\section*{Contribution Statement}
+Name1: \ldots\ Name2: \ldots\ Name3: \ldots\ Name4: \ldots
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
