@@ -1218,6 +1218,38 @@ def ai_assistants():
     return assistants.describe()
 
 
+class AssistantTryRequest(BaseModel):
+    """POST /api/assistants/try: one MCP tool and its arguments, as an assistant would send them."""
+
+    tool: str = Field(min_length=1, max_length=40)
+
+    arguments: dict = Field(default_factory=dict)
+
+
+@app.post("/api/assistants/try")
+def ai_assistants_try(payload: AssistantTryRequest, request: Request):
+    """
+    The AI Assistants page's "Try it live" box: runs the MCP server's own
+    code (hub_mcp.handle) for the handshake and one tools/call, so the page
+    shows the exact messages Claude Code, Cursor or Gemini CLI exchange
+    with the hub. hub_ask reaches /api/ask, so it needs the access code
+    where the LLM features are protected; asking for it here (401) lets the
+    page prompt once instead of showing the tool's error text.
+    """
+    import assistants
+    import hub_mcp
+
+    if payload.tool not in {t["name"] for t in hub_mcp.TOOLS}:
+        return error_json(400, f"Unknown tool: {payload.tool}")
+    token = request.headers.get(TOKEN_HEADER) or ""
+    if payload.tool == "hub_ask" and guard.needs_token("/api/ask") and not guard.token_ok(token):
+        return error_json(401, "hub_ask writes an AI answer: enter the hub's access code first.",
+                          headers={"WWW-Authenticate": f'{TOKEN_HEADER} realm="drih"'})
+    if len(json.dumps(payload.arguments)) > 4000:
+        return error_json(400, "The arguments are too long.")
+    return assistants.try_tool(payload.tool, payload.arguments, token=token)
+
+
 @app.get("/api/questions")
 def questions(repo: Optional[str] = Query(default=None, max_length=100)):
     """

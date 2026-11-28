@@ -290,3 +290,41 @@ def test_api_assistants_answers_without_database_or_llm():
 
     assert reply.status_code == 200
     assert reply.json() == json.loads(json.dumps(assistants.describe()))
+
+
+# ---- "Try it live" on the AI Assistants page -----------------------------------------------------
+
+def test_try_tool_runs_the_mcp_handshake_and_the_call(monkeypatch):
+    hub = FakeHub({"/api/search": SEARCH_REPLY})
+    monkeypatch.setattr(hub_mcp, "HubClient", lambda **kwargs: hub)
+    result = assistants.try_tool("hub_search", {"query": "twilio sms", "repo": "ushahidi"})
+    methods = [ex["request"]["method"] for ex in result["exchanges"]]
+    assert methods == ["initialize", "tools/list", "tools/call"]
+    assert result["exchanges"][1]["response"]["result"]["tools"] == [t["name"] for t in hub_mcp.TOOLS]
+    assert "TwilioController" in result["text"] and not result["is_error"]
+    assert hub.calls[0]["path"] == "/api/search" and hub.calls[0]["params"]["repo"] == "ushahidi"
+
+
+def test_try_tool_reports_a_hub_error_as_the_assistant_sees_it(monkeypatch):
+    monkeypatch.setattr(hub_mcp, "HubClient", lambda **kwargs: FakeHub(error="Could not reach the hub"))
+    result = assistants.try_tool("hub_repos", {})
+    assert result["is_error"] and "Could not reach the hub" in result["text"]
+
+
+def test_try_endpoint_checks_the_tool_and_the_token_for_hub_ask(monkeypatch):
+    monkeypatch.setattr(hub_mcp, "HubClient", lambda **kwargs: FakeHub({"/api/repos": {"repos": []}}))
+    client = TestClient(app_module.app)
+    assert client.post("/api/assistants/try", json={"tool": "nope"}).status_code == 400
+    ok = client.post("/api/assistants/try", json={"tool": "hub_repos", "arguments": {}})
+    assert ok.status_code == 200 and len(ok.json()["exchanges"]) == 3
+    app_module.configure_guard(token="secret-code")
+    try:
+        denied = client.post("/api/assistants/try", json={"tool": "hub_ask", "arguments": {"question": "q"}})
+        assert denied.status_code == 401
+    finally:
+        app_module.configure_guard()
+
+
+def test_describe_gives_the_page_each_tool_schema():
+    tools = assistants.describe()["tools"]
+    assert all(t["input_schema"] == next(x for x in hub_mcp.TOOLS if x["name"] == t["name"])["inputSchema"] for t in tools)

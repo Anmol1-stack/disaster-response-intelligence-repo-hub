@@ -932,6 +932,18 @@ def check_assistants(ui):
     toast = ui.js("return (document.getElementById('toast') || {}).textContent || ''")
     ui.check("Copy config answers (copied, or a clipboard notice in a headless browser)",
              "Copied" in button.text or "clipboard" in toast, toast.strip()[:60])
+    # "Try it live": the page plays the assistant and runs hub_search through the MCP server code (no LLM)
+    ui.scroll_to(ui.one("#assistantsBody .assist-try"), "start")
+    ui.check("Try it live offers every tool", len(ui.find("#assistTryTool option")) == 7)
+    query = ui.one('#assistTryFields input[data-arg="query"]')
+    ui.check("hub_search comes with an example query", bool(query.get_attribute("value")))
+    ui.js("arguments[0].click()", ui.one('[data-action="assistant-try"]'))
+    steps = wait_for(lambda: ui.find("#assistTryResult .assist-try-step"), 60) or []
+    text = ui.js("return (document.querySelector('#assistTryResult .assist-try-text') || {}).textContent || ''")
+    ui.check("the tool call shows handshake, tool list, call and the text the assistant reads",
+             len(steps) == 3 and "results for" in text, text[:60])
+    ui.scroll_to(ui.one("#assistTryResult"), "start")
+    ui.shot("assistants-try")
 
 
 def check_other_tabs(ui):

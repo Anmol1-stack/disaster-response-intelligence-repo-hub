@@ -10,6 +10,7 @@ shows. The files are not read at request time because the Docker image only
 contains rag/.
 """
 
+import config
 import hub_mcp
 
 SERVER_KEY = hub_mcp.SERVER_NAME
@@ -110,8 +111,45 @@ def describe():
             "check": f"python3 {SCRIPT} --check",
         },
         "tools": [{"name": t["name"], "title": t["title"], "description": t["description"], "uses_ai": t["uses_ai"],
-                   "parameters": sorted(t["inputSchema"].get("properties", {}))} for t in hub_mcp.TOOLS],
+                   "parameters": sorted(t["inputSchema"].get("properties", {})),
+                   "input_schema": t["inputSchema"]} for t in hub_mcp.TOOLS],
         "clients": [{**{key: client[key] for key in ("id", "name", "icon", "file", "steps", "manual")},
                      "config": {"mcpServers": {SERVER_KEY: client["server"]}}} for client in CLIENTS],
         "commands": COMMANDS,
     }
+
+
+def try_tool(name, arguments, token="", base_url=None):
+    """
+    One tool call as an assistant makes it, for the page's "Try it live" box:
+    the MCP handshake (initialize, tools/list) and the tools/call message go
+    through hub_mcp.handle, the same function the stdio server runs, and the
+    tool reaches this hub over HTTP exactly as from a developer's editor.
+    Returns every JSON-RPC message pair and the time of the tool call.
+    """
+
+    import time
+
+    client = hub_mcp.HubClient(base_url=base_url or config.ASSISTANT_TRY_URL, token=token or "", default_repo="")
+    messages = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"protocolVersion": hub_mcp.PROTOCOL_VERSIONS[0], "capabilities": {},
+                    "clientInfo": {"name": "hub-web-page", "version": "1.0"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}},
+    ]
+    exchanges = []
+    for message in messages:
+        started = time.perf_counter()
+        reply = hub_mcp.handle(message, client)
+        exchanges.append({"request": message, "response": reply,
+                          "ms": round((time.perf_counter() - started) * 1000)})
+    # the page shows the tool list as names only: the full schemas are in the Tools section above
+    tools = exchanges[1]["response"].get("result", {}).get("tools", [])
+    exchanges[1]["response"] = {"jsonrpc": "2.0", "id": 2,
+                                "result": {"tools": [t["name"] for t in tools]}, "_shortened": True}
+    call = exchanges[2]["response"]
+    result = call.get("result") or {}
+    text = "".join(part.get("text", "") for part in result.get("content", [])) or (call.get("error") or {}).get("message", "")
+    return {"tool": name, "arguments": arguments or {}, "exchanges": exchanges,
+            "text": text, "is_error": bool(result.get("isError") or call.get("error")), "ms": exchanges[2]["ms"]}

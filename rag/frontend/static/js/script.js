@@ -2045,6 +2045,116 @@ function copyBlock(text, label) {
         </div>`;
 }
 
+// "Try it live": the page plays the assistant. POST /api/assistants/try runs the
+// MCP server's own code (hub_mcp.handle) on the server, and the page shows the
+// three JSON-RPC exchanges and the text the assistant would read.
+const ASSIST_EXAMPLES = {
+    ushahidi: {
+        hub_search: { query: 'where is an incoming SMS report parsed' },
+        hub_ask: { question: 'How does an incoming SMS become a post?' },
+        hub_endpoints: { filter: 'posts' },
+        hub_impact: { file: 'src/Ushahidi/DataSource/Twilio/TwilioController.php', start_line: 27 },
+        hub_sourcegraph: { query: 'TwilioController' },
+    },
+    any: {
+        hub_search: { query: 'where are tasks validated' },
+        hub_ask: { question: 'How is a project created?' },
+        hub_endpoints: { filter: 'project' },
+        hub_sourcegraph: { query: 'project' },
+    },
+};
+
+function assistExample(tool) {
+    const repo = selectedRepo();
+    const table = repo === 'ushahidi' ? ASSIST_EXAMPLES.ushahidi : ASSIST_EXAMPLES.any;
+    return table[tool] || {};
+}
+
+function renderAssistantTry(d) {
+    const options = (d.tools || []).map(t => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)} - ${escapeHtml(t.title)}</option>`).join('');
+    return `
+        <div class="info-card assist-try">
+            <p class="assist-try-intro">Pick a tool and run it. This page acts as the assistant: it sends the same MCP messages Claude Code, Cursor or Gemini CLI send, the hub's MCP server code answers them, and you see each message and the text the assistant reads.</p>
+            <div class="assist-try-row">
+                <label>Tool <select id="assistTryTool" aria-label="MCP tool">${options}</select></label>
+                <span class="muted assist-try-repo">Code base: <b>${escapeHtml((currentRepoInfo() || {}).label || selectedRepo())}</b> (change it with the picker at the top)</span>
+            </div>
+            <div id="assistTryFields" class="assist-try-fields"></div>
+            <button type="button" class="send-btn assist-try-run" data-action="assistant-try"><i class="ph ph-play"></i> Run the tool</button>
+            <div id="assistTryResult"></div>
+        </div>`;
+}
+
+function renderAssistantTryFields() {
+    const name = $('assistTryTool') && $('assistTryTool').value;
+    const tool = ((assistantsData && assistantsData.tools) || []).find(t => t.name === name);
+    if (!tool) return;
+    const props = (tool.input_schema && tool.input_schema.properties) || {};
+    const required = (tool.input_schema && tool.input_schema.required) || [];
+    const example = assistExample(name);
+    const fields = Object.entries(props).filter(([key]) => key !== 'repo').map(([key, spec]) => {
+        const type = spec.type === 'integer' ? 'number' : 'text';
+        const value = example[key] !== undefined ? example[key] : (spec.default !== undefined ? spec.default : '');
+        return `<label class="assist-try-field"><span><code>${escapeHtml(key)}</code>${required.includes(key) ? ' <em>required</em>' : ''}</span>
+            <input type="${type}" data-arg="${escapeHtml(key)}" data-type="${escapeHtml(spec.type || 'string')}" value="${escapeHtml(String(value))}" placeholder="${escapeHtml(spec.description || '')}" autocomplete="off"></label>`;
+    }).join('');
+    $('assistTryFields').innerHTML = `
+        <p class="assist-try-desc"><span class="tag ${tool.uses_ai ? 'tag-amber' : 'tag-teal'}">${tool.uses_ai ? 'uses AI keys' : 'no AI keys'}</span> ${escapeHtml(tool.description)}</p>
+        ${fields || '<p class="muted">This tool takes no arguments.</p>'}`;
+    $('assistTryResult').innerHTML = '';
+}
+
+async function runAssistantTry(button) {
+    const name = $('assistTryTool').value;
+    const args = {};
+    $('assistTryFields').querySelectorAll('input[data-arg]').forEach(input => {
+        const raw = input.value.trim();
+        if (!raw) return;
+        args[input.dataset.arg] = input.dataset.type === 'integer' ? parseInt(raw, 10) : raw;
+    });
+    if (pickerOn()) args.repo = selectedRepo();
+    const box = $('assistTryResult');
+    box.innerHTML = `<div class="empty-state"><i class="ph ph-spinner"></i>The assistant is calling <code>${escapeHtml(name)}</code>…</div>`;
+    button.disabled = true;
+    try {
+        const data = await readJson(await apiFetch('/api/assistants/try', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tool: name, arguments: args }),
+        }));
+        box.innerHTML = renderAssistantTryResult(data);
+    } catch (error) {
+        box.innerHTML = renderErrorCard(error.message || 'The tool call failed.', 'Tool call failed');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function renderAssistantTryResult(data) {
+    const labels = [
+        ['ph-handshake', 'Handshake', 'initialize: the assistant and the server agree on the protocol version'],
+        ['ph-list-bullets', 'Discover tools', 'tools/list: the assistant learns which tools the hub offers'],
+        ['ph-lightning', 'Call the tool', `tools/call ${data.tool}: the server asks the hub's API and returns text`],
+    ];
+    const steps = (data.exchanges || []).map((ex, k) => {
+        const [icon, title, note] = labels[k] || ['ph-dot', 'Message', ''];
+        return `
+        <details class="assist-try-step"${k === 2 ? ' open' : ''}>
+            <summary><span class="assist-try-num">${k + 1}</span><i class="ph ${icon}"></i> <b>${escapeHtml(title)}</b> <span class="muted">${escapeHtml(note)}</span> <span class="muted assist-try-ms">${ex.ms} ms</span></summary>
+            <div class="assist-try-msgs">
+                <div><h5><i class="ph ph-arrow-right"></i> Assistant sends</h5><pre class="source-code"><code>${escapeHtml(JSON.stringify(ex.request, null, 2))}</code></pre></div>
+                <div><h5><i class="ph ph-arrow-left"></i> MCP server answers</h5><pre class="source-code"><code>${escapeHtml(JSON.stringify(ex.response, null, 2))}</code></pre></div>
+            </div>
+        </details>`;
+    }).join('');
+    return `
+        <div class="assist-try-out">
+            <div class="assist-try-steps">${steps}</div>
+            <h4 class="assist-try-h4"><i class="ph ${data.is_error ? 'ph-warning' : 'ph-robot'}"></i> What the assistant reads <span class="muted">(${data.ms} ms)</span></h4>
+            <pre class="source-code assist-try-text${data.is_error ? ' is-error' : ''}"><code>${escapeHtml(data.text || '(empty)')}</code></pre>
+            <p class="assist-note"><i class="ph ph-info"></i> The assistant quotes these files and lines in its reply to you. Everything above came from the hub's index, not from the AI model.</p>
+        </div>`;
+}
+
 function renderAssistants() {
     const d = assistantsData;
     const server = d.server || {};
@@ -2086,6 +2196,8 @@ function renderAssistants() {
         <div class="assist-flow">${flow}</div>
         <h3 class="assist-h3">Tools your assistant gets <span class="muted">(${(d.tools || []).length})</span></h3>
         <div class="assist-tools">${tools}</div>
+        <h3 class="assist-h3">Try it live <span class="muted">(what an assistant sends, and what it gets back)</span></h3>
+        ${renderAssistantTry(d)}
         <h3 class="assist-h3">Connect your assistant</h3>
         <div class="info-card assist-connect">
             <div class="example-tabs" role="tablist">${tabs}</div>
@@ -2098,6 +2210,8 @@ function renderAssistants() {
             <p>Check the setup from a terminal in the project folder:</p>
             ${copyBlock(server.check || 'python3 rag/hub_mcp.py --check', 'Copy command')}
         </div>`;
+    renderAssistantTryFields();
+    $('assistTryTool').addEventListener('change', renderAssistantTryFields);
 }
 
 // One delegated handler for every data-action button and citation link
@@ -2252,6 +2366,9 @@ function runAction(button) {
             break;
         case 'copy-block':
             copyText(button.closest('.copy-block').querySelector('.copy-block-text').value, button, `<i class="ph ph-copy"></i> ${escapeHtml(button.dataset.label || 'Copy')}`);
+            break;
+        case 'assistant-try':
+            runAssistantTry(button);
             break;
         case 'assistant-client': {
             const box = button.closest('.assist-connect');

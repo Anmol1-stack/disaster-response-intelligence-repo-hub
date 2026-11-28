@@ -456,6 +456,13 @@ def parse_hidden_features(raw):
 UI_HIDDEN_FEATURES = parse_hidden_features(os.environ.get("UI_HIDDEN_FEATURES", DEFAULT_HIDDEN_FEATURES))
 
 
+# The AI Assistants page's "Try it live" box runs the real MCP server code
+# (hub_mcp.handle) inside the app, and that code calls the hub's HTTP API
+# like it does on a developer's machine: here, the app's own port inside
+# its container (uvicorn listens on 8000 in Docker and in app.py).
+ASSISTANT_TRY_URL = os.environ.get("ASSISTANT_TRY_URL", "http://127.0.0.1:8000")
+
+
 def visible_repos():
     """Names of the repositories the picker offers: the configured ones that are not hidden."""
 

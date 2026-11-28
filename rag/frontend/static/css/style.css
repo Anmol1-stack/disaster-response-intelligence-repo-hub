@@ -1421,6 +1421,32 @@ a.meta-chip.link:hover { background: color-mix(in srgb, var(--violet) 12%, trans
 .assist-steps { margin: 0 0 0.9rem 1.2rem; display: grid; gap: 0.35rem; font-size: 0.9rem; line-height: 1.5; }
 .assist-commands, .assist-env { margin: 0.4rem 0 0.6rem 1.1rem; display: grid; gap: 0.35rem; font-size: 0.88rem; color: var(--text-2); }
 .assist-connect h5 { font-size: 0.9rem; margin-top: 0.9rem; }
+.assist-try { padding: 1.1rem 1.2rem; --card-accent: var(--accent); }
+.assist-try-intro, .assist-try-desc { color: var(--text-2); font-size: 0.9rem; line-height: 1.5; margin-bottom: 0.8rem; }
+.assist-try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.2rem; margin-bottom: 0.8rem; }
+.assist-try-row label { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.9rem; }
+.assist-try-row select { max-width: 100%; }
+.assist-try-repo { font-size: 0.86rem; }
+.assist-try-fields { display: grid; gap: 0.6rem; margin-bottom: 0.9rem; }
+.assist-try-field { display: grid; gap: 0.3rem; font-size: 0.86rem; color: var(--text-2); }
+.assist-try-field em { color: var(--text-3); font-style: normal; font-size: 0.78rem; }
+.assist-try-field input { width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surf); color: var(--text); font: inherit; }
+.assist-try-run { width: auto; height: auto; font-size: 0.92rem; font-weight: 600; padding: 0.55rem 1.1rem; display: inline-flex; align-items: center; gap: 0.4rem; }
+.assist-try-out { margin-top: 1rem; }
+.assist-try-steps { display: grid; min-width: 0; gap: 0.5rem; margin-bottom: 1rem; }
+.assist-try-step { border: 1px solid var(--line); border-radius: 10px; background: var(--surf); }
+.assist-try-step summary { cursor: pointer; padding: 0.6rem 0.8rem; display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; font-size: 0.88rem; }
+.assist-try-step summary i { color: var(--accent); }
+.assist-try-num { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.75rem; font-weight: 700; }
+.assist-try-ms { margin-left: auto; }
+.assist-try-msgs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; padding: 0 0.8rem 0.8rem; }
+.assist-try-msgs h5 { font-size: 0.82rem; margin-bottom: 0.3rem; color: var(--text-2); }
+.assist-try-msgs pre, .assist-try-text { max-height: 360px; overflow: auto; max-width: 100%; }
+.assist-try-out, .assist-try-step, .assist-try-msgs > div { min-width: 0; }
+.assist-try-h4 { font-size: 0.98rem; margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.4rem; }
+.assist-try-text { white-space: pre-wrap; }
+.assist-try-text.is-error { border-color: var(--red, #d33); }
+@media (max-width: 760px) { .assist-try-msgs { grid-template-columns: 1fr; } }
 .assist-settings p { color: var(--text-2); font-size: 0.9rem; line-height: 1.5; margin-bottom: 0.5rem; }
 .copy-block { position: relative; }
 .copy-block .copy-block-btn { position: absolute; top: 0.5rem; right: 0.5rem; z-index: 1; }
