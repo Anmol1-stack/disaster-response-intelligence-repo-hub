@@ -2027,7 +2027,7 @@ function sourceItemHtml(s, rank, options = {}) {
 let assistantsData = null;
 
 async function loadAssistants() {
-    if (assistantsData) return;
+    if (assistantsData) { renderAssistantTryFields(); return; }   // the picker may have changed since
     try {
         assistantsData = await readJson(await apiFetch('/api/assistants'));
         renderAssistants();
@@ -2077,7 +2077,7 @@ function renderAssistantTry(d) {
             <p class="assist-try-intro">Pick a tool and run it. This page acts as the assistant: it sends the same MCP messages Claude Code, Cursor or Gemini CLI send, the hub's MCP server code answers them, and you see each message and the text the assistant reads.</p>
             <div class="assist-try-row">
                 <label>Tool <select id="assistTryTool" aria-label="MCP tool">${options}</select></label>
-                <span class="muted assist-try-repo">Code base: <b>${escapeHtml((currentRepoInfo() || {}).label || selectedRepo())}</b> (change it with the picker at the top)</span>
+                <span class="muted assist-try-repo">Code base: <b id="assistTryRepo"></b> (change it with the picker at the top)</span>
             </div>
             <div id="assistTryFields" class="assist-try-fields"></div>
             <button type="button" class="send-btn assist-try-run" data-action="assistant-try"><i class="ph ph-play"></i> Run the tool</button>
@@ -2092,6 +2092,7 @@ function renderAssistantTryFields() {
     const props = (tool.input_schema && tool.input_schema.properties) || {};
     const required = (tool.input_schema && tool.input_schema.required) || [];
     const example = assistExample(name);
+    $('assistTryRepo').textContent = (currentRepoInfo() || {}).label || selectedRepo();
     const fields = Object.entries(props).filter(([key]) => key !== 'repo').map(([key, spec]) => {
         const type = spec.type === 'integer' ? 'number' : 'text';
         const value = example[key] !== undefined ? example[key] : (spec.default !== undefined ? spec.default : '');
