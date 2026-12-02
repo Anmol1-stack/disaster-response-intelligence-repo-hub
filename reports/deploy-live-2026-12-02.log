@@ -1,0 +1,31 @@
+== before
+79ad4a2 deploy: update_server.sh, the in-place server update (build while serving, smoke test, switch, page switches)
+/dev/root        19G   12G  6.6G  65% /
+disaster-response-rag-rag-1 Up 44 minutes (healthy) disaster-response-rag
+== update
+ac2d8e0 AI Assistants: Try it live shows the code base the call really uses (label and examples refresh when the picker changes)
+== page switches in .env
+UI_REPO_PICKER=1
+UI_HIDDEN_FEATURES=scenarios
+== build (the old container keeps serving)
+failed to solve: failed to extract layer sha256:683189282d78cf7b59ceadc49a60277fd38d91ecd223f99700f40fe92144e6bd: write /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/247/fs/opt/huggingface/hub/blobs/61/613ad0c5f2229ae640694e04772d5e0f060a5de2996153703bceeb673a70a033: no space left on device
+
+== before
+ac2d8e0 AI Assistants: Try it live shows the code base the call really uses (label and examples refresh when the picker changes)
+/dev/root        19G  8.9G  9.5G  49% /
+disaster-response-rag-rag-1 Up 49 minutes (healthy) a3a809540432
+== update
+ac2d8e0 AI Assistants: Try it live shows the code base the call really uses (label and examples refresh when the picker changes)
+== page switches in .env
+UI_REPO_PICKER=1
+UI_HIDDEN_FEATURES=scenarios
+== build (the old container keeps serving)
+#17 DONE 0.0s
+ Image disaster-response-rag Built 
+== smoke test of the new image
+ok: 7 MCP tools, 5 repositories configured
+== switch over
+ Container disaster-response-rag-rag-1 Recreated 
+ Container disaster-response-rag-rag-1 Starting 
+ Container disaster-response-rag-rag-1 Started 
+healthy after about 15 s
