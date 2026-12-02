@@ -2814,7 +2814,7 @@ async function runSourcegraphSearch(query, k) {
         const openUrl = safeUrl(data.url);
 
         meta.innerHTML = `<span class="meta-chip strong"><i class="ph ph-graph"></i> ${results.length} shown · ${fmtNum(data.match_count)} match${data.match_count === 1 ? '' : 'es'}</span>
-                          <span class="meta-chip" title="time reported by the Sourcegraph server for the winning query"><i class="ph ph-timer"></i> server ${fmtMs(data.duration_ms)}</span>
+                          <span class="meta-chip" title="${data.engine === 'index' ? 'time of the search over the hub\'s own index' : 'time reported by the Sourcegraph server for the winning query'}"><i class="ph ph-timer"></i> ${data.engine === 'index' ? 'index' : 'server'} ${fmtMs(data.duration_ms)}</span>
                           <span class="meta-chip" title="round trip from this page"><i class="ph ph-globe"></i> total ${fmtMs(ms)}</span>
                           ${data.limit_hit ? '<span class="meta-chip" title="Sourcegraph stopped early at the requested count">limit hit</span>' : ''}
                           ${openUrl ? `<a class="meta-chip link" href="${openUrl}" target="_blank" rel="noopener" title="Run the same query on the Sourcegraph web UI"><i class="ph ph-arrow-square-out"></i> Open in Sourcegraph</a>` : ''}`;
@@ -2827,7 +2827,7 @@ async function runSourcegraphSearch(query, k) {
 
         let html = '';
         if (data.warning) {
-            html += `<div class="info-card warning-card"><div class="card-header warning-header"><i class="ph ph-warning-circle"></i> Sourcegraph note</div><div class="card-body">${escapeHtml(data.warning)}</div></div>`;
+            html += `<div class="info-card warning-card"><div class="card-header warning-header"><i class="ph ph-warning-circle"></i> ${data.engine === 'index' ? 'Searched the hub\'s own index' : 'Sourcegraph note'}</div><div class="card-body">${escapeHtml(data.warning)}</div></div>`;
         }
         if (results.length) {
             html += results.map((s, i) => sourceItemHtml(s, i + 1, { actions: true, why: false, external: true })).join('');

@@ -1258,3 +1258,45 @@ def test_investigate_endpoint_validates_and_forwards(client, fake_pipeline, monk
     assert seen == [("SMS reports from Twilio are arriving empty", None, False)]
     # guarded like the other LLM endpoints
     assert "/api/investigate" in app_module.LLM_PATHS
+
+
+def test_sourcegraph_falls_back_to_the_index_for_a_repository_it_lacks(client, fake_pipeline, monkeypatch):
+    fake_pipeline.sourcegraph.search_question = lambda question, k, repo=None, rev=None: {
+        "results": [], "unknown_repo": True, "query": "repo:^github\\.com/hotosm/drone\\-tm$ login", "warning": "x"}
+    calls = []
+
+    def search_index(question, repo, k):
+        calls.append((question, repo, k))
+        return {"results": [{"file": "src/backend/app/users/auth.py", "start_line": 47}], "engine": "index",
+                "warning": None}
+
+    monkeypatch.setitem(sys.modules, "local_search", types.SimpleNamespace(search_index=search_index))
+
+    data = client.get("/api/sourcegraph", params={"q": "login", "k": 5, "repo": "drone_tm"}).json()
+
+    assert calls == [("login", "drone_tm", 5)]
+    assert data["engine"] == "index"
+    assert data["results"][0]["file"] == "src/backend/app/users/auth.py"
+    assert "does not index github.com/hotosm/drone-tm" in data["warning"]
+
+
+def test_sourcegraph_results_or_other_misses_do_not_fall_back(client, fake_pipeline, monkeypatch):
+    monkeypatch.setitem(sys.modules, "local_search",
+                        types.SimpleNamespace(search_index=raising(AssertionError("must not run"))))
+
+    fake_pipeline.sourcegraph.search_question = lambda question, k: {"results": [], "unknown_repo": False}
+    assert client.get("/api/sourcegraph", params={"q": "nothing"}).json()["results"] == []
+
+    fake_pipeline.sourcegraph.search_question = lambda question, k: {"results": [{"file": "a"}], "unknown_repo": True}
+    assert client.get("/api/sourcegraph", params={"q": "x"}).json()["results"] == [{"file": "a"}]
+
+
+def test_sourcegraph_timeout_with_nothing_found_falls_back_to_the_index(client, fake_pipeline, monkeypatch):
+    fake_pipeline.sourcegraph.search_question = lambda question, k: {"results": [], "timed_out": True}
+    monkeypatch.setitem(sys.modules, "local_search", types.SimpleNamespace(
+        search_index=lambda question, repo, k: {"results": [{"file": "src/A.php"}], "engine": "index"}))
+
+    data = client.get("/api/sourcegraph", params={"q": "login"}).json()
+
+    assert data["engine"] == "index" and data["results"] == [{"file": "src/A.php"}]
+    assert "timed out" in data["warning"]

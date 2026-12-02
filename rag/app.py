@@ -905,8 +905,34 @@ def sourcegraph_search(
 
     name, rev = sourcegraph_target(repo)
 
-    # the default repository keeps the plain call (the configured SOURCEGRAPH_REPO / SOURCEGRAPH_REV apply)
-    return run_pipeline(lambda: search_question(q, k, repo=name, rev=rev) if name else search_question(q, k))
+    def run():
+
+        # the default repository keeps the plain call (the configured SOURCEGRAPH_REPO / SOURCEGRAPH_REV apply)
+        result = search_question(q, k, repo=name, rev=rev) if name else search_question(q, k)
+
+        if result.get("results") or not (result.get("unknown_repo") or result.get("timed_out")):
+
+            return result
+
+        # sourcegraph.com does not index this repository (Drone / Field TM, this private one) or timed out:
+        # the same exact-text search over the hub's own indexed chunks
+        from local_search import search_index
+
+        fallback = search_index(q, (repo or "").strip() or config.DEFAULT_REPO, k)
+
+        if result.get("unknown_repo"):
+
+            fallback["warning"] = (f"sourcegraph.com does not index {name or 'this repository'}, so this exact-text "
+                                   "search ran over the hub's own index of it (the same files Ask searches).")
+
+        else:
+
+            fallback["warning"] = ("sourcegraph.com timed out on this search, so it ran over the hub's own index "
+                                   "instead (the same files Ask searches).")
+
+        return fallback
+
+    return run_pipeline(run)
 
 
 @app.post("/api/explain")

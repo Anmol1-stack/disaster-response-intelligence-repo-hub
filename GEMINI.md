@@ -67,6 +67,8 @@ rag/                      backend; run every Python command from here
   llm.py                  Groq key chain, local Ollama fallback, reranker
   prompts.py              versioned prompt registry
   sourcegraph.py          Sourcegraph stream-API client + query formulation
+  local_search.py         Code Search fallback: exact-text search over the hub's own index when sourcegraph.com
+                          lacks the repository (Drone / Field TM, this private repo) or times out
   vectorstore.py          FAISS store built from Chroma's stored embeddings
   chunking.py ingestion.py php_extractor.py py_extractor.py    indexing
   evaluate.py, eval/questions.json                              33-question Ushahidi retrieval benchmark

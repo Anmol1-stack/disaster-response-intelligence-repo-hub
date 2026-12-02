@@ -1049,4 +1049,9 @@ def search_question(question, k=10, client=None, repo=None, rev=None, llm_comple
         "skipped": last.get("skipped", []),
         "url": last["url"],
         "warning": warning,
+        # sourcegraph.com does not have this repository: the API falls back to the hub's own index (local_search)
+        "unknown_repo": bool(unknown_repo and not last["results"]),
+        # nothing found because sourcegraph.com gave up (an unindexed old commit is searched live): the API also
+        # falls back to the hub's own index then
+        "timed_out": bool(not last["results"] and any("timeout" in str(r).lower() for r in last.get("skipped") or [])),
     }

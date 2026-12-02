@@ -619,3 +619,30 @@ def test_limit_hit_when_more_files_than_shown():
     client = FakeClient()
     result = client.search(f"{REPO} file:^app post", display=1)    # the recorded fixture returns several files
     assert len(result["results"]) == 1 and result["limit_hit"] is True
+
+
+class CannedClient:
+    """Returns one fixed search answer for every query."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    def search(self, query, display=10):
+        return dict(self.answer, query=query)
+
+
+def canned(**overrides):
+    base = {"results": [], "match_count": 0, "duration_ms": 5, "limit_hit": False, "skipped": [], "alerts": [],
+            "url": "https://sourcegraph.com/search"}
+    return CannedClient(dict(base, **overrides))
+
+
+def test_search_question_flags_an_unknown_repository_and_a_timeout():
+    unknown = search_question("login", client=canned(alerts=["No repositories found"]), max_attempts=1)
+    assert unknown["unknown_repo"] is True and unknown["timed_out"] is False
+
+    slow = search_question("login", client=canned(skipped=["shard-timeout"]), max_attempts=1)
+    assert slow["timed_out"] is True and slow["unknown_repo"] is False
+
+    found = search_question("login", client=canned(results=[{"file": "a"}], skipped=["shard-timeout"]), max_attempts=1)
+    assert found["timed_out"] is False and found["unknown_repo"] is False

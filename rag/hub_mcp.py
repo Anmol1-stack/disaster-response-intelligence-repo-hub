@@ -137,8 +137,9 @@ TOOLS = [
         "name": "hub_sourcegraph",
         "title": "Exact search on Sourcegraph",
         "uses_ai": False,
-        "description": "Exact keyword, symbol or path search on sourcegraph.com at the indexed commit. Best when "
-                       "you know the exact name. No AI keys (Sourcegraph may throttle bursts).",
+        "description": "Exact keyword, symbol or path search on sourcegraph.com at the indexed commit (the hub's own "
+                       "index for code bases sourcegraph.com does not have). Best when you know the exact name. "
+                       "No AI keys (Sourcegraph may throttle bursts).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -361,7 +362,8 @@ def format_concept(data):
 
 def format_sourcegraph(data):
     results = data.get("results") or []
-    lines = [f"Sourcegraph query {data.get('query')!r}: {len(results)} files"
+    engine = "Index search" if data.get("engine") == "index" else "Sourcegraph query"
+    lines = [f"{engine} {data.get('query')!r}: {len(results)} files"
              + (" (more matched)" if data.get("limit_hit") else "")]
     if data.get("warning"):
         lines.append(f"Note: {data['warning']}")
