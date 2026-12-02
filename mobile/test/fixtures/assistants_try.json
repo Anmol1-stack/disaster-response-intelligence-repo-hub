@@ -1,0 +1,98 @@
+{
+    "tool": "hub_search",
+    "arguments": {
+        "query": "where is an incoming SMS report parsed",
+        "repo": "ushahidi"
+    },
+    "exchanges": [
+        {
+            "request": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "hub-web-page",
+                        "version": "1.0"
+                    }
+                }
+            },
+            "response": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {
+                        "tools": {
+                            "listChanged": false
+                        }
+                    },
+                    "serverInfo": {
+                        "name": "drih-hub",
+                        "title": "Disaster Response Repo Hub",
+                        "version": "1.0.0"
+                    },
+                    "instructions": "Tools of the Disaster Response Intelligence Repo Hub, a code-intelligence service over the Ushahidi crisis-mapping platform (PHP) and the HOT Tasking Manager (Python). Prefer hub_search, hub_endpoints, hub_impact and hub_concept: they are instant and use no AI keys. hub_ask writes a grounded answer with an LLM and spends the hub's scarce Groq tokens: use it for 'how does ... work' questions, not lookups. Every file and line number in the results comes from the indexed code; quote them, never invent them."
+                }
+            },
+            "ms": 0
+        },
+        {
+            "request": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/list"
+            },
+            "response": {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                    "tools": [
+                        "hub_search",
+                        "hub_ask",
+                        "hub_endpoints",
+                        "hub_impact",
+                        "hub_concept",
+                        "hub_sourcegraph",
+                        "hub_repos"
+                    ]
+                },
+                "_shortened": true
+            },
+            "ms": 0
+        },
+        {
+            "request": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "hub_search",
+                    "arguments": {
+                        "query": "where is an incoming SMS report parsed",
+                        "repo": "ushahidi"
+                    }
+                }
+            },
+            "response": {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "result": {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "8 results for 'where is an incoming SMS report parsed' in ushahidi (evidence: moderate):\n1. src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53-95  SMSSyncController::incoming  (method, score 0.747)\n   This PHP controller handles incoming SMS messages, validates them, and saves them to the database.\n```\nprivate function incoming($request)\n    {\n        $from = $request->input('from');\n\n        if (empty($from)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing from value'\n            ]], 400);\n        }\n\n        $message_text = $request->input('message');\n\n        if (empty($message_text)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing message'\n            ]], 400);\n        }\n\n        // Remove Non-Numeric characters because that's what the DB has\n        $to = preg_replace(\"/[^0-9,+.]/\", \"\", $request->input('sent_to'));\n\n        // Allow for Alphanumeric sender\n        $from = preg_replace(\"/[^0-9A-Za-z+ ]/\", \"\", $from);\n\n        $date = $request->input('sent_timestamp') / 1000;\n\n        $this->save([\n            'type' => MessageType::SMS,\n... (13 more lines)\n```\n2. src/Ushahidi/DataSource/Sislog/SislogController.php:49-86  SislogController::incoming  (method, score 0.662)\n   This PHP controller method processes incoming SMS messages from a SISLOG data source, validates the input, saves the message to the database, and returns a success response.\n```\nprivate function incoming($request)\n    {\n        $from = $request->input('msisdn');\n\n        if (empty($from)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing from value'\n            ]], 400);\n        }\n\n        $message_text = $request->input('msg');\n\n        if (empty($message_text)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing message'\n            ]], 400);\n        }\n\n        // Allow for Alphanumeric sender\n        $from = preg_replace(\"/[^0-9A-Za-z+ ]/\", \"\", $from);\n\n\n        $this->save([\n            'type' => MessageType::SMS,\n            'from' => $from,\n            'contact_type' => Contact::PHONE,\n            'message' => $message_text,\n            'title' => null,\n... (8 more lines)\n```\n3. src/Ushahidi/DataSource/SMSSync/SMSSync.php:78-84  SMSSync::getInboundFields  (method, score 0.594)\n   This method returns the fields that are expected to be received in inbound SMS messages, including the message content and the date of the message.\n```\npublic function getInboundFields()\n    {\n        return [\n            'Message' => 'text',\n            'Date' => 'datetime',\n        ];\n    }\n```\n4. src/Ushahidi/DataSource/Console/IncomingCommand.php:71-116  IncomingCommand::handle  (method, score 0.577)\n   This PHP script fetches incoming messages from various data sources, stores them in the system, and displays a summary of the received messages.\n```\npublic function handle()\n    {\n        $sources = $this->getSources();\n        $limit = $this->option('limit');\n\n        $totals = [];\n\n        foreach ($sources as $sourceId) {\n            $source = $this->sources->getSource($sourceId);\n            if (!($source instanceof IncomingDataSource)) {\n                // Data source doesn't have an API we can pull messages from\n                continue;\n            }\n\n            $messages = $source->fetch($limit);\n\n            foreach ($messages as $index => $message) {\n                try {\n                    $this->storage->receive(\n                        $sourceId,\n                        $message['type'],\n                        $message['contact_type'],\n                        $message['from'],\n                        $message['message'],\n                        $message['to'],\n                        $message['title'],\n                        $message['datetime'],\n                        $message['data_source_message_id'],\n                        $message['additional_data'],\n                        $source->getInboundFormId(),\n... (16 more lines)\n```\n5. src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:23-48  SMSSyncController::handleRequest  (method, score 0.543)\n   This PHP controller handles incoming requests from SMS Sync, verifying secrets, processing incoming messages, and executing tasks based on the request method and parameters.\n```\npublic function handleRequest(Request $request)\n    {\n        // Authenticate the request\n        if (!$this->source->verifySecret($request->input('secret'))) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Incorrect or missing secret key'\n            ]], 403);\n        }\n\n        // Process incoming messages from SMSSync only if the request is POST\n        if ($request->method() == 'POST') {\n            return $this->incoming($request);\n        }\n\n        // Attempt Task if request is GET and task type is 'send'\n        if ($request->method() == 'GET' and $request->input('task') == 'send') {\n            return $this->task($request);\n        }\n\n        // Set the response\n        return ['payload' => [\n            'success' => true,\n            'error' => null\n        ]];\n    }\n```\n6. src/Ushahidi/DataSource/SMSSync/SMSSync.php:44-47  SMSSync::getServices  (method, score 0.537)\n   This method returns an array containing the SMS message type as a service.\n```\npublic function getServices()\n    {\n        return [MessageType::SMS];\n    }\n```\n7. src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:101-121  SMSSyncController::task  (method, score 0.519)\n   This PHP controller method fetches pending SMS messages from the database and prepares them for sending using an external SMS service.\n```\nprivate function task($request)\n    {\n        // Do we have any tasks for SMSSync?\n        // Grab messages to send, 20 at a time.\n        $messages = $this->getPendingMessages(20);\n\n        return ['payload' => [\n            'task' => \"send\",\n            'success' => true,\n            'secret' => $this->source->getSecret(),\n            'messages' => array_values(array_map(function ($message) {\n                // Reformat message for SMSSYnc\n                return [\n                    'to' => $message->contact,\n                    'message' => $message->message,\n                    'message_id' => $message->id,\n                    'uuid' => $message->data_source_message_id\n                ];\n            }, $messages)),\n        ]];\n    }\n```\n8. src/Ushahidi/Modules/V2/Mappers/MessageMapper.php:94-97  MessageMapper::getStatus  (method, score 0.510)\n   This method returns 'received' if the message type is incoming and 'sent' otherwise.\n```\nprotected function getStatus($type)\n    {\n        return $this->getDirection($type) == 'incoming' ? 'received' : 'sent';\n    }\n```"
+                        }
+                    ],
+                    "isError": false
+                }
+            },
+            "ms": 1728
+        }
+    ],
+    "text": "8 results for 'where is an incoming SMS report parsed' in ushahidi (evidence: moderate):\n1. src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:53-95  SMSSyncController::incoming  (method, score 0.747)\n   This PHP controller handles incoming SMS messages, validates them, and saves them to the database.\n```\nprivate function incoming($request)\n    {\n        $from = $request->input('from');\n\n        if (empty($from)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing from value'\n            ]], 400);\n        }\n\n        $message_text = $request->input('message');\n\n        if (empty($message_text)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing message'\n            ]], 400);\n        }\n\n        // Remove Non-Numeric characters because that's what the DB has\n        $to = preg_replace(\"/[^0-9,+.]/\", \"\", $request->input('sent_to'));\n\n        // Allow for Alphanumeric sender\n        $from = preg_replace(\"/[^0-9A-Za-z+ ]/\", \"\", $from);\n\n        $date = $request->input('sent_timestamp') / 1000;\n\n        $this->save([\n            'type' => MessageType::SMS,\n... (13 more lines)\n```\n2. src/Ushahidi/DataSource/Sislog/SislogController.php:49-86  SislogController::incoming  (method, score 0.662)\n   This PHP controller method processes incoming SMS messages from a SISLOG data source, validates the input, saves the message to the database, and returns a success response.\n```\nprivate function incoming($request)\n    {\n        $from = $request->input('msisdn');\n\n        if (empty($from)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing from value'\n            ]], 400);\n        }\n\n        $message_text = $request->input('msg');\n\n        if (empty($message_text)) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Missing message'\n            ]], 400);\n        }\n\n        // Allow for Alphanumeric sender\n        $from = preg_replace(\"/[^0-9A-Za-z+ ]/\", \"\", $from);\n\n\n        $this->save([\n            'type' => MessageType::SMS,\n            'from' => $from,\n            'contact_type' => Contact::PHONE,\n            'message' => $message_text,\n            'title' => null,\n... (8 more lines)\n```\n3. src/Ushahidi/DataSource/SMSSync/SMSSync.php:78-84  SMSSync::getInboundFields  (method, score 0.594)\n   This method returns the fields that are expected to be received in inbound SMS messages, including the message content and the date of the message.\n```\npublic function getInboundFields()\n    {\n        return [\n            'Message' => 'text',\n            'Date' => 'datetime',\n        ];\n    }\n```\n4. src/Ushahidi/DataSource/Console/IncomingCommand.php:71-116  IncomingCommand::handle  (method, score 0.577)\n   This PHP script fetches incoming messages from various data sources, stores them in the system, and displays a summary of the received messages.\n```\npublic function handle()\n    {\n        $sources = $this->getSources();\n        $limit = $this->option('limit');\n\n        $totals = [];\n\n        foreach ($sources as $sourceId) {\n            $source = $this->sources->getSource($sourceId);\n            if (!($source instanceof IncomingDataSource)) {\n                // Data source doesn't have an API we can pull messages from\n                continue;\n            }\n\n            $messages = $source->fetch($limit);\n\n            foreach ($messages as $index => $message) {\n                try {\n                    $this->storage->receive(\n                        $sourceId,\n                        $message['type'],\n                        $message['contact_type'],\n                        $message['from'],\n                        $message['message'],\n                        $message['to'],\n                        $message['title'],\n                        $message['datetime'],\n                        $message['data_source_message_id'],\n                        $message['additional_data'],\n                        $source->getInboundFormId(),\n... (16 more lines)\n```\n5. src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:23-48  SMSSyncController::handleRequest  (method, score 0.543)\n   This PHP controller handles incoming requests from SMS Sync, verifying secrets, processing incoming messages, and executing tasks based on the request method and parameters.\n```\npublic function handleRequest(Request $request)\n    {\n        // Authenticate the request\n        if (!$this->source->verifySecret($request->input('secret'))) {\n            return response(['payload' => [\n                'success' => false,\n                'error' => 'Incorrect or missing secret key'\n            ]], 403);\n        }\n\n        // Process incoming messages from SMSSync only if the request is POST\n        if ($request->method() == 'POST') {\n            return $this->incoming($request);\n        }\n\n        // Attempt Task if request is GET and task type is 'send'\n        if ($request->method() == 'GET' and $request->input('task') == 'send') {\n            return $this->task($request);\n        }\n\n        // Set the response\n        return ['payload' => [\n            'success' => true,\n            'error' => null\n        ]];\n    }\n```\n6. src/Ushahidi/DataSource/SMSSync/SMSSync.php:44-47  SMSSync::getServices  (method, score 0.537)\n   This method returns an array containing the SMS message type as a service.\n```\npublic function getServices()\n    {\n        return [MessageType::SMS];\n    }\n```\n7. src/Ushahidi/DataSource/SMSSync/SMSSyncController.php:101-121  SMSSyncController::task  (method, score 0.519)\n   This PHP controller method fetches pending SMS messages from the database and prepares them for sending using an external SMS service.\n```\nprivate function task($request)\n    {\n        // Do we have any tasks for SMSSync?\n        // Grab messages to send, 20 at a time.\n        $messages = $this->getPendingMessages(20);\n\n        return ['payload' => [\n            'task' => \"send\",\n            'success' => true,\n            'secret' => $this->source->getSecret(),\n            'messages' => array_values(array_map(function ($message) {\n                // Reformat message for SMSSYnc\n                return [\n                    'to' => $message->contact,\n                    'message' => $message->message,\n                    'message_id' => $message->id,\n                    'uuid' => $message->data_source_message_id\n                ];\n            }, $messages)),\n        ]];\n    }\n```\n8. src/Ushahidi/Modules/V2/Mappers/MessageMapper.php:94-97  MessageMapper::getStatus  (method, score 0.510)\n   This method returns 'received' if the message type is incoming and 'sent' otherwise.\n```\nprotected function getStatus($type)\n    {\n        return $this->getDirection($type) == 'incoming' ? 'received' : 'sent';\n    }\n```",
+    "is_error": false,
+    "ms": 1728
+}

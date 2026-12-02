@@ -34,6 +34,7 @@ class _AskScreenState extends State<AskScreen> {
   Timer? _rotate;
   int _placeholder = 0;
   int _seen = 0;
+  bool _showQuestions = false;   // sample questions folded under the search bar until asked for
 
   @override
   void initState() {
@@ -82,8 +83,14 @@ class _AskScreenState extends State<AskScreen> {
     if (chat.entries.isEmpty) {
       final about = app.aboutOrFallback;
       final cards = maps(about['sample_questions']);
-      return ListView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 32), children: [
-        const SizedBox(height: 12),
+      // Tagline and search bar sit in the middle of the screen; the sample questions fold into a
+      // small "Try a sample question" toggle under the search bar instead of filling the page.
+      return LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight - 50),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text.rich(
           TextSpan(children: [
             const TextSpan(text: 'Understand '),
@@ -114,11 +121,33 @@ class _AskScreenState extends State<AskScreen> {
             ]),
           ),
         ],
-        const SizedBox(height: 26),
-        Text('TRY ONE OF THESE', textAlign: TextAlign.center, style: HubFonts.sans(size: 11.5, weight: FontWeight.w700, color: c.text3).copyWith(letterSpacing: 1)),
-        const SizedBox(height: 12),
-        for (final q in cards) Padding(padding: const EdgeInsets.only(bottom: 10), child: _QCard(q)),
-      ]);
+        if (cards.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Center(
+            child: _QuestionsToggle(
+              count: cards.length,
+              open: _showQuestions,
+              onTap: () => setState(() => _showQuestions = !_showQuestions),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: _showQuestions
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(children: [
+                      for (final q in cards) Padding(padding: const EdgeInsets.only(bottom: 8), child: _QCard(q)),
+                    ]),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+            ]),
+          ),
+        ),
+      );
     }
 
     return Column(children: [
@@ -190,6 +219,41 @@ class _Composer extends StatelessWidget {
   }
 }
 
+/// The pill under the search bar that opens and closes the sample questions.
+class _QuestionsToggle extends StatelessWidget {
+  const _QuestionsToggle({required this.count, required this.open, required this.onTap});
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hub;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(color: c.panel, borderRadius: BorderRadius.circular(20), border: Border.all(color: c.line)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(ph('lightbulb'), size: 15, color: c.accent),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text('Try a sample question ($count)', overflow: TextOverflow.ellipsis,
+                style: HubFonts.sans(size: 13, weight: FontWeight.w500, color: c.text2)),
+          ),
+          const SizedBox(width: 6),
+          AnimatedRotation(
+            turns: open ? 0.5 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: Icon(ph('caret-down'), size: 14, color: c.text3),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// `.qcard`: a sample question; a tap asks it (as on the web).
 class _QCard extends StatelessWidget {
   const _QCard(this.q);
@@ -210,21 +274,21 @@ class _QCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(11),
       onTap: () => context.read<ChatController>().fill(str(q['question']), send: true),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+        padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
         decoration: BoxDecoration(color: c.panel, borderRadius: BorderRadius.circular(11), border: Border.all(color: c.line)),
         child: Row(children: [
           Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: tint(color, 14), borderRadius: BorderRadius.circular(9)),
-            child: Icon(ph(str(q['icon'], 'chat-circle-dots')), size: 18, color: color),
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(color: tint(color, 14), borderRadius: BorderRadius.circular(8)),
+            child: Icon(ph(str(q['icon'], 'chat-circle-dots')), size: 15, color: color),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(str(q['category']).toUpperCase(), style: HubFonts.sans(size: 10.5, weight: FontWeight.w700, color: c.text3).copyWith(letterSpacing: 0.8)),
-              const SizedBox(height: 3),
-              Text(str(q['short'], str(q['question'])), style: HubFonts.sans(size: 14.5, weight: FontWeight.w500, color: c.text, height: 1.35)),
+              Text(str(q['category']).toUpperCase(), style: HubFonts.sans(size: 9.5, weight: FontWeight.w700, color: c.text3).copyWith(letterSpacing: 0.8)),
+              const SizedBox(height: 2),
+              Text(str(q['short'], str(q['question'])), style: HubFonts.sans(size: 13.5, weight: FontWeight.w500, color: c.text, height: 1.3)),
             ]),
           ),
           Icon(ph('arrow-up-right'), size: 16, color: c.text3),

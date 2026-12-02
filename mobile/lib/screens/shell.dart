@@ -137,10 +137,11 @@ class HubDrawer extends StatelessWidget {
     final app = context.watch<AppState>();
     final settings = context.watch<Settings>();
     final c = context.hub;
-    final repos = app.pickerRepos;
+    final repos = app.pickerOff ? const <Map<String, dynamic>>[] : app.pickerRepos;
     final about = app.aboutOrFallback;
     final repoUrl = safeUrl(app.currentRepoInfo?['url'] ?? ushahidiRepoUrl);
     Widget tile(HubTab t, {Widget? tag}) {
+      if (app.isHidden(t)) return const SizedBox.shrink();
       final active = app.tab == t;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 1.5),

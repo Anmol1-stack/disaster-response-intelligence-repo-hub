@@ -1,9 +1,16 @@
 // Widget tests, stage 4: the AI Assistants screen (GET /api/assistants): the hub's MCP tools,
 // one pane per assistant with its project config, Copy, and the older-server note.
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:drih_hub/core/state.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'helpers.dart';
+
+AppState hubState(WidgetTester tester) => Provider.of<AppState>(tester.element(find.byType(Scaffold).first), listen: false);
 
 void main() {
   testWidgets('AI Assistants: tools, one pane per assistant, copy the config, no AI call', (tester) async {
@@ -23,7 +30,8 @@ void main() {
       expect(find.text(tool), findsOneWidget, reason: tool);
     }
     expect(find.text('USES AI KEYS'), findsOneWidget);
-    expect(find.text('NO AI KEYS'), findsNWidgets(6));
+    // 6 tool cards + the tag of the tool picked in Try it live (hub_search)
+    expect(find.text('NO AI KEYS'), findsNWidgets(7));
     expect(find.text('drih-hub MCP server'), findsOneWidget);
 
     // Claude Code is the first pane: its project file, steps and config
@@ -67,5 +75,53 @@ void main() {
     await pumpHub(tester, FakeServer(), dark: false);
     await openTab(tester, 'AI Assistants');
     expect(find.text('Tools your assistant gets (7)'), findsOneWidget);
+  });
+
+  testWidgets('Try it live: runs one MCP tool through POST /api/assistants/try and shows the messages', (tester) async {
+    final app = await pumpHub(tester, FakeServer());
+    await openTab(tester, 'AI Assistants');
+    expect(find.text('Try it live'), findsOneWidget);
+    // hub_search is first, with the Ushahidi example question already filled in
+    expect(find.widgetWithText(TextField, 'where is an incoming SMS report parsed'), findsOneWidget);
+    await tapVisible(tester, find.text('Run the tool'));
+    await settle(tester);
+    final body = app.server.lastBody('/api/assistants/try');
+    expect(body['tool'], 'hub_search');
+    expect(body['arguments'], containsPair('query', 'where is an incoming SMS report parsed'));
+    expect(find.textContaining('1. Handshake'), findsOneWidget);
+    expect(find.textContaining('2. Discover tools'), findsOneWidget);
+    expect(find.textContaining('3. Call the tool'), findsOneWidget);
+    expect(find.textContaining('WHAT THE ASSISTANT READS'), findsOneWidget);
+    expect(find.textContaining('SMSSyncController::incoming', findRichText: true), findsWidgets);
+    expectNoAiCalls(app.server);
+  });
+
+  testWidgets('Try it live is left out on a server whose tools have no input_schema (no /try endpoint)', (tester) async {
+    final old = fixtureJson('assistants');
+    for (final t in (old['tools'] as List)) {
+      (t as Map).remove('input_schema');
+    }
+    await pumpHub(tester, FakeServer({'GET /api/assistants': Reply(200, jsonEncode(old))}));
+    await openTab(tester, 'AI Assistants');
+    expect(find.text('Try it live'), findsNothing);
+    expect(find.text('Connect your assistant'), findsOneWidget);
+  });
+
+  testWidgets('Tabs the server hides (hidden_features) are left out of the menu', (tester) async {
+    final stats = fixtureJson('stats')..['hidden_features'] = ['scenarios'];
+    await pumpHub(tester, FakeServer({'GET /api/stats': Reply(200, jsonEncode(stats))}));
+    final state = hubState(tester);
+    expect(state.isHidden(HubTab.scenarios), isTrue);
+    expect(state.isHidden(HubTab.investigate), isFalse);
+    state.go(HubTab.scenarios);
+    expect(state.tab, HubTab.ask);
+  });
+
+  testWidgets('A server with the picker off keeps the app on its default code base', (tester) async {
+    final stats = fixtureJson('stats')..['repo_picker'] = false;
+    await pumpHub(tester, FakeServer({'GET /api/stats': Reply(200, jsonEncode(stats))}), prefs: {'repo': 'tasking_manager'});
+    final state = hubState(tester);
+    expect(state.pickerOff, isTrue);
+    expect(state.selectedRepo, state.defaultRepo);
   });
 }

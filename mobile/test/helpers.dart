@@ -49,6 +49,7 @@ class FakeServer {
       'POST /api/investigate': 'investigate_rules',
       'POST /api/feedback': 'feedback',
       'GET /api/assistants': 'assistants',
+      'POST /api/assistants/try': 'assistants_try',
       'GET /api/investigate': Reply(405, '{"detail":"Method Not Allowed"}'),
     });
     routes.addAll(extra ?? {});

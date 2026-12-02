@@ -201,7 +201,22 @@ class AppState extends ChangeNotifier {
   List<Map<String, dynamic>> get pickerRepos =>
       (repos ?? const []).where((r) => !boolOf(r['hidden']) && intOr(r['chunks']) > 0).toList();
 
+  /// The server switched the code-base picker off (GET /api/stats repo_picker false): the default code base only.
+  /// An older server without the key keeps the picker whenever /api/repos exists.
+  bool get pickerOff => stats?['repo_picker'] == false;
+
+  /// Features the server hides on the page (GET /api/stats hidden_features, config.UI_HIDDEN_FEATURES).
+  Set<String> get hiddenFeatures => strs(stats?['hidden_features']).toSet();
+
+  /// A tab the server hides (Investigate, Scenarios), left out of the menu as on the web page.
+  bool isHidden(HubTab t) => switch (t) {
+        HubTab.investigate => hiddenFeatures.contains('investigate'),
+        HubTab.scenarios => hiddenFeatures.contains('scenarios'),
+        _ => false,
+      };
+
   String get selectedRepo {
+    if (pickerOff) return defaultRepo;
     final names = pickerRepos.map((r) => str(r['name'])).toList();
     return names.contains(settings.repo) ? settings.repo : defaultRepo;
   }
@@ -233,6 +248,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       stats = await api.get('/api/stats');
+      if (isHidden(tab)) tab = HubTab.ask;
     } on ApiException catch (e) {
       statsError = e.message;
     } finally {
@@ -255,6 +271,7 @@ class AppState extends ChangeNotifier {
   }
 
   void go(HubTab t) {
+    if (isHidden(t)) t = HubTab.ask;
     tab = t;
     visited.add(t);
     notifyListeners();

@@ -49,6 +49,9 @@ void main() {
 
   testWidgets('Ask renders the answer, evidence and follow-up history; no call before the tap', (tester) async {
     final app = await pumpHub(tester, FakeServer());
+    // the sample questions are folded under the search bar until the toggle is tapped
+    expect(find.text('Where is an incoming SMS report parsed?'), findsNothing);
+    await tapVisible(tester, find.textContaining('Try a sample question'));
     expect(find.text('Where is an incoming SMS report parsed?'), findsOneWidget); // sample card from /api/repos
     expectNoAiCalls(app.server);
     await tester.enterText(find.byType(TextField).first, 'Where is an incoming SMS report parsed?');
