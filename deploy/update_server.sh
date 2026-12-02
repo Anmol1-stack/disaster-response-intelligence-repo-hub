@@ -52,6 +52,8 @@ echo "== checkouts the entrypoint fetched"
 docker compose exec -T rag sh -c 'for d in ushahidi tasking-manager drone-tm field-tm; do printf "%-16s %s\n" $d "$(git -c safe.directory=/data/$d -C /data/$d rev-parse --short HEAD 2>&1 | tail -1)"; done'
 
 docker image prune -f >/dev/null 2>&1 || true
+# old build layers filled the 19 GB disk on 2026-12-02 (a build failed with "no space left on device")
+docker builder prune -af >/dev/null 2>&1 || true
 echo "== done"
 df -h / | tail -1
 docker ps --format '{{.Names}} {{.Status}}'

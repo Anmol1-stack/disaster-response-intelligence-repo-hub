@@ -1,0 +1,46 @@
+name: Deploy to the live site
+
+# Continuous deployment: after "Continuous Integration" passes on main, the
+# live AWS server updates itself. The deploy job runs on a GitHub runner
+# installed ON the server (label drih-live): it connects out to GitHub, so the
+# server's firewall stays closed to GitHub's machines. The server stops itself
+# when idle, so a GitHub-hosted job opens the wake link first.
+on:
+  workflow_run:
+    workflows: ["Continuous Integration"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  wake:
+    name: Wake the live server
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Open the wake link (starts the stopped server, about 25 s)
+      run: |
+        curl -sS -m 60 -o /dev/null -w "wake link answered %{http_code}\n" https://dpetxv5iwvrqcccjpxvd7vu3p40khmtp.lambda-url.ap-southeast-2.on.aws/ || true
+        sleep 30
+
+  deploy:
+    name: Update the live server
+    needs: wake
+    runs-on: [self-hosted, drih-live]
+    timeout-minutes: 40
+    steps:
+    - name: Checkout the tested commit
+      uses: actions/checkout@v5
+      with:
+        ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+    - name: Build, smoke-test and switch (deploy/update_server.sh; .env page switches stay as they are)
+      run: sudo -n bash deploy/update_server.sh
