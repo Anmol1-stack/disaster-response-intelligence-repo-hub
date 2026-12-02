@@ -148,5 +148,6 @@
     "What does classify_single_image reject?",
     "How are photos uploaded to S3?",
     "Which job reconciles ODM processing status?"
-  ]
+  ],
+  "code_search_examples": "ImageClassifier, login_required, src/backend/app/users/auth.py, drone"
 }

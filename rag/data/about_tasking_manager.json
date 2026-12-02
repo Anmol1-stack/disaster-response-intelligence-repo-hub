@@ -1,4 +1,5 @@
 {
+ "code_search_examples": "MappingService, validate_all_tasks, backend/api/projects/resources.py, mapping",
  "repo": "tasking_manager",
  "label": "HOT Tasking Manager",
  "short": "Tasking Manager",

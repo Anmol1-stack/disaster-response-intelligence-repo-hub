@@ -1,4 +1,5 @@
 {
+  "code_search_examples": "AreaSplitter, split_by_square, src/backend/app/main.py, odk",
   "repo": "field_tm",
   "label": "HOT Field Tasking Manager",
   "short": "Field TM",

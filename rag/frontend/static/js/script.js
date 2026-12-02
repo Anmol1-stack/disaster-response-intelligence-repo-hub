@@ -481,6 +481,9 @@ function applyRepo() {
     if (about.sample_questions && about.sample_questions.length) renderQcards(about.sample_questions);
     if (about.incidents && about.incidents.length) renderIncidents(about.incidents);
     if (about.code_map_examples) $('codeMapSearch').placeholder = `Find a class or file: ${about.code_map_examples}…`;
+    // Code Search speaks about the selected code base: its name and names that exist in it
+    setText('codeSearchRepoName', about.short || info.label);
+    $('codeSearchInput').placeholder = `e.g. ${about.code_search_examples || about.code_map_examples || 'a class, function or file name'}`;
     renderRepoTab(info);
     renderDatasetTab(info.name);
     setText('statChunks', fmtNum(info.chunks || 0) + ' chunks');

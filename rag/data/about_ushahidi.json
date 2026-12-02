@@ -1,4 +1,5 @@
 {
+ "code_search_examples": "PostPolicy, verifyEntityLoaded, routes/api.php, twilio",
  "repo": "ushahidi",
  "label": "Ushahidi Platform",
  "short": "Ushahidi",
