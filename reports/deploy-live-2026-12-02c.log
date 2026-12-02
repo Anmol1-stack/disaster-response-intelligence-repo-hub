@@ -1,0 +1,19 @@
+== before
+c869e8f Code Search: fall back to an exact-text search over the hub's own index when sourcegraph.com lacks the repository (Drone TM, Field TM, this private repo) or times out
+/dev/root        19G   13G  6.3G  67% /
+disaster-response-rag-rag-1 Up 8 minutes (healthy) disaster-response-rag
+== update
+cea5bf7 Code Search: description and example hint follow the selected code base (per-repo code_search_examples in data/about_<repo>.json)
+== page switches in .env
+UI_REPO_PICKER=1
+UI_HIDDEN_FEATURES=scenarios
+== build (the old container keeps serving)
+#17 DONE 0.0s
+ Image disaster-response-rag Built 
+== smoke test of the new image
+ok: 7 MCP tools, 5 repositories configured
+== switch over
+ Container disaster-response-rag-rag-1 Recreated 
+ Container disaster-response-rag-rag-1 Starting 
+ Container disaster-response-rag-rag-1 Started 
+healthy after about 15 s
